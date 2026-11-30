@@ -8,9 +8,12 @@
 
 const crypto = require('crypto');
 const os = require('os');
-const { cfg, BASE, COOKIE_NAME, JWT_EXPIRES, COOKIE_SECURE_MODE, ORIGIN_ALLOW_LIST } = require('./config');
-const { send, redirect, safeEqual, readBody } = require('./lib/http');
-const { signJwt, checkAuth } = require('./lib/auth');
+const {
+  cfg, BASE, COOKIE_NAME, DEVICE_COOKIE_NAME, JWT_SECRET,
+  JWT_EXPIRES, REMEMBER_EXPIRES, COOKIE_SECURE_MODE, ORIGIN_ALLOW_LIST,
+} = require('./config');
+const { send, redirect, safeEqual, readBody, parseCookies } = require('./lib/http');
+const { signJwt, checkAuth, deviceDigest } = require('./lib/auth');
 const { state } = require('./api/metrics');
 const { printTestPage, printFile, resumePrinter, controlPrinterJob, getPrinterHistory } = require('./api/printer');
 const { serveFile, serveIndex, servePwaFile } = require('./static');
@@ -132,34 +135,66 @@ async function route(req, res, url) {
       audit.logLogin(req, { ok: false, reason: 'bad-body', status: 400, durationMs: elapsed() });
       return send(res, 400, { error: 'Invalid request body' });
     }
+    // 用户名：安全约束完全由部署者决定——LOGIN_USERNAME 未配置时不启用用户名校验（兼容只传 password 的老客户端），
+    // 配置了才要求提交值精确匹配。代码里没有任何内置默认用户名，避免把账号名写死成凭据的一部分。
+    const usernameRequired = !!cfg.username;
+    const rawUser = String(body.username == null || body.username === '' ? '' : body.username);
+    if (usernameRequired) {
+      if (!/^[A-Za-z0-9_.-]{1,64}$/.test(rawUser)) {
+        audit.logLogin(req, { ok: false, reason: 'bad-username', status: 400, durationMs: elapsed() });
+        return send(res, 400, { error: 'Invalid username' });
+      }
+    }
+    const userOk = !usernameRequired || safeEqual(rawUser, cfg.username);
     const pass = String(body.password || '');
-    const ok = safeEqual(
+    const passOk = safeEqual(
       crypto.createHash('sha256').update(pass).digest('hex'),
       crypto.createHash('sha256').update(cfg.password).digest('hex')
     );
-    if (!ok) {
-      await new Promise((r) => setTimeout(r, 600)); // 简单防爆破
-      audit.logLogin(req, { ok: false, reason: 'bad-password', status: 401, durationMs: elapsed() });
-      return send(res, 401, { error: 'Incorrect password' });
+    if (!userOk || !passOk) {
+      await new Promise((r) => setTimeout(r, 600)); // 简单防爆破，用户名/密码失败统一延迟避免区分
+      audit.logLogin(req, {
+        ok: false,
+        reason: passOk ? 'bad-username' : 'bad-password',
+        status: 401,
+        durationMs: elapsed(),
+      });
+      return send(res, 401, { error: 'Incorrect username or password' });
     }
-    const jwt = signJwt({
-      sub: 'sysprobe',
-      iat: Math.floor(Date.now() / 1000),
-      exp: Math.floor(Date.now() / 1000) + JWT_EXPIRES,
-    });
+    const remember = body.remember === true;
+    const did = parseCookies(req)[DEVICE_COOKIE_NAME] || '';
+    if (remember && !did) {
+      // 记住密码必须绑定设备：无设备 ID 时拒绝签发，避免 token 脱离设备被复用
+      audit.logLogin(req, { ok: false, reason: 'missing-device', status: 400, durationMs: elapsed() });
+      return send(res, 400, { error: 'Device identifier required' });
+    }
+    const iat = Math.floor(Date.now() / 1000);
+    const ttl = remember ? REMEMBER_EXPIRES : JWT_EXPIRES;
+    // 未配置用户名时 sent sub 保持原有系统标识，不凭空制造一个内置账号名
+    const payload = { sub: rawUser || cfg.username || 'sysprobe', iat, exp: iat + ttl };
+    if (remember) {
+      const dfp = deviceDigest(req);
+      // pwd 仅为因子声明（证明会话经由密码校验签发）；绝不存明文，也不参与 checkAuth 校验
+      payload.dfp = dfp;
+      payload.pwd = crypto.createHmac('sha256', JWT_SECRET)
+        .update(cfg.password + '|' + dfp)
+        .digest('hex');
+      payload.rmb = true;
+    }
+    const jwt = signJwt(payload);
     const attrs = [
       `${COOKIE_NAME}=${jwt}`,
       `Path=${BASE}`,
       'HttpOnly',
       'SameSite=Lax',
-      `Max-Age=${JWT_EXPIRES}`,
+      `Max-Age=${ttl}`,
     ];
     // Secure 让会话 Cookie 只走 HTTPS；auto 模式下仅 HTTPS 请求附加（见 cookieSecureFor）
     if (cookieSecureFor(req)) attrs.push('Secure');
     const cookie = attrs.join('; ');
     audit.logLogin(req, { ok: true, reason: 'ok', status: 200, durationMs: elapsed() });
     // 不回传 token：会话凭据只存在于 HttpOnly Cookie，避免落入响应体 / 代理日志
-    return send(res, 200, { ok: true, expiresIn: JWT_EXPIRES }, { 'Set-Cookie': cookie });
+    return send(res, 200, { ok: true, expiresIn: ttl }, { 'Set-Cookie': cookie });
   }
 
   /* ---- Printer API（GET 状态 / POST 测试页 / POST 打印文件 / POST 恢复打印机 / POST 任务控制，统一 JWT 鉴权）---- */

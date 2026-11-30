@@ -43,7 +43,7 @@ export class Unauthorized extends Error {
 /**
  * 构造 401 异常并**同时通知会话失效**（清本地会话存储 + 回登录页）。
  * 所有鉴权接口的 401 都必须走这里，否则会出现「某个应用 401 了、界面却停在桌面」的半死状态。
- * 例外：`login()` 的 401 是「密码错误」，不是会话失效，不得调用本函数。
+ * 例外：`login()` 的 401 是「用户名或密码错误」，不是会话失效，不得调用本函数。
  */
 function unauthorized(): Unauthorized {
   notifyUnauthorized();
@@ -178,14 +178,21 @@ export class TerminalUnavailable extends Error {
   }
 }
 
-export async function login(password: string): Promise<void> {
+export interface LoginResult {
+  ok: boolean;
+  expiresIn: number;
+}
+
+export async function login(username: string, password: string, remember: boolean): Promise<LoginResult> {
   const r = await fetch('./api/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password }),
+    body: JSON.stringify({ username, password, remember }),
   });
-  if (r.status === 401) throw new Error('Incorrect password');
+  if (r.status === 401) throw new Error('Incorrect username or password');
+  if (r.status === 400) throw new Error('Invalid username or device identifier required');
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json() as Promise<LoginResult>;
 }
 
 export async function logout(): Promise<void> {

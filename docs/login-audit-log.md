@@ -16,9 +16,12 @@
 
 | 事件 | 触发点 | 说明 |
 | --- | --- | --- |
-| `login`（成功） | `POST /api/login` 口令正确 | `status=200`，`durationMs` 记录签发耗时 |
+| `login`（成功） | `POST /api/login` 用户名与口令均正确 | `reason=ok`，`status=200`，`durationMs` 记录签发耗时 |
 | `login`（失败） | 同上，口令错误 | `reason=bad-password`，`status=401`；**逐条记录，不做任何合并** |
+| `login`（失败） | 已配置 `LOGIN_USERNAME` 时用户名不匹配（含未提交用户名） | `reason=bad-username`，`status=401`；与口令错误同样 600ms 延迟，避免区分。未配置 `LOGIN_USERNAME` 时不校验用户名，不会产生此 reason |
+| `login`（失败） | 用户名含非法字符（非 `^[A-Za-z0-9_.-]{1,64}$`） | `reason=bad-username`，`status=400` |
 | `login`（失败） | 请求体不是合法 JSON | `reason=bad-body`，`status=400` |
+| `login`（失败） | 勾选记住密码但请求未携带设备 ID Cookie（`sp_did`） | `reason=missing-device`，`status=400`；不签发 token |
 | `logout` | `POST /api/logout`（且已通过鉴权） | **只记用户主动退出**。接口本身幂等（无效会话也 200 + 清 Cookie），只有会话有效时才记审计——未授权的登出可能只是撞库噪声。前端保证「401 → 本地收尾」不触发该接口（否则审计会把过期事件误记成主动退出，见 AGENTS.md 安全约定） |
 | `unauthorized` | 任一受保护接口鉴权失败 401 | 覆盖 printer / metrics / docker / processes / terminal / fs / prefs / runner / blog / chat / usage / audit |
 | `unauthorized` | 终端 WS 升级鉴权失败（401） | 与 HTTP 路径同一套埋点 |
@@ -54,7 +57,7 @@
 | `t` | 事件时间（ms，本地时区写入日文件） |
 | `type` | `login` / `logout` / `unauthorized` |
 | `ok` | 成功与否（`logout` 恒 true） |
-| `reason` | `ok` / `bad-password` / `bad-body` / `logout` / `unauthorized` |
+| `reason` | `ok` / `bad-password` / `bad-username` / `bad-body` / `missing-device` / `logout` / `unauthorized` |
 | `ip` | 客户端 IP：`X-Forwarded-For` 首段优先，否则直连地址（IPv4-mapped 前缀已剥离） |
 | `remoteIp` | 直连 socket 地址（反代部署时与 `ip` 不同，排障用） |
 | `xff` | 原始 `X-Forwarded-For`（截断 200 字符） |
@@ -65,7 +68,9 @@
 | `count` | 401 合并窗口内的累计次数（登录事件恒 1） |
 | `lastSeen` | 合并窗口内最后一次出现时间 |
 
-**脱敏**：不记录密码、密码哈希、Cookie、`Authorization`、请求体。字段在写入前剥掉全部控制字符（否则换行会把一条记录劈成两行、破坏 JSONL），再按上限截断。
+**脱敏**：不记录密码、密码哈希、Cookie（含设备 ID Cookie `sp_did`）、JWT、`Authorization`、请求体、用户名，也不记录 remember token 中的 `dfp` / `pwd` 摘要。字段在写入前剥掉全部控制字符（否则换行会把一条记录劈成两行、破坏 JSONL），再按上限截断。
+
+> 记住密码特性补记：`/api/login` 的 JWT 中 `pwd` 字段是「密码参与签发」的 HMAC 摘要声明，**不是**可被服务端再次校验的密码凭据；设备绑定由 `dfp`（源自 `sp_did`）与 JWT 签名共同提供。测试断言见 `test/test-remember-login-api.js`。
 
 ## 4. 存储与保留
 

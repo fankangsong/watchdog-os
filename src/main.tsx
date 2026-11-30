@@ -6,6 +6,7 @@ import './styles.css';
 // 断点层：必须在任何渲染之前把布局档位写进 <html data-wd-layout>，
 // 否则窄屏首帧会先按桌面布局画一次再切到移动外壳（肉眼可见的闪动）
 import { initViewport } from './responsive';
+import { ensureDeviceCookie } from './device';
 import { App } from './App';
 import { registerPwa } from './pwa';
 
@@ -13,6 +14,9 @@ const root = document.getElementById('root');
 if (!root) throw new Error('Root element not found');
 
 initViewport();
+// 同步写入设备 ID Cookie：必须在首屏渲染（触发 probeAuth）之前，
+// 否则持有 remember token 的用户会被误判为未登录，7 天免登失效。
+ensureDeviceCookie();
 
 createRoot(root).render(
   <StrictMode>

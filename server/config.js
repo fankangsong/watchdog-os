@@ -85,6 +85,7 @@ const cfg = {
   port: envInt('PORT', 3000),
   host: envStr('HOST', '0.0.0.0'),
   password: envStr('PASSWORD', ''), // 必配，缺失时下方 fail-fast
+  username: envStr('LOGIN_USERNAME', ''), // 单用户登录名；留空 = 不启用用户名校验（纯密码模式），无内置默认用户名
   basePath: envStr('BASE_PATH', '/'),
   /* 监控采样的磁盘挂载点（≠ FS_ROOTS，后者是文件管理器可浏览白名单） */
   diskMounts: envJsonArray('DISK_MOUNTS', []),
@@ -230,6 +231,9 @@ if (!Array.isArray(cfg.diskMounts) || cfg.diskMounts.length === 0) {
 }
 
 const COOKIE_NAME = 'sp_token';
+/* 设备 ID Cookie（JS 可读，仅标识设备、非凭据）：记住密码会话用它派生设备指纹并绑定 JWT。
+   前端在首屏渲染前同步写入，跨登录/登出保留，不参与鉴权旁路。 */
+const DEVICE_COOKIE_NAME = 'sp_did';
 
 /* JWT 签名密钥（HS256，零依赖）：独立于访问密码，必须显式配置。
    与密码解耦的原因：旧的 sha256('sysprobe::jwt::' + 密码) 派生方式下，
@@ -260,6 +264,25 @@ const JWT_EXPIRES = (() => {
   if (clamped !== parsed) {
     console.warn(
       `[warn] JWT_EXPIRES_IN=${parsed} 超出允许范围，已收敛为 ${clamped} 秒（${JWT_EXPIRES_MIN}~${JWT_EXPIRES_MAX}）`
+    );
+  }
+  return clamped;
+})();
+
+/* 记住密码会话有效期（秒）：勾选后签发 7 天有效的 token，绑定设备指纹。
+   与 JWT_EXPIRES 同源：exp=iat+REMEMBER_EXPIRES_IN，Cookie Max-Age 亦取此值。 */
+const REMEMBER_EXPIRES_DEFAULT = 604800; // 7 天
+const REMEMBER_EXPIRES = (() => {
+  const raw = process.env.REMEMBER_EXPIRES_IN;
+  const parsed = parseInt(raw || '', 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    if (raw) console.warn(`[warn] REMEMBER_EXPIRES_IN="${raw}" 非法，回退默认 ${REMEMBER_EXPIRES_DEFAULT} 秒`);
+    return REMEMBER_EXPIRES_DEFAULT;
+  }
+  const clamped = Math.min(Math.max(parsed, JWT_EXPIRES_MIN), JWT_EXPIRES_MAX);
+  if (clamped !== parsed) {
+    console.warn(
+      `[warn] REMEMBER_EXPIRES_IN=${parsed} 超出允许范围，已收敛为 ${clamped} 秒（${JWT_EXPIRES_MIN}~${JWT_EXPIRES_MAX}）`
     );
   }
   return clamped;
@@ -313,8 +336,10 @@ module.exports = {
   cfg,
   BASE,
   COOKIE_NAME,
+  DEVICE_COOKIE_NAME,
   JWT_SECRET,
   JWT_EXPIRES,
+  REMEMBER_EXPIRES,
   COOKIE_SECURE_MODE,
   ORIGIN_ALLOW_LIST,
   DIST_DIR,

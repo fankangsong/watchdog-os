@@ -384,6 +384,21 @@ body {
   box-sizing: border-box;
   font-size: 13px;
 }
+/* 记住密码勾选框：左对齐、紧贴上方便输入框；label 沿用 11px 小字 */
+.sp-login-remember {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  font-size: 11px;
+}
+.sp-login-remember .classicyControlLabelHolder {
+  display: flex;
+}
+.sp-login-remember .classicyControlLabel {
+  font-size: 11px;
+  color: #2a2621;
+  cursor: pointer;
+}
 .sp-login-actions {
   display: flex;
   justify-content: center;

@@ -5,8 +5,8 @@
 'use strict';
 
 const crypto = require('crypto');
-const { COOKIE_NAME, JWT_SECRET } = require('../config');
-const { parseCookies } = require('./http');
+const { COOKIE_NAME, DEVICE_COOKIE_NAME, JWT_SECRET } = require('../config');
+const { parseCookies, safeEqual } = require('./http');
 
 function b64url(s) {
   return Buffer.from(s).toString('base64url');
@@ -47,13 +47,34 @@ function verifyJwt(token) {
 }
 
 /**
+ * 设备指纹摘要：由设备 ID Cookie 经 HMAC-SHA256(JWT_SECRET) 派生。
+ * 登录签发与 checkAuth 重算必须共用本函数，保证输入/顺序/编码字节级一致。
+ * 仅用 sp_did（随机 UUID），不掺 UA / 语言 —— 浏览器升级或改语言不应导致 7 天内意外登出。
+ * 空 ID 也产出稳定摘要；「缺失设备」由调用方单独拦截（避免空值签发绕开设备绑定）。
+ */
+function deviceDigest(req) {
+  const did = parseCookies(req)[DEVICE_COOKIE_NAME] || '';
+  return crypto.createHmac('sha256', JWT_SECRET).update('wd-dfp|' + did).digest('hex');
+}
+
+/**
  * 从 Cookie 取 JWT 校验。
  * 安全约定：只认 HttpOnly Cookie，不再接受 x-auth-token / Authorization: Bearer ——
  * 令牌不应脱离浏览器使用（可被脚本/curl 直接复用），也是将来引入 CORS 时的隐患。
  * 解析异常视为未通过（parseCookies 已保证不抛异常）。
+ * 设备绑定：仅当 token 带 dfp（记住密码会话）时才要求 sp_did 一致；普通 token 无 dfp，跳过校验。
+ * 不校验 pwd：pwd 仅为「token 体现密码因子」的声明，实际绑定由 dfp + JWT 签名提供，
+ * 保持既有「改密码不影响已签发 token」语义。
  */
 function checkAuth(req) {
-  return !!verifyJwt(parseCookies(req)[COOKIE_NAME] || '');
+  const cookies = parseCookies(req);
+  const payload = verifyJwt(cookies[COOKIE_NAME] || '');
+  if (!payload) return false;
+  if (payload.dfp) {
+    if (!cookies[DEVICE_COOKIE_NAME]) return false;
+    if (!safeEqual(String(payload.dfp), deviceDigest(req))) return false;
+  }
+  return true;
 }
 
-module.exports = { b64url, signJwt, verifyJwt, checkAuth };
+module.exports = { b64url, signJwt, verifyJwt, checkAuth, deviceDigest };

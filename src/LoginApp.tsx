@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ClassicyAppManagerProvider,
   ClassicyButton,
+  ClassicyCheckbox,
   ClassicyIcons,
   ClassicyInput,
 } from 'classicy';
@@ -33,12 +34,15 @@ function StatusClock() {
 // 使 label/输入框/按钮获得与桌面应用完全一致的 classicy 原生样式
 // （不渲染 ClassicyWindow/ClassicyDesktop，因此不会出现桌面元素）。
 export function LoginApp({ onSuccess }: { onSuccess: () => void }) {
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   // 每次失败自增，作为错误行的 key：重放抖动动画（同一条错误信息连续两次也能触发）
   const [attempt, setAttempt] = useState(0);
   const [server, setServer] = useState<ServerState>('checking');
+  const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
   // 标题固定为产品名：/api/health 不再对未登录访客返回主机名（匿名信息收敛），
@@ -53,9 +57,9 @@ export function LoginApp({ onSuccess }: { onSuccess: () => void }) {
       .catch(() => setServer('offline'));
   }, []);
 
-  // 首屏自动聚焦口令框：打开页面即可直接键入，无需先点一下输入框
+  // 首屏自动聚焦用户名框：打开页面即可直接键入，无需先点一下输入框
   useEffect(() => {
-    passwordRef.current?.focus();
+    usernameRef.current?.focus();
   }, []);
 
   const doLogin = async () => {
@@ -63,7 +67,7 @@ export function LoginApp({ onSuccess }: { onSuccess: () => void }) {
     setBusy(true);
     setError('');
     try {
-      await login(password);
+      await login(username, password, remember);
       onSuccess();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed. Retry.');
@@ -120,9 +124,27 @@ export function LoginApp({ onSuccess }: { onSuccess: () => void }) {
                     <span>{error}</span>
                   </>
                 ) : (
-                  'Enter the access password, then press Return.'
+                  'Enter the username and password, then press Return.'
                 )}
               </p>
+              <div className="sp-login-field">
+                <ClassicyInput
+                  ref={usernameRef}
+                  id="sp-login-username"
+                  labelTitle="Username"
+                  labelPosition="above"
+                  labelSize="small"
+                  placeholder="Leave empty for default account"
+                  prefillValue={username}
+                  disabled={busy}
+                  isDefault
+                  onChangeFunc={(e) => {
+                    setUsername(e.target.value);
+                    if (error) setError('');
+                  }}
+                  onEnterFunc={() => passwordRef.current?.focus()}
+                />
+              </div>
               <div className="sp-login-field">
                 <ClassicyInput
                   ref={passwordRef}
@@ -139,6 +161,17 @@ export function LoginApp({ onSuccess }: { onSuccess: () => void }) {
                     if (error) setError('');
                   }}
                   onEnterFunc={doLogin}
+                />
+              </div>
+              <div className="sp-login-remember">
+                <ClassicyCheckbox
+                  id="sp-login-remember"
+                  checked={remember}
+                  onClickFunc={(checked) => setRemember(checked)}
+                  label="记住密码（当前设备 7 天免登录）"
+                  labelSize="small"
+                  labelPosition="right"
+                  disabled={busy}
                 />
               </div>
               <div className="sp-login-actions">
