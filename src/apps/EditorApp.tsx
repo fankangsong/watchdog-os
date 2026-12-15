@@ -48,6 +48,7 @@ import { fmtBytes } from '../format';
 import { useViewport } from '../responsive';
 import { EDITOR_APP_ID, EDITOR_APP_NAME, EDITOR_ICON, EDITOR_OPEN_EVENT, EDITOR_WIN_ID, takePendingEditorPath } from '../editorBridge';
 import { quitMenuItem } from '../quitMenuItem';
+import { cancelByPrefix } from '../imageLoader';
 
 const PREFS_KEY = 'srv-editor-prefs';
 const RECENT_KEY = 'srv-editor-recent';
@@ -357,6 +358,12 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   const editorOpen = useAppManager((s) => s.System.Manager.Applications.apps[EDITOR_APP_ID]?.open) as
     | boolean
     | undefined;
+  // 退出 Editor App 时取消预览里的在途图片请求（classicy 关窗不卸载组件，需 open 门控）
+  const editorWasOpenRef = useRef(editorOpen);
+  useEffect(() => {
+    if (editorWasOpenRef.current && !editorOpen) cancelByPrefix('editor:');
+    editorWasOpenRef.current = editorOpen;
+  }, [editorOpen]);
   /* path 的即时镜像：下面要延迟判断"是不是刚被 Finder 直接打开了一个文件"，
      用 state 会拿到闭包里的旧值 */
   const pathRef = useRef('');
@@ -678,7 +685,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
               {editorNode}
               <div className="sp-editor-preview">
                 {isMd ? (
-                  <MarkdownPreview source={content} docPath={path || undefined} />
+                  <MarkdownPreview source={content} docPath={path || undefined} scope={`editor:${path || 'none'}`} />
                 ) : (
                   <pre className="sp-editor-plain">{content}</pre>
                 )}

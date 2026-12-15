@@ -65,6 +65,8 @@ import {
   onConverterPickingChange,
 } from '../converterBridge';
 import { quitMenuItem } from '../quitMenuItem';
+import { useAppOpen } from '../hooks/useAppOpen';
+import { cancelByPrefix, cancelScope, loadImage } from '../imageLoader';
 import { CodeEditor } from '../components/CodeEditor';
 import { MarkdownPreview } from '../components/MarkdownPreview';
 import { DocxPreview } from '../components/DocxPreview';
@@ -472,6 +474,16 @@ export function FinderBrowser({
   useEffect(() => {
     void fetchDir(initialPath);
   }, [fetchDir, initialPath]);
+
+  // 退出整个 Files App 时取消本应用所有在途图片/raw 请求。
+  // classicy 关窗与 Quit 都不卸载组件（只加 invisible class / 改 open 状态），
+  // 单靠组件 cleanup 捕获不到，必须用 App open 状态门控（见 src/hooks/useAppOpen.ts）。
+  const appOpen = useAppOpen(APP_ID);
+  const wasOpenRef = useRef(appOpen);
+  useEffect(() => {
+    if (wasOpenRef.current && !appOpen) cancelByPrefix('finder:');
+    wasOpenRef.current = appOpen;
+  }, [appOpen]);
 
   // 归档工具能力探测：每次挂载拉一次（服务端缓存 5 分钟）。失败静默——菜单保持乐观可用，
   // 真缺工具时由 POST 返回 503 + 安装提示兜底，不因为一次探测失败就禁用功能。
@@ -2096,6 +2108,29 @@ function PreviewWindow({
     content: '',
   });
   const [source, setSource] = useState(false);
+  // 单图 / PDF 的 blob URL（受控加载，可取消）；空串表示仍在加载
+  const [mediaUrl, setMediaUrl] = useState('');
+  const mediaScope = `finder:${winId}`;
+
+  // 单图 / PDF：经 imageLoader 受控加载，关闭窗口/切文件时整 scope 取消，
+  // 归还同源连接，避免原生 <img>/<iframe> 请求无法 abort 而挤占列表接口。
+  useEffect(() => {
+    if (entry.previewable !== 'image' && entry.previewable !== 'pdf') return;
+    let alive = true;
+    setMediaUrl('');
+    void loadImage(fsRawUrl(entry.path), mediaScope)
+      .then((url) => {
+        if (alive) setMediaUrl(url);
+      })
+      .catch((e) => {
+        if (!alive || (e instanceof DOMException && e.name === 'AbortError')) return;
+        setState({ loading: false, error: (e as Error).message, content: '' });
+      });
+    return () => {
+      alive = false;
+      cancelScope(mediaScope);
+    };
+  }, [entry.path, entry.previewable, mediaScope]);
 
   useEffect(() => {
     let alive = true;
@@ -2470,6 +2505,10 @@ function PreviewWindow({
             <div className="sp-fm-preview-body">
               <span className="sp-pulse">{state.error}</span>
             </div>
+          ) : isImage && !mediaUrl ? (
+            <div className="sp-fm-preview-body">
+              <span className="sp-dim">Loading…</span>
+            </div>
           ) : isImage ? (
             // 滚动容器（sp-fm-img）+ 内层画布：内层用 max-content/最小 100% 承担居中，
             // 这样放大溢出的部分两个方向都能滚到（flex 居中会裁掉左上角）
@@ -2486,7 +2525,7 @@ function PreviewWindow({
             >
               <div className="sp-fm-img-canvas">
                 <img
-                  src={fsRawUrl(entry.path)}
+                  src={mediaUrl}
                   alt={entry.name}
                   draggable={false}
                   onLoad={(e) => {
@@ -2503,14 +2542,20 @@ function PreviewWindow({
               </div>
             </div>
           ) : entry.previewable === 'pdf' ? (
-            <div className="sp-fm-preview-body sp-fm-pdf">
-              <iframe src={fsRawUrl(entry.path)} title={entry.name} />
-            </div>
+            mediaUrl ? (
+              <div className="sp-fm-preview-body sp-fm-pdf">
+                <iframe src={mediaUrl} title={entry.name} />
+              </div>
+            ) : (
+              <div className="sp-fm-preview-body">
+                <span className="sp-dim">Loading…</span>
+              </div>
+            )
           ) : entry.previewable === 'docx' ? (
-            <DocxPreview path={entry.path} />
+            <DocxPreview path={entry.path} scope={mediaScope} />
           ) : isMd && !source ? (
             <div className="sp-fm-preview-body sp-fm-md">
-              <MarkdownPreview source={state.content} docPath={entry.path} />
+              <MarkdownPreview source={state.content} docPath={entry.path} scope={mediaScope} />
             </div>
           ) : (
             <div className="sp-fm-preview-body sp-fm-code">

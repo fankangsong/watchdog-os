@@ -7,8 +7,10 @@
  *  2. 只清服务端 Cookie 不够：classicy 把桌面 / 窗口 / 应用数据持久化在 localStorage，
  *     上一会话看到的内容会原样出现在下一个登录者面前；
  *  3. 轮询 store、收藏夹缓存、宿主机 FS 树都是模块级单例，仅切换 React 树不足以清掉内存里的
- *     上一会话数据，因此退出流程末尾统一整页重载。
+ *     上一会话数据，因此退出流程末尾统一整页重载；
+ *  4. 在途的图片/raw 请求必须立即 abort，否则重登后仍占着同源连接、拖慢首个列表请求。
  */
+import { cancelAll } from './imageLoader';
 
 /** 会话相关、退出时必须清除的 localStorage 键（服务端数据 / 桌面持久化状态） */
 const SESSION_KEYS = [
@@ -62,6 +64,7 @@ const SIGNED_OUT_FLAG = 'wd-signed-out';
 export function endSession(): void {
   if (ending) return;
   ending = true;
+  cancelAll();
   clearClientSession();
   try {
     sessionStorage.setItem(SIGNED_OUT_FLAG, '1');

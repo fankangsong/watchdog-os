@@ -372,6 +372,9 @@ async function fsRoute(req, res, p, url) {
       });
       const stream = fs.createReadStream(abs);
       stream.on('error', () => res.destroy());
+      // 客户端中途断开（关预览/取消请求）时销毁读流并释放 fd：
+      // 否则反复"图片没传完就关窗"会累积未关闭的文件句柄，触及上限后连列目录都会失败。
+      res.on('close', () => stream.destroy());
       stream.pipe(res);
       return;
     }
