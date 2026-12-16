@@ -960,6 +960,13 @@ export interface StreamToolCall {
   arguments: string;
 }
 
+/** SSE 结束帧 usage（OpenAI 命名）。prompt_tokens 约等于本轮请求送入的上下文大小。 */
+export interface ChatUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
+
 export interface ChatStreamHandlers {
   messages: ChatMessage[];
   signal?: AbortSignal;
@@ -985,6 +992,8 @@ export interface ChatStreamHandlers {
   onEvent?: (data: Record<string, unknown>, evName?: string) => void;
   /** delta.tool_calls 分片累积后的当前快照（按 index 升序全量回调） */
   onToolCall?: (calls: StreamToolCall[]) => void;
+  /** 流结束前最后一帧的 usage（OpenAI 命名，prompt_tokens 为本轮上下文大小） */
+  onUsage?: (usage: ChatUsage) => void;
   /** 流结束（收到 [DONE] 或连接关闭；用户 abort 也归入正常结束） */
   onDone?: () => void;
   /** 请求/流错误 */
@@ -1011,6 +1020,7 @@ export async function streamChat({
   onToolProgress,
   onEvent,
   onToolCall,
+  onUsage,
   onDone,
   onError,
   onSessionId,
@@ -1096,6 +1106,19 @@ export async function streamChat({
       if (typeof delta?.reasoning_content === 'string' && delta.reasoning_content) {
         onReasoning?.(delta.reasoning_content);
       }
+      // 结束帧 usage（finish_reason 那一帧）：OpenAI 命名，兼容输入命名兜底
+      const u = data.usage;
+      if (u && typeof u === 'object') {
+        const o = u as Record<string, unknown>;
+        const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+        const prompt = num(o.prompt_tokens ?? o.input_tokens);
+        const completion = num(o.completion_tokens ?? o.output_tokens);
+        onUsage?.({
+          promptTokens: prompt,
+          completionTokens: completion,
+          totalTokens: num(o.total_tokens) || prompt + completion,
+        });
+      }
       eventName = undefined; // data 行处理完毕，event: 类型不向后泄漏
     };
 
@@ -1136,6 +1159,15 @@ export interface HermesSession {
   /** ms 时间戳，解析失败为 0 */
   updatedAt: number;
   messageCount?: number;
+  /** 会话累计 token（服务端统计；与 SSE 单轮 usage 不同，此处为整段会话求和） */
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  reasoningTokens?: number;
+  apiCallCount?: number;
+  toolCallCount?: number;
+  model?: string;
 }
 
 /** 服务端历史消息适配后的最小气泡模型（ChatApp 再补 id 映射为 ChatBubble） */
@@ -1247,6 +1279,14 @@ function adaptSessions(raw: unknown): HermesSession[] {
       title: pickStr(s, ['title', 'name', 'summary', 'label', 'preview']) || 'Untitled',
       updatedAt: pickTime(s, SESSION_UPDATED_KEYS),
       messageCount: count,
+      inputTokens: pickNum(s, ['input_tokens', 'inputTokens']),
+      outputTokens: pickNum(s, ['output_tokens', 'outputTokens']),
+      cacheReadTokens: pickNum(s, ['cache_read_tokens', 'cacheReadTokens']),
+      cacheWriteTokens: pickNum(s, ['cache_write_tokens', 'cacheWriteTokens']),
+      reasoningTokens: pickNum(s, ['reasoning_tokens', 'reasoningTokens']),
+      apiCallCount: pickNum(s, ['api_call_count', 'apiCallCount']),
+      toolCallCount: pickNum(s, ['tool_call_count', 'toolCallCount']),
+      model: pickStr(s, ['model']) || undefined,
     });
   }
   return out;

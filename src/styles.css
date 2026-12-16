@@ -1142,8 +1142,6 @@ html[data-wd-layout="mobile"] .sp-arch-path { white-space: normal; word-break: b
 .sp-chat { display: flex; height: 100%; min-height: 0; }
 /* 会话侧栏：New Chat 按钮 + 无表头标题列表（与对话区合并进主窗口） */
 .sp-chat-side { flex: 0 0 176px; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #ece9e2; border-right: 1px solid rgba(0, 0, 0, 0.2); min-height: 0; }
-.sp-chat-new { display: flex; }
-.sp-chat-new button { flex: 1 1 auto; }
 .sp-chat-sess { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
 .sp-chat-sess-row { display: flex; align-items: center; gap: 4px; padding: 4px 6px; cursor: pointer; font-size: 12px; border-radius: 2px; }
 .sp-chat-sess-row:hover { background: rgba(0, 0, 0, 0.08); }
@@ -1157,6 +1155,15 @@ html[data-wd-layout="mobile"] .sp-arch-path { white-space: normal; word-break: b
 .sp-chat-sess-empty { color: #777; font-size: 12px; padding: 8px 4px; text-align: center; }
 /* 对话区（右栏）：沿用原有 list + input 纵向布局 */
 .sp-chat-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+/* 对话区顶部工具条：最左侧箭头按钮切换会话侧栏显隐 */
+.sp-chat-toolbar { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: #ece9e2; border-bottom: 1px solid rgba(0, 0, 0, 0.2); }
+.sp-chat-toolbar-toggle { display: inline-flex; align-items: center; justify-content: center; padding: 2px 6px; border: 1px solid rgba(0, 0, 0, 0.35); box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.12); background: #fff; color: #333; font: inherit; font-size: 14px; line-height: 1; cursor: pointer; }
+.sp-chat-toolbar-toggle img { width: 16px; height: 16px; flex: 0 0 auto; image-rendering: pixelated; }
+.sp-chat-toolbar-toggle:hover { background: #f4f4f4; }
+.sp-chat-toolbar-stats { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sp-chat-toolbar-stat { font-size: 11px; color: #555; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-wd-layout="mobile"] .sp-chat-toolbar-stats { gap: 6px; }
+html[data-wd-layout="mobile"] .sp-chat-toolbar-stat { font-size: 10px; }
 .sp-chat-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(0, 0, 0, 0.2); }
 /* 聊天内容支持选中复制：classicy 桌面容器全局 user-select:none（.classicyDesktop），
    消息区显式放开。折叠区 summary（推理过程/工具调用）自身声明了 user-select:none

@@ -25,6 +25,7 @@ import {
   HERMES_REASONING_EFFORTS,
   type BigmodelBalance,
   type ChatMessage,
+  type ChatUsage,
   type DeepseekBalance,
   type HermesModelOptions,
   type HermesSession,
@@ -37,6 +38,8 @@ import { quitMenuItem } from '../quitMenuItem';
 // --classicy-icon-mask: url(...)，而 Vite 内联 SVG 时会把双引号换成单引号，
 // 导致 CSS 无引号 url() 非法、自定义属性被浏览器丢弃，遮罩失效。
 import chatIcon from '../assets/icons/chat.svg?no-inline';
+import sidebarIcon from '../assets/icons/fm-sidebar.svg?no-inline';
+import newChatIcon from '../assets/icons/chat-new.svg?no-inline';
 
 const APP_ID = 'srv-chat.app';
 const APP_NAME = 'Chat';
@@ -100,13 +103,13 @@ function toolName(d: Record<string, unknown>): string {
   ) as string | undefined;
   const emoji = typeof d.emoji === 'string' && d.emoji ? d.emoji : undefined;
   const label = typeof d.label === 'string' && d.label ? `· ${d.label}` : undefined;
-  return [emoji, tool ?? '工具', label].filter(Boolean).join(' ');
+  return [emoji, tool ?? 'tool', label].filter(Boolean).join(' ');
 }
 
 /** hermes.tool.progress 自定义事件的字段容错提取，拼成状态行文案 */
 function toolLabel(d: Record<string, unknown>): string {
   const n = toolName(d);
-  return n === '工具' ? '正在执行工具…' : `正在执行工具：${n}…`;
+  return n === 'tool' ? 'Running tool…' : `Running tool: ${n}…`;
 }
 
 /** 详情文本截断上限（防止巨型入参/结果撑爆 localStorage 与渲染） */
@@ -250,7 +253,7 @@ function ToolTimeline({ steps, live }: { steps: ToolStep[]; live: boolean }) {
   return (
     <details className="sp-chat-tools">
       <summary>
-        工具调用 · {steps.length}
+        Tool calls · {steps.length}
         {running && live && <span className="sp-chat-tools-live">●</span>}
       </summary>
       <div className="sp-chat-tools-list">
@@ -263,26 +266,26 @@ function ToolTimeline({ steps, live }: { steps: ToolStep[]; live: boolean }) {
             <div key={`${s.key}-${i}`} className={`sp-chat-tools-step ${s.status}`}>
               <span className="sp-chat-tools-step-name">{s.name}</span>
               <span className="sp-chat-tools-step-state">
-                {s.status === 'running' ? '运行中…' : s.status === 'error' ? '出错' : dur ?? '完成'}
+                {s.status === 'running' ? 'running…' : s.status === 'error' ? 'error' : dur ?? 'done'}
               </span>
               {(s.args || s.result || s.detail) && (
                 <details className="sp-chat-tools-detail">
-                  <summary>详情</summary>
+                  <summary>Details</summary>
                   {s.args && (
                     <>
-                      <div className="sp-chat-tools-detail-label">入参</div>
+                      <div className="sp-chat-tools-detail-label">Args</div>
                       <pre>{s.args}</pre>
                     </>
                   )}
                   {s.result && (
                     <>
-                      <div className="sp-chat-tools-detail-label">结果</div>
+                      <div className="sp-chat-tools-detail-label">Result</div>
                       <pre>{s.result}</pre>
                     </>
                   )}
                   {s.detail && (
                     <>
-                      <div className="sp-chat-tools-detail-label">事件</div>
+                      <div className="sp-chat-tools-detail-label">Event</div>
                       <pre>{s.detail}</pre>
                     </>
                   )}
@@ -387,6 +390,27 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [alert, setAlert] = useState<ChatAlert | null>(null);
   const [input, setInput] = useState('');
+  // 会话侧栏显隐：持久化到 localStorage，重启应用后保持用户上次的选择。
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    try {
+      return localStorage.getItem('watchdog-chat-sidebar') !== 'hidden';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('watchdog-chat-sidebar', sidebarOpen ? 'open' : 'hidden');
+    } catch {
+      // localStorage 不可用时（如隐私模式）忽略，仅影响持久化，不影响本次会话
+    }
+  }, [sidebarOpen]);
+  const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
+  // 各会话最近一轮 SSE usage（promptTokens ≈ 当前上下文大小）。仅本次应用运行内有效：
+  // 历史会话没有逐轮 usage（Hermes 不持久化），切换过去该项不展示，待新一轮流式产生后再显示。
+  const usageBySessionRef = useRef(new Map<string, ChatUsage>());
+  const [usageVersion, setUsageVersion] = useState(0);
+  const bumpUsage = useCallback(() => setUsageVersion((v) => v + 1), []);
   // `/` 命令补全：skills 来自 Hermes 自动生成的快照；仅在输入以 `/` 开头且无空格时展示。
   // skillsLoadedAtRef 做 5 分钟 TTL，避免每次敲 `/` 都读盘/发请求。
   const [skills, setSkills] = useState<HermesSkill[]>([]);
@@ -532,7 +556,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         setDetail('');
       } else {
         setState('unavailable');
-        setDetail('服务端未启用 hermes 聊天代理');
+        setDetail('Hermes chat proxy is not enabled on the server');
       }
     } catch (e) {
       if (e instanceof Unauthorized) {
@@ -761,7 +785,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
           tools = upsertStep(tools, {
             key: `call:${c.index}`,
             kind: 'call',
-            name: c.name ?? c.id ?? `调用 #${c.index}`,
+            name: c.name ?? c.id ?? `Call #${c.index}`,
             status: 'running',
             startedAt: now,
             args: c.arguments || undefined,
@@ -788,6 +812,11 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         });
         commit({ tools: [...tools] });
       },
+      onUsage: (u) => {
+        // 会话关联头在流开始前到达，onSessionId 已回填 run.sessionId；新会话临时态回退到注册表键
+        usageBySessionRef.current.set(run.sessionId ?? run.key, u);
+        bumpUsage();
+      },
       onDone: () => {
         tools = closeRunning(tools, 'done');
         commit({ tool: undefined, tools: [...tools] });
@@ -806,7 +835,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         void loadSessions(true);
       },
     });
-  }, [input, messages, historyLoading, currentId, viewRunKey, state, loadSessions, applyCurrentId, applyViewRunKey, bumpRuns, selectedModel, reasoningEffort]);
+  }, [input, messages, historyLoading, currentId, viewRunKey, state, loadSessions, applyCurrentId, applyViewRunKey, bumpRuns, bumpUsage, selectedModel, reasoningEffort]);
 
   /** 停止按钮：只中止当前查看会话的运行；其他会话的后台流不受影响 */
   const stop = useCallback(() => {
@@ -1007,6 +1036,23 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     return s;
   }, [runsVersion]);
 
+  // 工具条右侧统计：当前会话累计 token（服务端会话接口） + 最近一轮上下文大小（SSE usage）
+  const currentSession = useMemo(
+    () => serverSessions.find((s) => s.id === currentId) ?? null,
+    [serverSessions, currentId]
+  );
+  const contextTokens = useMemo(
+    () => (currentId ? usageBySessionRef.current.get(currentId)?.promptTokens : undefined),
+    // usageVersion 变化触发重算（Map 是 ref，状态不变时不会自动重渲染）
+    [currentId, usageVersion]
+  );
+  // 工具条只列 Hermes 原始字段名且仅展示有值的项；无数据时不渲染，避免出现占位符
+  const tokenStats: Array<{ label: string; value?: number; title: string }> = [
+    { label: 'input_tokens', value: currentSession?.inputTokens, title: 'Hermes /api/sessions — cumulative input tokens' },
+    { label: 'output_tokens', value: currentSession?.outputTokens, title: 'Hermes /api/sessions — cumulative output tokens' },
+    { label: 'prompt_tokens', value: contextTokens, title: 'SSE usage of the latest turn — prompt tokens (current context size)' },
+  ];
+
   const appMenu = useMemo(
     () => [
       {
@@ -1046,29 +1092,26 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         {state !== 'ready' ? (
           // 未启用 / 不可达：窗口内提示，不渲染会话与输入区（对齐 TerminalApp 处理模式）
           <div className="sp-chat-disabled">
-            {state === 'loading' ? '正在连接 Hermes…' : 'Hermes 未启用或不可达'}
+            {state === 'loading' ? 'Connecting to Hermes…' : 'Hermes is disabled or unreachable'}
             {state === 'unavailable' && (
               <>
                 <div className="sp-chat-disabled-tip">
                   {detail}
                   <br />
-                  请确认服务端 .env 已启用聊天代理（HERMES_ENABLED=true）后重试。
+                  Make sure the chat proxy is enabled in the server .env (HERMES_ENABLED=true), then retry.
                 </div>
                 <ClassicyButton buttonSize="small" onClickFunc={loadStatus}>
-                  重试
+                  Retry
                 </ClassicyButton>
               </>
             )}
           </div>
         ) : (
           <div className="sp-chat">
-            {/* 会话侧栏：顶部 New Chat 按钮 + 无表头标题列表，行悬停显示删除按钮 */}
-            <aside className="sp-chat-side">
-              <div className="sp-chat-new">
-                <ClassicyButton buttonSize="small" isDefault onClickFunc={newSession}>
-                  + New Chat
-                </ClassicyButton>
-              </div>
+            {/* 会话侧栏：无表头标题列表，行悬停显示删除按钮。
+                侧栏显隐与 New Chat 均由对话区顶部工具条的图标按钮控制。 */}
+            {sidebarOpen && (
+              <aside className="sp-chat-side">
               <div className="sp-chat-sess">
                 {sessionsLoading ? (
                   <div className="sp-chat-sess-empty">Loading…</div>
@@ -1108,8 +1151,37 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                   ))
                 )}
               </div>
-            </aside>
+              </aside>
+            )}
             <div className="sp-chat-body">
+            {/* 对话区顶部工具条：左侧图标按钮切换侧栏显隐 / 新建会话；右侧按 Hermes 原始字段名展示有值的 token 统计 */}
+            <div className="sp-chat-toolbar">
+              <button
+                type="button"
+                className="sp-chat-toolbar-toggle"
+                title={sidebarOpen ? 'Hide sessions sidebar' : 'Show sessions sidebar'}
+                onClick={toggleSidebar}
+              >
+                <img src={sidebarIcon} alt="" />
+              </button>
+              <button
+                type="button"
+                className="sp-chat-toolbar-toggle"
+                title="New Chat"
+                onClick={newSession}
+              >
+                <img src={newChatIcon} alt="" />
+              </button>
+              <div className="sp-chat-toolbar-stats">
+                {tokenStats
+                  .filter((s): s is { label: string; value: number; title: string } => s.value !== undefined)
+                  .map((s) => (
+                    <span key={s.label} className="sp-chat-toolbar-stat" title={s.title}>
+                      {s.label} {s.value}
+                    </span>
+                  ))}
+              </div>
+            </div>
             <div
               className="sp-chat-list"
               ref={listRef}
@@ -1119,7 +1191,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
               {historyLoading ? (
                 <div className="sp-chat-empty">Loading conversation…</div>
               ) : (
-                messages.length === 0 && <div className="sp-chat-empty">开始与 Hermes 对话吧。</div>
+                messages.length === 0 && <div className="sp-chat-empty">Start a conversation with Hermes.</div>
               )}
               {messages.map((b) => (
                 <div key={b.id} className={`sp-chat-row ${b.role}`}>
@@ -1128,7 +1200,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                     {b.tool && <div className="sp-chat-tool">{b.tool}</div>}
                     {b.reasoning && (
                       <details className="sp-chat-reasoning">
-                        <summary>推理过程</summary>
+                        <summary>Reasoning</summary>
                         <div className="sp-chat-reasoning-body">{b.reasoning}</div>
                       </details>
                     )}
@@ -1136,7 +1208,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                       <ToolTimeline steps={b.tools} live={streaming && b.id === activeAiId} />
                     )}
                     {b.error ? (
-                      <div className="sp-chat-err">发送失败：{b.error}</div>
+                      <div className="sp-chat-err">Send failed: {b.error}</div>
                     ) : b.role === 'user' ? (
                       <div className="sp-chat-user-text">{b.content}</div>
                     ) : b.content ? (
@@ -1145,7 +1217,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                       // 等待状态块：请求已发出但尚无可见正文
                       <div className="sp-chat-thinking">
                         <div className="sp-chat-thinking-title">
-                          思考中 · 已用 {thinkSec}s
+                          Thinking · {thinkSec}s elapsed
                           <span className="sp-chat-thinking-caret">▌</span>
                         </div>
                         {thinkTool && <div className="sp-chat-thinking-tool">{thinkTool}</div>}
@@ -1170,7 +1242,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                   <button
                     type="button"
                     className="sp-chat-action-btn"
-                    title="选择模型"
+                    title="Select model"
                     onClick={() => {
                       setModelMenuOpen((v) => !v);
                       setEffortMenuOpen(false);
@@ -1181,7 +1253,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                   {modelMenuOpen && (
                     <div className="sp-chat-menu">
                       {modelOptions.providers.length === 0 ? (
-                        <div className="sp-chat-menu-empty">无可用模型</div>
+                        <div className="sp-chat-menu-empty">No models available</div>
                       ) : (
                         modelOptions.providers.map((p) => (
                           <Fragment key={p.slug}>
@@ -1219,7 +1291,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                   <button
                     type="button"
                     className="sp-chat-action-btn"
-                    title="选择思考级别"
+                    title="Select reasoning effort"
                     onClick={() => {
                       setEffortMenuOpen((v) => !v);
                       setModelMenuOpen(false);
@@ -1250,7 +1322,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                 <textarea
                   className="sp-chat-textarea"
                   value={input}
-                  placeholder={streaming ? '回复中…' : '输入消息，Enter 发送，Shift+Enter 换行；/ 调用 Hermes skills'}
+                  placeholder={streaming ? 'Replying…' : 'Type a message, Enter to send, Shift+Enter for a new line; / to invoke Hermes skills'}
                   disabled={streaming || historyLoading}
                   onChange={onInputChange}
                   onKeyDown={onKeyDown}
@@ -1258,7 +1330,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                 {slashOpen && (
                   <div className="sp-chat-slash">
                     {slashMatches.length === 0 ? (
-                      <div className="sp-chat-slash-empty">无可用 skills</div>
+                      <div className="sp-chat-slash-empty">No skills available</div>
                     ) : (
                       <>
                         {slashMatches.map((s, i) => (
@@ -1277,7 +1349,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                             </button>
                           </Fragment>
                         ))}
-                        <div className="sp-chat-slash-hint">↑↓ 选择 · Enter 填入 · Esc 关闭</div>
+                        <div className="sp-chat-slash-hint">↑↓ select · Enter insert · Esc close</div>
                       </>
                     )}
                   </div>
@@ -1285,7 +1357,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
               </div>
               {streaming ? (
                 <ClassicyButton buttonSize="small" onClickFunc={stop}>
-                  ■ 停止
+                  ■ Stop
                 </ClassicyButton>
               ) : (
                 <ClassicyButton
