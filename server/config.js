@@ -185,6 +185,9 @@ const cfg = {
     apiServerKey: envStr('HERMES_API_SERVER_KEY', ''), // Sessions API 专用 Bearer，为空回退 apiKey
     model: envStr('HERMES_MODEL', 'hermes-agent'), // 客户端未指定 model 时注入
     timeoutMs: envInt('HERMES_TIMEOUT_MS', 300000), // agent 执行工具可能很久
+    // Chat 输入框 `/` 命令源：Hermes 自己生成的 skills 快照路径（只读，不修改 Hermes，
+    // 也不走当前 500 的 GET /v1/skills）。快照在 SKILL.md 变化时由 Hermes 自动重建。
+    skillsSnapshotPath: envStr('HERMES_SKILLS_SNAPSHOT', '~/.hermes/.skills_prompt_snapshot.json'),
   },
   // 大模型用量 Dashboard（余额/配额，/api/usage/* 代理；key 只存服务端，不回传前端）
   usage: {
@@ -331,8 +334,14 @@ const LEDGER_BACKUP_DIR = path.resolve(
    FS_ROOTS 白名单，故必须与用户数据同属服务进程可写位置；默认 ~/.watchdog-os/mounts。 */
 const MOUNTS_DIR = path.resolve(expandHome(cfg.mounts.dir) || path.join(os.homedir(), '.watchdog-os', 'mounts'));
 
+/* Hermes skills 快照：只读路径，支持 ~ 前缀；相对路径按项目根解析 */
+const HERMES_SKILLS_SNAPSHOT_PATH = path.resolve(
+  expandHome(cfg.hermes.skillsSnapshotPath) || path.join(os.homedir(), '.hermes', '.skills_prompt_snapshot.json')
+);
+
 module.exports = {
   MOUNTS_DIR,
+  HERMES_SKILLS_SNAPSHOT_PATH,
   cfg,
   BASE,
   COOKIE_NAME,

@@ -863,6 +863,62 @@ export interface ChatMessage {
 
 export const fetchChatStatus = () => request<ChatStatus>('./api/chat/status');
 
+/** Chat 输入框 `/` 命令：来自 Hermes 自动生成的 skills 快照（只读，不经上游 HTTP） */
+export interface HermesSkill {
+  /** 与 Hermes skill_view(name) 一致的可加载名 */
+  name: string;
+  description: string;
+  category: string;
+}
+
+/**
+ * 获取可用于 `/` 补全的 Hermes skills。
+ * 快照缺失/损坏时服务端返回 { data: [] }，前端面板据此显示「无可用 skills」。
+ */
+export async function fetchChatSkills(): Promise<HermesSkill[]> {
+  const data = await request<{ object?: string; data?: HermesSkill[]; warning?: string }>('./api/chat/skills');
+  return Array.isArray(data?.data) ? data.data : [];
+}
+
+/** Hermes 模型选择器目录（GET /api/model/options，经 watchdog 代理） */
+export interface HermesModelProvider {
+  slug: string;
+  name: string;
+  isCurrent: boolean;
+  models: string[];
+  /** model -> { reasoning?: boolean; fast?: boolean } */
+  capabilities: Record<string, { reasoning?: boolean; fast?: boolean }>;
+}
+
+export interface HermesModelOptions {
+  /** 服务端当前模型名（如 glm-5.3-flash） */
+  model: string;
+  /** 服务端当前 provider（如 zai） */
+  provider: string;
+  providers: HermesModelProvider[];
+}
+
+export async function fetchChatModelOptions(): Promise<HermesModelOptions> {
+  const data = await request<HermesModelOptions>('./api/chat/model-options');
+  return {
+    model: typeof data?.model === 'string' ? data.model : '',
+    provider: typeof data?.provider === 'string' ? data.provider : '',
+    providers: Array.isArray(data?.providers) ? data.providers : [],
+  };
+}
+
+/** Hermes 支持的思考级别（agent/reasoning_effort 词汇表，实测见 api_server.py） */
+export const HERMES_REASONING_EFFORTS = [
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra',
+] as const;
+
 /** 从错误响应中提取可读信息（兼容 OpenAI 风格 error.message 与后端 { error } / { detail }） */
 async function chatHttpError(r: Response): Promise<string> {
   const data = (await r.json().catch(() => null)) as
@@ -909,6 +965,12 @@ export interface ChatStreamHandlers {
   signal?: AbortSignal;
   /** 服务端会话 ID（有则随 X-Hermes-Session-Id 请求头带上，让 hermes 记入同一 transcript） */
   sessionId?: string;
+  /** 本次请求使用的模型名（与 provider 同时传才会覆盖服务端默认路由） */
+  model?: string;
+  /** 本次请求使用的 provider（Hermes 原生端点恒生效） */
+  provider?: string;
+  /** 思考级别；'none' 关闭推理，其他值映射为 model_options.reasoning.effort；不传则沿用服务端配置 */
+  reasoningEffort?: string;
   /** 正文增量（choices[0].delta.content） */
   onDelta?: (text: string) => void;
   /** 推理内容增量（choices[0].delta.reasoning_content） */
@@ -941,6 +1003,9 @@ export async function streamChat({
   messages,
   signal,
   sessionId,
+  model,
+  provider,
+  reasoningEffort,
   onDelta,
   onReasoning,
   onToolProgress,
@@ -957,7 +1022,22 @@ export async function streamChat({
         'Content-Type': 'application/json',
         ...(sessionId ? { 'X-Hermes-Session-Id': sessionId } : {}),
       },
-      body: JSON.stringify({ messages, stream: true }),
+      body: JSON.stringify({
+        messages,
+        stream: true,
+        ...(model ? { model } : {}),
+        ...(provider ? { provider } : {}),
+        ...(reasoningEffort
+          ? {
+              model_options: {
+                reasoning:
+                  reasoningEffort === 'none'
+                    ? { enabled: false }
+                    : { enabled: true, effort: reasoningEffort },
+              },
+            }
+          : {}),
+      }),
       signal,
     });
     if (r.status === 401) throw unauthorized();

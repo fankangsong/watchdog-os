@@ -20,7 +20,7 @@ const { serveFile, serveIndex, servePwaFile } = require('./static');
 const terminal = require('./api/terminal');
 const runner = require('./api/runner');
 const blog = require('./api/blog');
-const { proxyHermesChat, proxyHermesSessions } = require('./api/chat');
+const { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOptions } = require('./api/chat');
 const { getDeepseekUsage, getBigmodelUsage } = require('./api/usage');
 const { getTimeSnapshot } = require('./api/time');
 const { fsRoute } = require('./api/fs');
@@ -386,6 +386,8 @@ async function route(req, res, url) {
   /* ---- Hermes 聊天代理（OpenAI 兼容 API + Sessions 转发，统一 JWT 鉴权）---- */
   if (
     p === '/api/chat/status' ||
+    p === '/api/chat/skills' ||
+    p === '/api/chat/model-options' ||
     p === '/api/chat/completions' ||
     p.startsWith('/api/chat/sessions')
   ) {
@@ -397,6 +399,14 @@ async function route(req, res, url) {
       return send(res, 200, { enabled: !!cfg.hermes.enabled, baseUrl: cfg.hermes.baseUrl });
     }
     if (!cfg.hermes.enabled) return send(res, 503, { error: 'Hermes chat disabled' });
+    // `/` 命令源：只读 Hermes 生成的 skills 快照（纯本地文件，不转发上游、不含密钥）
+    if (p === '/api/chat/skills' && req.method === 'GET') {
+      return getChatSkills(req, res);
+    }
+    // 模型选择器目录（Hermes /api/model/options），Bearer 只在服务端构造
+    if (p === '/api/chat/model-options' && req.method === 'GET') {
+      return getChatModelOptions(req, res);
+    }
     if (p === '/api/chat/completions' && req.method === 'POST') {
       let body;
       try {

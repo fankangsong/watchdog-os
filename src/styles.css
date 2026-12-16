@@ -1199,8 +1199,33 @@ html[data-wd-layout="mobile"] .sp-arch-path { white-space: normal; word-break: b
 .sp-chat-thinking-caret { margin-left: 2px; color: #333; animation: sp-chat-blink 1s steps(1) infinite; }
 .sp-chat-thinking-tool { font-size: 11px; font-style: italic; color: #555; }
 @keyframes sp-chat-thinking-pulse { 50% { border-color: rgba(0, 0, 0, 0.55); background: rgba(0, 0, 0, 0.08); } }
-.sp-chat-input { flex: 0 0 auto; display: flex; align-items: flex-end; gap: 6px; padding: 8px 10px; border-top: 1px solid rgba(0, 0, 0, 0.2); background: #ece9e2; }
-.sp-chat-textarea { flex: 1 1 auto; box-sizing: border-box; resize: none; height: 56px; padding: 4px 6px; font: inherit; font-size: 13px; line-height: 1.5; }
+.sp-chat-input { flex: 0 0 auto; position: relative; display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; padding: 6px 10px 8px; border-top: 1px solid rgba(0, 0, 0, 0.2); background: #ece9e2; }
+/* 模型 / 思考级别工具栏 */
+.sp-chat-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sp-chat-action-wrap { position: relative; }
+.sp-chat-action-btn { padding: 2px 7px; border: 1px solid rgba(0, 0, 0, 0.35); box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.12); background: #fff; color: #333; font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.sp-chat-action-btn:hover { background: #f4f4f4; }
+.sp-chat-menu { position: absolute; bottom: 100%; left: 0; z-index: 30; min-width: 170px; max-height: 260px; overflow-y: auto; margin-bottom: 4px; box-sizing: border-box; border: 1px solid rgba(0, 0, 0, 0.45); box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.18); background: #fff; }
+.sp-chat-menu-head { padding: 3px 8px; background: #e2ded5; border-bottom: 1px solid rgba(0, 0, 0, 0.18); color: #555; font-size: 11px; font-weight: bold; }
+.sp-chat-menu-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; box-sizing: border-box; padding: 4px 8px; border: 0; border-bottom: 1px solid rgba(0, 0, 0, 0.08); background: transparent; color: inherit; text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
+.sp-chat-menu-item.on, .sp-chat-menu-item:hover { background: #d9e2ff; }
+.sp-chat-menu-tag { color: #2a3f8f; font-size: 10px; font-weight: bold; }
+.sp-chat-menu-empty { padding: 6px 8px; color: #777; font-size: 11px; }
+/* 输入框 + `/` 补全面板：面板绝对定位在输入框上方，不挤压消息列表 */
+.sp-chat-composer { width: 100%; min-width: 0; position: relative; display: flex; }
+/* 右下角悬浮 Send 按钮会遮住输入区，正文右侧留白 */
+.sp-chat-textarea { flex: 1 1 auto; box-sizing: border-box; resize: none; height: 56px; padding: 4px 84px 4px 6px; font: inherit; font-size: 13px; line-height: 1.5; }
+.sp-chat-slash { position: absolute; bottom: 100%; left: 0; right: 0; max-height: 260px; overflow-y: auto; z-index: 20; margin-bottom: 4px; box-sizing: border-box; border: 1px solid rgba(0, 0, 0, 0.45); box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.18); background: #fff; }
+.sp-chat-slash-cat { padding: 3px 8px; background: #e2ded5; border-bottom: 1px solid rgba(0, 0, 0, 0.18); color: #555; font-size: 11px; font-weight: bold; }
+.sp-chat-slash-item { display: flex; flex-direction: column; align-items: stretch; gap: 1px; width: 100%; box-sizing: border-box; padding: 4px 8px; border: 0; border-bottom: 1px solid rgba(0, 0, 0, 0.08); background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.sp-chat-slash-item.on, .sp-chat-slash-item:hover { background: #d9e2ff; }
+.sp-chat-slash-name { font-size: 12px; font-weight: bold; color: #2a3f8f; }
+.sp-chat-slash-desc { font-size: 11px; line-height: 1.35; color: #666; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-chat-slash-empty, .sp-chat-slash-hint { padding: 5px 8px; color: #777; font-size: 11px; }
+.sp-chat-slash-hint { border-top: 1px solid rgba(0, 0, 0, 0.12); background: #f5f3ee; }
+/* 发送 / 停止按钮：恢复 classicy 原尺寸，悬浮到输入框右下角（不参与 flex 流） */
+.sp-chat-input > button.classicyButton { position: absolute; right: 10px; bottom: 8px; z-index: 5; }
+html[data-wd-layout="mobile"] .sp-chat-input > button.classicyButton { right: 6px; bottom: 6px; }
 .sp-chat-disabled { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; text-align: center; color: #555; font-size: 13px; }
 .sp-chat-disabled-tip { color: #9a9a9a; word-break: break-all; }
 /* 会话列表窗口 */
@@ -1721,7 +1746,7 @@ html[data-wd-layout="mobile"] .sp-chat-side {
 html[data-wd-layout="mobile"] .sp-chat-list { padding: 8px; }
 html[data-wd-layout="mobile"] .sp-chat-bubble { max-width: 92%; }
 html[data-wd-layout="mobile"] .sp-chat-input { gap: 4px; padding: 6px; }
-html[data-wd-layout="mobile"] .sp-chat-textarea { height: 48px; }
+html[data-wd-layout="mobile"] .sp-chat-textarea { height: 48px; padding-right: 84px; }
 /* 编辑器：分栏在 JS 层改方向（EditorApp 读 useViewport），这里兜底成上下堆叠 */
 html[data-wd-layout="mobile"] .sp-editor-body { flex-direction: column; }
 /* 表格 / 长列表：触摸惯性滚动 + 横向滚动条贴住表格区（原本靠窗口高度链） */

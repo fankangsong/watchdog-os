@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import {
   ClassicyAlert,
@@ -16,14 +16,19 @@ import {
   fetchChatSessionMessages,
   fetchChatSessions,
   fetchChatStatus,
+  fetchChatSkills,
+  fetchChatModelOptions,
   fetchBigmodelUsage,
   fetchDeepseekUsage,
   streamChat,
   Unauthorized,
+  HERMES_REASONING_EFFORTS,
   type BigmodelBalance,
   type ChatMessage,
   type DeepseekBalance,
+  type HermesModelOptions,
   type HermesSession,
+  type HermesSkill,
 } from '../api';
 import { MarkdownPreview } from '../components/MarkdownPreview';
 import { quitMenuItem } from '../quitMenuItem';
@@ -185,6 +190,16 @@ function fmtChatTime(at: number): string {
   const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   if (d.toDateString() === new Date().toDateString()) return hm;
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${hm}`;
+}
+
+/** `/` 补全过滤：按 name / description 匹配（大小写不敏感），返回全部匹配项不截断 */
+function filterSlashSkills(skills: HermesSkill[], query: string): HermesSkill[] {
+  const q = query.trim().toLowerCase();
+  return q
+    ? skills.filter(
+        (s) => s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)
+      )
+    : skills;
 }
 
 /** 一次后台流式运行的完整记录（runsRef 注册表的一项） */
@@ -372,6 +387,19 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [alert, setAlert] = useState<ChatAlert | null>(null);
   const [input, setInput] = useState('');
+  // `/` 命令补全：skills 来自 Hermes 自动生成的快照；仅在输入以 `/` 开头且无空格时展示。
+  // skillsLoadedAtRef 做 5 分钟 TTL，避免每次敲 `/` 都读盘/发请求。
+  const [skills, setSkills] = useState<HermesSkill[]>([]);
+  const [slashOpen, setSlashOpen] = useState(false);
+  const [slashQuery, setSlashQuery] = useState('');
+  const [slashIndex, setSlashIndex] = useState(0);
+  const skillsLoadedAtRef = useRef(0);
+  // 模型 / 思考级别选择：默认跟随服务端当前配置；空字符串表示「不覆盖，沿用服务端配置」
+  const [modelOptions, setModelOptions] = useState<HermesModelOptions>({ model: '', provider: '', providers: [] });
+  const [selectedModel, setSelectedModel] = useState<{ model: string; provider: string } | null>(null);
+  const [reasoningEffort, setReasoningEffort] = useState('');
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [effortMenuOpen, setEffortMenuOpen] = useState(false);
   // 后台流式运行注册表：key 为 sessionId（新会话未关联前为 `tmp:<bubbleId>` 临时键）。
   // 流式增量永远写入 run 快照；仅当该会话正被查看时才同步写 messages 视图——
   // 切换会话因此不中断流（不再 abort），切回时由 reconcileRun 合并恢复。
@@ -581,6 +609,45 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     if (state === 'ready') void loadSessions();
   }, [state, loadSessions]);
 
+  // `/` 命令：当前过滤结果（服务端已按 category/name 排序，渲染时按 category 分组）
+  const slashMatches = useMemo(
+    () => (slashOpen ? filterSlashSkills(skills, slashQuery) : []),
+    [slashOpen, skills, slashQuery]
+  );
+  // 过滤词变化后选中项回到第一条
+  useEffect(() => {
+    setSlashIndex(0);
+  }, [slashQuery, slashOpen]);
+
+  const loadSkills = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && skillsLoadedAtRef.current && now - skillsLoadedAtRef.current < 5 * 60 * 1000) return;
+    skillsLoadedAtRef.current = now;
+    try {
+      setSkills(await fetchChatSkills());
+    } catch {
+      // 快照缺失/接口异常：保持空列表，面板显示「无可用 skills」，不影响普通输入
+      setSkills([]);
+    }
+  }, []);
+
+  // 模型目录：就绪后拉一次；默认选中服务端当前模型（用户改过则不覆盖）
+  const loadModelOptions = useCallback(async () => {
+    try {
+      const opts = await fetchChatModelOptions();
+      setModelOptions(opts);
+      setSelectedModel((prev) =>
+        prev ?? (opts.model ? { model: opts.model, provider: opts.provider } : null)
+      );
+    } catch {
+      // 目录不可用时按钮仍可点开（显示空态），不影响发送
+    }
+  }, []);
+
+  useEffect(() => {
+    if (state === 'ready') void loadModelOptions();
+  }, [state, loadModelOptions]);
+
   const send = useCallback(async () => {
     const text = input.trim();
     // 仅「当前查看会话已有运行中的流」时禁止重复发送；其他会话的后台流不受影响（并行收发）
@@ -601,6 +668,8 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
 
     setMessages((prev) => [...prev, userBubble, aiBubble]);
     setInput('');
+    setSlashOpen(false);
+    setSlashQuery('');
 
     // 注册后台运行：新会话（未关联）用临时键，onSessionId 到达后重映射到真实 sessionId
     const ac = new AbortController();
@@ -637,6 +706,10 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       signal: ac.signal,
       // 已关联服务端会话则带上会话头，让 hermes 记入同一 transcript
       sessionId: run.sessionId ?? undefined,
+      // 模型/思考级别：与 provider 同时传才会覆盖服务端默认路由；空值表示沿用服务端配置
+      model: selectedModel?.model || undefined,
+      provider: selectedModel?.provider || undefined,
+      reasoningEffort: reasoningEffort || undefined,
       // 首次发送：从响应头关联服务端会话；重映射注册表键。用户仍停留在发起视图
       // 时才认领 currentId 并刷新列表，否则只静默重映射（不劫持已切换的会话）
       onSessionId: (sid) => {
@@ -733,7 +806,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         void loadSessions(true);
       },
     });
-  }, [input, messages, historyLoading, currentId, viewRunKey, state, loadSessions, applyCurrentId, applyViewRunKey, bumpRuns]);
+  }, [input, messages, historyLoading, currentId, viewRunKey, state, loadSessions, applyCurrentId, applyViewRunKey, bumpRuns, selectedModel, reasoningEffort]);
 
   /** 停止按钮：只中止当前查看会话的运行；其他会话的后台流不受影响 */
   const stop = useCallback(() => {
@@ -866,7 +939,58 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     [doDelete]
   );
 
+  // textarea 变化：以 `/` 开头且无空格时打开补全（IME 组合中不拦截，仅记录文本）
+  const onInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const v = e.target.value;
+    setInput(v);
+    const m = /^\/(\S*)$/.exec(v);
+    if (m) {
+      setSlashOpen(true);
+      setSlashQuery(m[1]);
+      void loadSkills();
+    } else {
+      setSlashOpen(false);
+      setSlashQuery('');
+    }
+  };
+
+  // 采纳补全：把 `/name ` 填入输入框（留空格便于继续写参数），不自动发送
+  const acceptSkill = (skill: HermesSkill) => {
+    setInput(`/${skill.name} `);
+    setSlashOpen(false);
+    setSlashQuery('');
+    setSlashIndex(0);
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // 补全面板打开时：↑↓ 选中，Enter/Tab 采纳（不发送），Esc 关闭
+    if (slashOpen) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSlashOpen(false);
+        return;
+      }
+      if (slashMatches.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setSlashIndex((i) => (i + 1) % slashMatches.length);
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setSlashIndex((i) => (i - 1 + slashMatches.length) % slashMatches.length);
+          return;
+        }
+        if ((e.key === 'Enter' || e.key === 'Tab') && !e.nativeEvent.isComposing) {
+          const pick = slashMatches[slashIndex] ?? slashMatches[0];
+          if (pick) {
+            e.preventDefault();
+            acceptSkill(pick);
+            return;
+          }
+        }
+      }
+    }
     // Enter 发送、Shift+Enter 换行；IME 组合中的 Enter（候选确认）不触发发送
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
@@ -1035,21 +1159,142 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
               ))}
             </div>
             <div className="sp-chat-input">
-              <textarea
-                className="sp-chat-textarea"
-                value={input}
-                placeholder={streaming ? '回复中…' : '输入消息，Enter 发送，Shift+Enter 换行'}
-                disabled={streaming || historyLoading}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={onKeyDown}
-              />
+              {/* 模型 / 思考级别：选择后随下一次发送带入 Hermes 请求体 */}
+              <div className="sp-chat-actions">
+                <div
+                  className="sp-chat-action-wrap"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setModelMenuOpen(false);
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="sp-chat-action-btn"
+                    title="选择模型"
+                    onClick={() => {
+                      setModelMenuOpen((v) => !v);
+                      setEffortMenuOpen(false);
+                    }}
+                  >
+                    Model: {selectedModel?.model || modelOptions.model || '—'} ▾
+                  </button>
+                  {modelMenuOpen && (
+                    <div className="sp-chat-menu">
+                      {modelOptions.providers.length === 0 ? (
+                        <div className="sp-chat-menu-empty">无可用模型</div>
+                      ) : (
+                        modelOptions.providers.map((p) => (
+                          <Fragment key={p.slug}>
+                            <div className="sp-chat-menu-head">{p.name}</div>
+                            {p.models.map((m) => (
+                              <button
+                                key={m}
+                                type="button"
+                                className={`sp-chat-menu-item${
+                                  selectedModel?.model === m && selectedModel?.provider === p.slug ? ' on' : ''
+                                }`}
+                                onClick={() => {
+                                  setSelectedModel({ model: m, provider: p.slug });
+                                  setModelMenuOpen(false);
+                                }}
+                              >
+                                <span>{m}</span>
+                                {p.capabilities?.[m]?.reasoning && (
+                                  <span className="sp-chat-menu-tag">R</span>
+                                )}
+                              </button>
+                            ))}
+                          </Fragment>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+                <div
+                  className="sp-chat-action-wrap"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setEffortMenuOpen(false);
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="sp-chat-action-btn"
+                    title="选择思考级别"
+                    onClick={() => {
+                      setEffortMenuOpen((v) => !v);
+                      setModelMenuOpen(false);
+                    }}
+                  >
+                    Thinking: {reasoningEffort || 'Default'} ▾
+                  </button>
+                  {effortMenuOpen && (
+                    <div className="sp-chat-menu">
+                      {['', ...HERMES_REASONING_EFFORTS].map((v) => (
+                        <button
+                          key={v || 'default'}
+                          type="button"
+                          className={`sp-chat-menu-item${reasoningEffort === v ? ' on' : ''}`}
+                          onClick={() => {
+                            setReasoningEffort(v);
+                            setEffortMenuOpen(false);
+                          }}
+                        >
+                          {v || 'Default (server)'}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="sp-chat-composer">
+                <textarea
+                  className="sp-chat-textarea"
+                  value={input}
+                  placeholder={streaming ? '回复中…' : '输入消息，Enter 发送，Shift+Enter 换行；/ 调用 Hermes skills'}
+                  disabled={streaming || historyLoading}
+                  onChange={onInputChange}
+                  onKeyDown={onKeyDown}
+                />
+                {slashOpen && (
+                  <div className="sp-chat-slash">
+                    {slashMatches.length === 0 ? (
+                      <div className="sp-chat-slash-empty">无可用 skills</div>
+                    ) : (
+                      <>
+                        {slashMatches.map((s, i) => (
+                          <Fragment key={s.name}>
+                            {(i === 0 || slashMatches[i - 1].category !== s.category) && (
+                              <div className="sp-chat-slash-cat">{s.category}</div>
+                            )}
+                            <button
+                              type="button"
+                              className={`sp-chat-slash-item${i === slashIndex ? ' on' : ''}`}
+                              onMouseDown={(ev) => ev.preventDefault()} // 保持输入框焦点
+                              onClick={() => acceptSkill(s)}
+                            >
+                              <span className="sp-chat-slash-name">/{s.name}</span>
+                              <span className="sp-chat-slash-desc">{s.description}</span>
+                            </button>
+                          </Fragment>
+                        ))}
+                        <div className="sp-chat-slash-hint">↑↓ 选择 · Enter 填入 · Esc 关闭</div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
               {streaming ? (
                 <ClassicyButton buttonSize="small" onClickFunc={stop}>
                   ■ 停止
                 </ClassicyButton>
               ) : (
-                <ClassicyButton buttonSize="small" isDefault disabled={!input.trim() || historyLoading} onClickFunc={send}>
-                  发送
+                <ClassicyButton
+                  buttonSize="small"
+                  isDefault
+                  disabled={!input.trim() || historyLoading}
+                  onClickFunc={send}
+                >
+                  Send
                 </ClassicyButton>
               )}
               </div>
