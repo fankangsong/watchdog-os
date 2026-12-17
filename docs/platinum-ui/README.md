@@ -53,3 +53,4 @@
 | `dialogs.html` | 可移动红色条纹警告框、遮罩对话框（Tab 锁定/Return/Escape）、OS 9 通知条（关闭/折叠）、Stickies 便签 |
 | `monitor.html` | 系统监控应用（watchdog-os 风格）：LCD 电平表、CPU 核心负载、历史柱状图、标签页（概览/进程/存储）、夜间模式切换 |
 | `chat.html` | ChatApp 行为复刻（仅功能，数据为页面内示例）：服务端会话列表与新建/删除确认、流式回复与推理/工具时间线、切换会话不中断的后台运行、思考计时与停止、`/` 技能补全、模型/思考级别菜单、token 统计、用量 Dashboard；Demo 菜单可切换离线、失败与夜间等静态页无法自然到达的状态 |
+| `terminal.html` | Platinum 终端窗口：12px 等宽屏幕与示例 shell、agent 会话栏、OSC 式窗口副标题、tmux 手指拖动转滚轮、手机按键行、断链时的暂存行、放置高亮环、超宽状态行 glide、grow box 与夜间桌面；Demo 菜单切换静态页无法自然到达的状态 |

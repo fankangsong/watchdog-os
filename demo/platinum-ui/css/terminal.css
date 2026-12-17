@@ -1,0 +1,220 @@
+/* Terminal — one Platinum window holding a terminal screen.
+   Loads after tokens / scrollbar / controls / checkbox / menu / desk / demo.
+   Rules taken from docs/platinum.md: "Chrome the desktop draws", "Controls,
+   with the HIG's numbers", "Seams, stability, phones" and the terminal
+   paragraphs (TERM_FONT, status figures, tmux drag, key row, held row,
+   session column). The screen is a picture: its #000 ground keeps the day
+   when the desk turns night. */
+
+body.terminal-page {
+  margin: 0; min-height: 100vh; padding: 24px 12px 44px;
+  font: 12px/1.45 var(--font); color: var(--black); cursor: default;
+  background: #ccf url("../img/mac-os-default.png") repeat;
+  -webkit-user-select: none; user-select: none;
+}
+body.terminal-page code, body.terminal-page kbd { font: 11px/1.45 var(--mono); }
+
+.window.app-window { position: relative; left: auto; top: auto; margin: 0 auto;
+  width: min(900px, 100%); max-width: 100%; --term-h: 420px; --sess-w: 160px; }
+.window.app-window.zoomed { width: 100%; }
+.app-window .win-frame { background: var(--g300); }
+.app-window .statusbar { padding-right: 22px; }
+
+/* One line under the toolbar; the app bar is a held row's construction. */
+.app-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px;
+  background: var(--g300); border-bottom: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.6), inset -1px -1px 0 #aaa; }
+.app-bar .sp, .statusbar .sp { flex: 1; }
+.app-node { display: inline-flex; align-items: center; font-size: 11px; color: #333; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.night-check { font-size: 12px; }
+.demo-btn { min-width: 58px; }
+.demo-btn .pop-tri { display: inline-block; width: 0; height: 0; margin-left: 6px; vertical-align: 2px;
+  border-left: 3px solid transparent; border-right: 3px solid transparent; border-top: 4px solid currentColor; }
+.app-bar button.ghost.open { background: #666; color: #fff;
+  box-shadow: inset 1px 1px 0 #444, inset -1px -1px 0 #888, inset 2px 2px 0 #555, inset -2px -2px 0 #777; }
+.app-bar button.ghost:focus-visible { outline: 2px solid #9999fe; outline-offset: 1px; }
+
+/* ---------- session column beside the terminal -------------------------- */
+.agent-main { display: flex; height: var(--term-h); min-height: 200px; }
+.sess-col { position: relative; flex: none; width: var(--sess-w); display: flex; flex-direction: column;
+  border-right: 1px solid var(--black); background: var(--g300); contain: size; }
+.sess-strip { display: none; }
+.sess-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; background: #fff;
+  border: 0; box-shadow: none; }
+.sess-row { display: flex; align-items: center; gap: 6px; height: 18px; padding: 0 6px 0 5px;
+  white-space: nowrap; cursor: default; }
+.sess-row .mark { flex: none; width: 7px; height: 7px; position: relative; }
+.sess-row .mark.wait { border-radius: 50%; background: #000; }
+.sess-row .mark.live { width: 6px; height: 6px; border-radius: 50%; background: var(--green);
+  animation: sess-pulse 1.2s ease-in-out infinite; }
+.sess-row .mark.subs { border: 1px solid var(--green); border-radius: 50%;
+  animation: sess-breathe 2.4s ease-in-out infinite; }
+.sess-row .sess-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sess-row .sess-meta { flex: none; font-size: 10px; color: #777; }
+.sess-row .sess-subs { margin-left: 3px; }
+.sess-row.sel { background: var(--hl); color: #fff; }
+.sess-row.sel .sess-meta, .sess-row.sel .sess-subs { color: #fff; }
+.sess-row.sel .mark.wait { background: currentColor; }
+.sess-row.sel .mark.live, .sess-row.sel .mark.subs { border-color: currentColor;
+  background: currentColor; }
+.sess-row.sel .mark.subs { background: transparent; }
+.sess-row:focus-visible { outline: 2px solid #9999fe; outline-offset: -2px; }
+@keyframes sess-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+@keyframes sess-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+.sess-actions { display: flex; justify-content: center; gap: 12px; padding: 10px 8px;
+  border-top: 1px solid var(--black); background: var(--g300);
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.6); }
+.sess-actions button.ghost { min-width: 58px; }
+.sess-col.tight .sess-actions { gap: 8px; padding-left: 4px; padding-right: 4px; }
+.sess-col.tight #btn-search { width: 31px; min-width: 31px; padding: 0; overflow: hidden;
+  font-size: 0; }
+.sess-col.tight #btn-search::before { content: ""; display: block; width: 13px; height: 13px; margin: 2px auto 0;
+  border: 1px solid currentColor; border-radius: 50%; position: relative; }
+.sess-col.tight #btn-search::after { content: ""; display: block; width: 5px; height: 1px; margin: -2px 0 0 17px;
+  background: currentColor; transform: rotate(45deg); }
+
+/* the 6px grip astride the column's single seam */
+.sess-grip { position: absolute; right: -3px; top: 0; width: 6px; height: 15px; cursor: ew-resize; z-index: 3; }
+.sess-grip::after { content: ""; position: absolute; left: 2px; top: 5px; width: 2px; height: 5px;
+  background: var(--g600); box-shadow: inset 1px 0 0 #fff; }
+
+/* ---------- the terminal screen ---------------------------------------- */
+.term-side { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.term-screen { position: relative; flex: 1; min-height: 0; background: #000; color: #fff; overflow: hidden;
+  font: 12px/15px "MesloLGS NF", "Monaco", ui-monospace, SFMono-Regular, Menlo, monospace, "exe Terminal Symbols";
+  -webkit-user-select: text; user-select: text; cursor: text; touch-action: none; }
+.term-scroll { position: absolute; inset: 6px 8px; overflow-y: auto; overflow-x: hidden;
+  scrollbar-width: none; }
+.term-scroll::-webkit-scrollbar { display: none; }
+.tline { min-height: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tline.dim, .tline .dim { color: #808080; }
+.tline .p { color: #33cc66; }
+.tline .c, .tline .d { color: #fff; }
+.tline .d { color: #66ccff; }
+.tline .cmd { color: #fff; }
+.tline .err { color: #ff6666; }
+.tline .b { color: #66ccff; }
+.tinput { display: flex; align-items: baseline; min-width: 0; }
+.tinput input { flex: 1; min-width: 0; appearance: none; -webkit-appearance: none; border: 0; outline: 0;
+  box-shadow: none; height: 15px; padding: 0; margin: 0; background: transparent;
+  color: #fff; caret-color: #fff; font: inherit; line-height: 15px; }
+.drop-ring { display: none; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--hl); }
+.drop-ring.on { display: block; }
+
+/* A phone's key row, off the desk otherwise. */
+.keyrow { display: none; }
+
+/* A held row has its own seam with the screen; the status bar keeps its own. */
+.held { display: flex; align-items: center; gap: 12px; flex: none; padding: 12px;
+  border-top: 1px solid var(--black); background: var(--g300); }
+.held[hidden] { display: none; }
+.held-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.held-btns { display: flex; gap: 12px; }
+.held-btns button.ghost { width: 68px; min-width: 68px; padding: 0 4px; }
+
+/* ---------- status line ------------------------------------------------- */
+.conn { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.conn .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--green);
+  animation: conn-breathe 3s ease-in-out infinite; }
+@keyframes conn-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.figclip { display: inline-block; max-width: 240px; overflow: hidden; white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+.figures { display: inline-block; white-space: nowrap; will-change: transform; }
+
+.term-hint { max-width: 900px; margin: 12px auto 0; font-size: 11px; color: #555; }
+.term-hint code { font-size: 11px; }
+
+/* ---------- phone / forced phone preview -------------------------------- */
+body:is(.narrow, .phone-mode) .window.app-window { width: 100%; --term-h: 340px; }
+body.phone-mode:not(.narrow) .window.app-window { width: min(430px, 100%); }
+body:is(.narrow, .phone-mode) .app-node { display: none; }
+body:is(.narrow, .phone-mode) .agent-main { flex-direction: column; }
+body:is(.narrow, .phone-mode) .sess-col { width: 100%; height: 32px; flex: none;
+  border-right: 0; border-bottom: 1px solid var(--black); }
+body:is(.narrow, .phone-mode) .sess-list,
+body:is(.narrow, .phone-mode) .sess-actions,
+body:is(.narrow, .phone-mode) .sess-grip { display: none; }
+body:is(.narrow, .phone-mode) .sess-strip { display: flex; gap: 0; height: 31px; overflow-x: auto;
+  background: var(--g300); scrollbar-width: none; }
+body:is(.narrow, .phone-mode) .sess-strip::-webkit-scrollbar { display: none; }
+body:is(.narrow, .phone-mode) .sess-tab { flex: 0 0 auto; max-width: 180px; height: 31px; padding: 0 10px;
+  border: 0; border-right: 1px solid var(--black); background: transparent; color: var(--black);
+  font: 11px/30px var(--font); cursor: default; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body:is(.narrow, .phone-mode) .sess-tab.on { background: var(--hl); color: #fff; }
+body:is(.narrow, .phone-mode) .term-scroll { inset: 4px 6px; }
+body:is(.narrow, .phone-mode) .keyrow { display: flex; flex: none; height: 32px; align-items: center;
+  gap: 8px; padding: 0 12px; border-top: 1px solid var(--black); background: var(--g300);
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.6); }
+body:is(.narrow, .phone-mode) .keyrow button.ghost { position: relative; flex: 1 1 0; min-width: 0;
+  width: auto; height: 20px; padding: 0 4px; display: inline-flex; align-items: center;
+  justify-content: center; gap: 3px; font-size: 11px; }
+body:is(.narrow, .phone-mode) .keyrow button.ghost::before { content: ""; position: absolute;
+  inset: -6px -4px; }
+body:is(.narrow, .phone-mode) .keyrow button.ghost svg { flex: none; display: block; }
+body:is(.narrow, .phone-mode) .held { flex-wrap: wrap; padding: 8px 12px; }
+body:is(.narrow, .phone-mode) .held-btns { width: 100%; }
+body:is(.narrow, .phone-mode) .held-btns button.ghost { flex: 1; }
+body:is(.narrow, .phone-mode) .statusbar .conn { position: absolute; left: 50%; transform: translateX(-50%); }
+body:is(.narrow, .phone-mode) .statusbar .word { position: absolute; width: 1px; height: 1px;
+  clip-path: inset(50%); overflow: hidden; }
+body:is(.narrow, .phone-mode) .statusbar { position: relative; }
+body:is(.narrow, .phone-mode) .figclip { max-width: 42%; }
+body:is(.narrow, .phone-mode) .statusbar a { display: none; }
+body:is(.narrow, .phone-mode) .app-bar { gap: 6px 8px; }
+body:is(.narrow, .phone-mode) .term-hint { padding: 0 4px; }
+
+/* ---------- night (docs/platinum.md, "Appearance: day and night") -------- */
+html.night { --hl: #3d3dad; }
+html.night body.terminal-page { color: #e2e2e2;
+  background-color: #ccf;
+  background-image: linear-gradient(rgba(18,18,18,.78), rgba(18,18,18,.78)), url("../img/mac-os-default.png"); }
+html.night .window.app-window { background: #3b3b3b; border-color: #000; box-shadow: 2px 2px 0 #000; }
+html.night .window.app-window::before { box-shadow: inset 1px 1px 0 #6c6c6c, inset -1px -1px 0 #1c1c1c, inset 1px 1px 0 #2b2b2b; }
+html.night .app-window .titlebar { background: #3b3b3b; }
+html.night .app-window .titlebar .title { background: #3b3b3b; color: #e2e2e2; }
+html.night .app-window .titlebar .stripe { background-color: #4a4a4a;
+  background-image: linear-gradient(#6c6c6c, #6c6c6c 50%, #2b2b2b 50%, #2b2b2b); }
+html.night .app-window .titlebar .stripe::before {
+  background-image: linear-gradient(#6c6c6c, #6c6c6c 50%, #4a4a4a 50%, #4a4a4a); border-bottom-color: #4a4a4a; }
+html.night .app-window .titlebar .stripe::after {
+  background-image: linear-gradient(#4a4a4a, #4a4a4a 50%, #2b2b2b 50%, #2b2b2b); }
+html.night .app-window .tbox { background: linear-gradient(135deg, #3a3a3a 0%, #6c6c6c 100%) 50% / 9px 9px no-repeat;
+  box-shadow: inset 1px 1px 0 #2b2b2b, inset -1px -1px 0 #6c6c6c, inset 0 0 0 2px #000,
+    inset 3px 3px 0 #6c6c6c, inset -3px -3px 0 #2b2b2b; }
+html.night .app-window .tbox.zoom::before, html.night .app-window .tbox.shade::before { box-shadow: inset 0 0 0 1px #000; }
+html.night .app-window .win-frame { background: #3b3b3b; border-color: #000;
+  box-shadow: -1px -1px 0 #1c1c1c, -1px 0 0 #1c1c1c, 0 -1px 0 #1c1c1c,
+    1px 1px 0 #6c6c6c, 1px 0 0 #6c6c6c, 0 1px 0 #6c6c6c; }
+html.night .app-bar, html.night .sess-col, html.night .sess-actions,
+html.night .keyrow, html.night .held { background: #4a4a4a; border-color: #000; color: #e2e2e2;
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.2), inset -1px -1px 0 #2a2a2a; }
+html.night .app-node { color: #c8c8c8; }
+html.night .app-window button.ghost { background: #4a4a4a; color: #e2e2e2; border-color: #000;
+  box-shadow: inset 1px 1px 0 #4a4a4a, inset -1px -1px 0 #2a2a2a, inset 2px 2px 0 #6c6c6c, inset -2px -2px 0 #3a3a3a; }
+html.night .app-window button.ghost:active, html.night .app-bar button.ghost.open { background: #2f2f2f; color: #fff;
+  box-shadow: inset 1px 1px 0 #1f1f1f, inset -1px -1px 0 #3a3a3a, inset 2px 2px 0 #262626, inset -2px -2px 0 #333; }
+html.night .app-window button.ghost:disabled { background: #3a3a3a; color: #777; border-color: #2a2a2a; box-shadow: none; }
+html.night .app-window label.check { color: #e2e2e2; }
+html.night .app-window input[type=checkbox] { background-color: #1c1c1c; border-color: #000;
+  box-shadow: inset 1px 1px 0 #000, 1px 1px 0 #4a4a4a; }
+html.night .sess-strip { background: #4a4a4a; }
+html.night .sess-tab { color: #e2e2e2; }
+html.night .sess-tab.on { background: #3d3dad; color: #fff; }
+html.night .sess-list { background: #1c1c1c; color: #e2e2e2; }
+html.night .sess-row.sel { background: #3d3dad; color: #fff; }
+html.night .sess-row .sess-meta, html.night .sess-row .sess-subs { color: #999; }
+html.night .sess-row.sel .sess-meta, html.night .sess-row.sel .sess-subs { color: #fff; }
+html.night .sess-grip::after { background: #000; box-shadow: inset 1px 0 0 #6c6c6c; }
+html.night .statusbar { background: #4a4a4a; border-top-color: #000; color: #e2e2e2;
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.2), inset -1px -1px 0 #2a2a2a; }
+html.night .statusbar a { color: #a9a9ff; }
+html.night .term-hint { color: #b0b0b0; }
+/* the screen is a picture: #000, its ANSI colours and the prompt keep the day */
+html.night .term-screen { background: #000; color: #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  .conn .dot, .sess-row .mark.live, .sess-row .mark.subs { animation: none; }
+}
