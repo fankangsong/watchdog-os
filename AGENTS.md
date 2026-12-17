@@ -19,6 +19,74 @@
 - **Vite**：`vite.config.ts` 的 `optimizeDeps.exclude` 必须排除这两个包，否则 dev 预打包会破坏外观包入口与字体资源。
 - **原生视觉优先，不写内部选择器**：`styles.css` 不写 `.classicy*` / `#classicy` 选择器，不引入覆盖补丁或布局脚手架；自绘内容用独立命名空间并与 Classicy 内部样式隔离，颜色 / 字体一律来自主题。
 - **纯净贯穿**：视觉由外观包与主题决定、行为由框架决定；跨外观包 / 多主题切换仍无补丁、无双滚动条、无布局错乱。
+- **文本排版**：所有 UI 与文档文本的字体、字号、颜色分级见下方「文本排版规范」，一律走主题 token，禁止硬编码。
+
+## 文本排版规范
+
+> 适用：全站 UI 文本（按钮、表单、菜单、标题、正文、等宽、数字）与项目文档文本。数据取自 Classicy 官方包的类型定义与内置主题（见文末来源表），Platinum 默认值仅作**参照**，**规则以主题 token 为准**：切换外观包 / 主题时文本应随之变化，任何写死的颜色 / 字号 / 字体都会造成视觉断裂。
+
+### 字体分级
+
+| 角色 | 主题槽 | CSS 变量 | Platinum 默认栈（参照） | 用途 |
+| --- | --- | --- | --- | --- |
+| 界面 ui | `typography.ui` | `--ui-font` / `--ui-font-size` | `"Charcoal", "ChicagoFLF", "Geneva", sans-serif` @ 12px | 按钮、表单控件、菜单、状态栏 |
+| 标题 header | `typography.header` | `--header-font`（标题字号见 `--window-header-font-size`） | `"AppleGaramond", serif` @ 22px | 窗口标题、区块标题、品牌标题 |
+| 正文 body | `typography.body` | `--body-font` / `--body-font-size` | `"Geneva", serif` @ 14px | 普通正文、说明文字 |
+| 等宽 mono | `typography.mono` | `--mono-font` / `--mono-font-size` | `Monaco` @ 14px | 代码、终端 |
+| 数字 digital | `typography.digital` | `--digital-font` | `VCR OSD Mono` @ 14px | 计时器、数字读数 |
+
+**规则**：引用字体 MUST 用对应主题槽 / CSS 变量，不得在代码里写字体族字符串。字体随外观包在运行时注册（`ChicagoFLF`/`Charcoal`/`Geneva`/`Monaco`/`VCR OSD Mono` 等），无需手动 import。品牌字体 = 外观包注册的主题字体（如 Platinum 的 ChicagoFLF / AppleGaramond），**禁止引入第三方品牌字体文件**覆盖原生观感。
+
+### 字号分级
+
+| 层级 | 主题槽 | Platinum 默认（参照） | 场景 |
+| --- | --- | --- | --- |
+| 标题 | `headerSize` | 22px | 窗口 / 区块 / 品牌标题 |
+| 正文 | `bodySize` | 14px | 普通正文 |
+| 界面控件 | `uiSize` | 12px | 按钮、表单、菜单、状态栏 |
+| 等宽 | `monoSize` | 14px | 代码、终端 |
+| 数字 | `digitalSize` | 14px | 计时器、数字读数 |
+| 桌面图标标签 | `desktop.iconFontSize` | 10px | 桌面 / 文件图标下方文字 |
+
+**规则**：合法范围 **8–72px**（`CLASSICY_THEME_FONT_SIZE_MIN/MAX`；Platinum 各预设均在 12–22px 内）。控件字号另有派生档 `--ui-font-size-mini` / `small` / `compact` / `caption` / `large` / `xlarge`（基于 `uiSize`），密集面板用派生档而非自造 px。通过外观面板 / 主题文件调整字号槽时，所有引用该槽的文本同步变化，**无需改组件代码**。
+
+### 颜色分级
+
+| 语义 | 主题变量（MUST 用） | Platinum 默认（参照） |
+| --- | --- | --- |
+| 正文主色 | `--color-black`（或当前主题的系统文本色） | `0x000000` |
+| 次级 / 说明文字 | 系统色阶 `--color-system-02` ～ `--color-system-05`（更低对比度层级） | 灰度阶 |
+| 强调 / 链接 | `--color-highlight` / `--color-select` | 主题强调色 |
+| 警告 | `--color-alert` | `0xFFFF00` |
+| 错误 | `--color-error` | `0xFF0000` |
+| 选中文本 | `--color-select` / `--color-highlight` | 主题选中色 |
+| 窗口标题栏 / 文档区文字 | `--color-window-frame` / `--color-window-document` | `0xC0C0C0` / `0xFFFFFF` |
+| 桌面文字 | `--color-white` / 桌面背景主题色 | `0xFFFFFF` |
+
+**规则**：颜色 MUST 用主题语义变量或七级色阶（`system`/`theme` 各 `--color-system-01` ～ `--color-system-07` / `--color-theme-01` ～ `--color-theme-07`），不得写十六进制字面量；颜色属于 `base/system/theme/window/selection/desktop` 六组之一（`CLASSICY_THEME_COLOR_GROUPS`，共 28 个可编辑主题色）。
+
+### 中文回落
+
+界面文本或等宽内容含中文时，字体栈 MUST 回退到项目统一中文字体栈 `CJK_MONO_FALLBACK`（`src/fontStacks.ts`，形如 `"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", monospace`）——该常量已实测不破坏拉丁等宽单元格宽度，终端 / 编辑器共用，勿另造回落栈。
+
+### 红线
+
+1. **普通文本禁止写死颜色 / 字号 / 字体**，一律经主题 token（字体槽 / 字号槽 / CSS 变量）。
+2. 默认值仅供阅读参照，**不得**作为代码里的固定值 copy。
+3. 不写 `.classicy*` / `#classicy` 选择器去改文本样式；自绘内容用独立命名空间。
+4. 跨主题 / 外观包切换必须验证文本层级仍正确（无硬编码导致的视觉断裂）。
+
+### 数据来源（可追溯）
+
+| 规则 | 来源文件 |
+| --- | --- |
+| 字体栈 / 字号 / 颜色默认值 | `node_modules/@classicy/classicy/dist/classicy.es.js`（内置主题 `typography` / `color` / `desktop.iconFontSize`） |
+| 字号槽名与合法范围 | `dist/types/src/SystemFolder/ControlPanels/AppearanceManager/ClassicyThemeFontSizes.d.ts`（`CLASSICY_THEME_FONT_SIZE_KEYS`、`CLASSICY_THEME_FONT_SIZE_MIN/MAX`） |
+| 颜色变量与分级 | `dist/types/src/SystemFolder/ControlPanels/AppearanceManager/ClassicyThemeColorTargets.d.ts`（`CLASSICY_THEME_COLOR_TARGETS`、`CLASSICY_THEME_COLOR_GROUPS`、调色板 size=7） |
+| 字体栈 / 字号 CSS 变量 | `node_modules/@classicy/classicy/dist/classicy.css` |
+| 中文回落 | `src/fontStacks.ts`（`CJK_MONO_FALLBACK`） |
+
+> 升级 `@classicy/*` 后核对本表数值；规则文字以主题 token 为准，通常无需改动。
 
 ## 常用命令
 
@@ -370,7 +438,7 @@ const appMenu: ClassicyMenuItem[] = useMemo(
 ## 编码风格
 
 - 前端使用 TypeScript + React 函数组件 + Hooks；类型定义尽量内联在文件中。
-- UI 遵循 [docs/classicy-design-guide.md](docs/classicy-design-guide.md)：原生风格、不覆盖组件库视觉、颜色字体来自主题。
+- UI 遵循 [docs/classicy-design-guide.md](docs/classicy-design-guide.md)：原生风格、不覆盖组件库视觉。文本的颜色 / 字号 / 字体按上文「文本排版规范」执行，一律走主题 token，禁止硬编码。
 - 后端 `server/index.ts` 用 ESM 风格 `import/export`，由 `tsc` 编译为 CommonJS 产物（`dist/server/*.js`），保持模块化、零运行时依赖风格，注释使用中文。
 - 提交信息与代码注释均使用中文。
 
