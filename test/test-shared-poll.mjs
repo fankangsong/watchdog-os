@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 应用级共享轮询回归测试（src/sharedPoll.ts + src/polls.ts）：零依赖（esbuild 仅作 TS 转译，缺失时 SKIP）。
+/* 应用级共享轮询回归测试（web/common/sharedPoll.ts + web/common/polls.ts）：零依赖（esbuild 仅作 TS 转译，缺失时 SKIP）。
    守护「轮询接口只在所属 App 启动时才工作，App 退出就不再轮询」：
      1. 零订阅者（应用未启动 / Quit / 组件卸载）后轮询停止——核心回归；重新订阅立即首拉并续轮；
      2. 订阅即启动并立即首拉；useSharedPoll(enabled=false) 不注册订阅者、不发请求；
@@ -90,12 +90,12 @@ try {
   const entryShared = path.join(TMP, 'entry-shared.mjs');
   fs.writeFileSync(
     entryShared,
-    `export { createSharedPoll, useSharedPoll } from ${JSON.stringify(path.join(ROOT, 'src', 'sharedPoll.ts'))};
-export { Unauthorized } from ${JSON.stringify(path.join(ROOT, 'src', 'api.ts'))};
+    `export { createSharedPoll, useSharedPoll } from ${JSON.stringify(path.join(ROOT, 'web', 'common', 'sharedPoll.ts'))};
+export { Unauthorized } from ${JSON.stringify(path.join(ROOT, 'web', 'api', 'index.ts'))};
 `
   );
   sharedBundle = await bundle(entryShared, 'sharedPoll.mjs');
-  pollsBundle = await bundle(path.join(ROOT, 'src', 'polls.ts'), 'polls.mjs');
+  pollsBundle = await bundle(path.join(ROOT, 'web', 'common', 'polls.ts'), 'polls.mjs');
 } catch (e) {
   console.log(`SKIP 共享轮询测试（esbuild 不可用：${(e && e.message) || e}）`);
   process.exit(0);

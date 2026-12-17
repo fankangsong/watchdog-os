@@ -2,7 +2,7 @@
 
 本项目全部**桌面图标 / 标题栏图标**的制作流程。规范来源是 [`design-spec.md`](./design-spec.md) §7.4；本文补充**可执行的步骤、自动校验与踩坑记录**。
 
-> 术语：下文「图标」一律指 `src/assets/icons/*.svg`。桌面/标题栏图标为 32×32 档；工具栏按钮内嵌图标为 16×16 档（见 §1.2，本流程同样覆盖）。design-spec §3.2 规则 8 禁入按钮带的是**独立 icon 按钮**（`ClassicyBevelButton square`），不禁止 push 文字按钮携带前置图标。
+> 术语：下文「图标」一律指 `web/assets/icons/*.svg`。桌面/标题栏图标为 32×32 档；工具栏按钮内嵌图标为 16×16 档（见 §1.2，本流程同样覆盖）。design-spec §3.2 规则 8 禁入按钮带的是**独立 icon 按钮**（`ClassicyBevelButton square`），不禁止 push 文字按钮携带前置图标。
 
 ---
 
@@ -63,7 +63,7 @@ classicy 内置图标是**内联 PNG data URI**，不是 SVG。解析其 PNG IHD
 
 ### 1.2 16×16 档：窗口操作按钮带内嵌图标
 
-按钮带（design-spec §3.2）的 push 文字按钮可携带**前置图标**（Back / Up / Favorites 三枚，另有图片预览缩放条的 Zoom Out / Zoom In / Fit / Actual Size 四枚，均在 `src/assets/icons/fm-*.svg`）。规格与约定：
+按钮带（design-spec §3.2）的 push 文字按钮可携带**前置图标**（Back / Up / Favorites 三枚，另有图片预览缩放条的 Zoom Out / Zoom In / Fit / Actual Size 四枚，均在 `web/assets/icons/fm-*.svg`）。规格与约定：
 
 | 项 | 值 | 依据 |
 |---|---|---|
@@ -87,7 +87,7 @@ classicy 内置图标是**内联 PNG data URI**，不是 SVG。解析其 PNG IHD
 
 `min_area`（默认 3）再把面积过小的面块并回描边色，避免麻点。
 
-接入样式（`src/styles.css`，与 `.sp-toolbar` 规则同址）：
+接入样式（`web/styles.css`，与 `.sp-toolbar` 规则同址）：
 
 ```css
 .sp-toolbar .classicyButton:has(.sp-tb-icon) { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
@@ -148,7 +148,7 @@ classicy 内置图标是**内联 PNG data URI**，不是 SVG。解析其 PNG IHD
 | 输出 | `to_svg()` 每色一个 `<path>`，`M x y h w v h h -w z`；浅色先画、深色后画 |
 | 自检 | `verify()` 校验 §7.4 硬约束与矩形不重叠 |
 | **回读** | `parse_svg_grid()` 解析**落盘文件**还原网格，与源网格逐像素比对 |
-| **源码守卫** | `lint_imports()` 扫 `src/**/*.{ts,tsx}`，发现图标 import 没带 `?no-inline` 即 **exit 1** |
+| **源码守卫** | `lint_imports()` 扫 `web/**/*.{ts,tsx}`，发现图标 import 没带 `?no-inline` 即 **exit 1** |
 | 预览 | `rasterize()` 从 SVG 几何光栅化 → 8x 预览；`shrink()` 降采样出「16px 档观感」（仅 32 档输出） |
 
 新增图标 = 复制一份 `build_xxx()`，在 `__main__` 里加一行 `emit(build_xxx(), 'xxx')`。
@@ -177,17 +177,17 @@ classicy 内置图标是**内联 PNG data URI**，不是 SVG。解析其 PNG IHD
 
 ## 5. 接入
 
-本项目**不是**在 `src/Desktop.tsx` 里注册图标（那里只挂载组件、不含图标代码），而是**应用组件自己注册**。三步：
+本项目**不是**在 `web/desktop/Desktop.tsx` 里注册图标（那里只挂载组件、不含图标代码），而是**应用组件自己注册**。三步：
 
 ### ① 应用组件内定义常量
 
 ```ts
-// src/apps/TerminalApp.tsx
+// web/apps/TerminalApp.tsx
 import terminalIcon from '../assets/icons/terminal.svg?no-inline';
 
 const APP_ID = 'srv-terminal.app';     // 必须以 .app 结尾
 const APP_NAME = 'Terminal';
-/** 应用图标：自绘 SVG（Mac OS 9 窗口 + 终端提示符），见 src/assets/icons/terminal.svg */
+/** 应用图标：自绘 SVG（Mac OS 9 窗口 + 终端提示符），见 web/assets/icons/terminal.svg */
 const ICON = terminalIcon;
 ```
 
@@ -200,7 +200,7 @@ const ICON = terminalIcon;
 
 `ClassicyApp` 的 `icon` → 桌面图标；`ClassicyWindow` 的 `icon` → 标题栏图标。两者都要传，否则标题栏会退回内置图标。
 
-### ③ 在 `src/Desktop.tsx` 挂载组件
+### ③ 在 `web/desktop/Desktop.tsx` 挂载组件
 
 ```tsx
 <ClassicyDesktop …>
@@ -222,7 +222,7 @@ import terminalIcon from '../assets/icons/terminal.svg';
 import terminalIcon from '../assets/icons/terminal.svg?url';
 ```
 
-> ⚠️ design-spec §7.4 写的「在 `src/Desktop.tsx` 登记」在本项目是**过时表述**，实际以本节为准。
+> ⚠️ design-spec §7.4 写的「在 `web/desktop/Desktop.tsx` 登记」在本项目是**过时表述**，实际以本节为准。
 
 ---
 
@@ -282,7 +282,7 @@ else
 
 **解法：`?no-inline`**（注意 `?url` **不够**，它不绕过 `assetsInlineLimit`）。
 
-**防回归：`lint_imports()`**。这类 bug 的恶劣之处在于**完全静默** —— 浏览器丢弃非法 CSS 值时页面不报错、控制台无输出，肉眼 review 极易漏。`tools/pixel-icon.py` 会扫 `src/**/*.{ts,tsx}`，发现图标 import 缺 `?no-inline` 直接 `exit 1`。已用两种错误写法（无查询串、`?url`）实测拦截。
+**防回归：`lint_imports()`**。这类 bug 的恶劣之处在于**完全静默** —— 浏览器丢弃非法 CSS 值时页面不报错、控制台无输出，肉眼 review 极易漏。`tools/pixel-icon.py` 会扫 `web/**/*.{ts,tsx}`，发现图标 import 缺 `?no-inline` 直接 `exit 1`。已用两种错误写法（无查询串、`?url`）实测拦截。
 
 > 这是**历史遗留**：旧的渐变版图标同样中招（且更糟 —— 渐变里的 `url(#term-shell)` 连括号都是非法的）。不是某次改动引入的。
 
@@ -311,7 +311,7 @@ localStorage.removeItem('classicyDesktopState'); location.reload();
 │   │       └─ <img>                     尺寸 var(--desktop-icon-size)（默认 64）
 ```
 
-- `--color-black: #000000` 定义在本项目 `src/styles.css`
+- `--color-black: #000000` 定义在本项目 `web/styles.css`
 - `--window-border-size: 1px`、`--desktop-icon-size` 来自 classicy 主题
 
 **推论**：遮罩失效时（§6.2），黑底与斜纹不再被裁剪成图标轮廓，而是直接铺满，`<img>` 的**透明边距会让斜纹透出来**。若要排查图标「有背景」，先确认 `style` 属性是否存在。
@@ -337,8 +337,8 @@ localStorage.removeItem('classicyDesktopState'); location.reload();
 | 路径 | 用途 |
 |---|---|
 | `docs/design-spec.md` §7.4 | 图标规范**唯一权威来源** |
-| `src/assets/icons/*.svg` | 交付物 |
+| `web/assets/icons/*.svg` | 交付物 |
 | `tools/pixel-icon.py` | 生成器 + 校验器 |
 | `tools/preview/*.png` | 预览（非交付物，可删） |
-| `tools/_prev-icons/*.svg` | 原图备份（`src/assets/` 曾未被 git 跟踪，覆盖前务必备份） |
+| `tools/_prev-icons/*.svg` | 原图备份（`web/assets/` 曾未被 git 跟踪，覆盖前务必备份） |
 | `skills/pixelart/` | 通用像素画技能（MIT），本文档是**项目专用**约束层 |

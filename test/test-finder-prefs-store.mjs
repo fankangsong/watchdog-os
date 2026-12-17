@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Files 偏好 store 回归测试（src/finderPrefs.ts）：零依赖（esbuild 仅作 TS 转译，缺失时 SKIP）。
+/* Files 偏好 store 回归测试（web/common/stores/finderPrefs.ts）：零依赖（esbuild 仅作 TS 转译，缺失时 SKIP）。
    守护「首次打开 Files 即展开收藏夹侧栏 / 不显示隐藏文件 + 两项记住并落盘 ~/.watchdog-os」的语义：
      1. 服务端无记录 → 默认展开（true），且不产生任何 PUT（不给从未切换过的用户写盘）；
      2. 服务端有 false → 加载后按服务端值收起；
@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const STORE_SRC = path.join(ROOT, 'src', 'finderPrefs.ts');
+const STORE_SRC = path.join(ROOT, 'web', 'common', 'stores', 'finderPrefs.ts');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'srv-finder-prefs-'));
 
 let passed = 0;

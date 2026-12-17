@@ -7,25 +7,25 @@
       同时输出 8x PNG 预览（含棋盘格透明底），用于自检迭代。
 
 产物：
-  src/assets/icons/terminal.svg   32x32, viewBox="0 0 32 32", crispEdges, 仅 <path>
-  src/assets/icons/chat.svg       同上
-  src/assets/icons/docker.svg     同上
-  src/assets/icons/runner.svg     同上（窗口 + 绿色圆形播放徽章 + 日志行 + 进度条）
-  src/assets/icons/blog.svg       同上（窗口 + 白纸文本行 + 铅笔）
-  src/assets/icons/audit.svg      同上（窗口 + 日志纸 + 结果标记 + 放大镜）
-  src/assets/icons/disk.svg       同上（无外框，独立盒式磁带：黑壳 + 白标签 + 左右两个绿色磁带卷 + 驱动孔 / 螺丝）
-  src/assets/icons/converter.svg  同上（无外框，参考 Chat：蓝 → / 琥珀 ← 两个大箭头前后叠放）
-  src/assets/icons/files.svg      同上（无外框，参考 macOS 经典打开文件夹：橙黄 tab + 浅黄大圆角面板）
-  src/assets/icons/editor.svg     同上（无外框，白纸文稿 + 右上折角 + 灰色占位文本行）
-  src/assets/icons/watchdog.svg   同上（独立 8 齿钢灰齿轮 + 中心绿运行灯；登录页/手机首页复用）
-  src/assets/icons/ledger.svg     同上（独立金币：厚度 + 16 齿滚花 + ¥ 压印；Ledger 账本）
-  src/assets/icons/fm-back.svg    16x16, viewBox="0 0 16 16"（窗口操作按钮带内嵌图标）
-  src/assets/icons/fm-up.svg      同上
-  src/assets/icons/fm-fav.svg     同上
-  src/assets/icons/fm-zoom-in.svg  同上（图片预览缩放条：加号 / 横杠 / 窗口框+小画面 / 实心方块）
-  src/assets/icons/fm-zoom-out.svg 同上
-  src/assets/icons/fm-fit.svg      同上
-  src/assets/icons/fm-actual.svg   同上
+  web/assets/icons/terminal.svg   32x32, viewBox="0 0 32 32", crispEdges, 仅 <path>
+  web/assets/icons/chat.svg       同上
+  web/assets/icons/docker.svg     同上
+  web/assets/icons/runner.svg     同上（窗口 + 绿色圆形播放徽章 + 日志行 + 进度条）
+  web/assets/icons/blog.svg       同上（窗口 + 白纸文本行 + 铅笔）
+  web/assets/icons/audit.svg      同上（窗口 + 日志纸 + 结果标记 + 放大镜）
+  web/assets/icons/disk.svg       同上（无外框，独立盒式磁带：黑壳 + 白标签 + 左右两个绿色磁带卷 + 驱动孔 / 螺丝）
+  web/assets/icons/converter.svg  同上（无外框，参考 Chat：蓝 → / 琥珀 ← 两个大箭头前后叠放）
+  web/assets/icons/files.svg      同上（无外框，参考 macOS 经典打开文件夹：橙黄 tab + 浅黄大圆角面板）
+  web/assets/icons/editor.svg     同上（无外框，白纸文稿 + 右上折角 + 灰色占位文本行）
+  web/assets/icons/watchdog.svg   同上（独立 8 齿钢灰齿轮 + 中心绿运行灯；登录页/手机首页复用）
+  web/assets/icons/ledger.svg     同上（独立金币：厚度 + 16 齿滚花 + ¥ 压印；Ledger 账本）
+  web/assets/icons/fm-back.svg    16x16, viewBox="0 0 16 16"（窗口操作按钮带内嵌图标）
+  web/assets/icons/fm-up.svg      同上
+  web/assets/icons/fm-fav.svg     同上
+  web/assets/icons/fm-zoom-in.svg  同上（图片预览缩放条：加号 / 横杠 / 窗口框+小画面 / 实心方块）
+  web/assets/icons/fm-zoom-out.svg 同上
+  web/assets/icons/fm-fit.svg      同上
+  web/assets/icons/fm-actual.svg   同上
   tools/preview/*.png             预览（非交付物，可删）
   tools/files-icon-redesign.html  Files 图标设计稿（新/旧网格对照，自包含，随脚本重生成）
   tools/icons-redesign.html       5 应用图标集设计稿（新/旧 32px + 16px 对照，同上）
@@ -43,16 +43,16 @@
   Editor / WatchDog OS —— 原本用 classicy 内置图标（simpletext / systemProfiler），
      与自绘像素体系不统一；改为自绘，并让登录页品牌图标复用 watchdog.svg。
   Converter / Runner / Disks —— 旧网格语义偏弱（两张一样的照片 / 裸三角 / 单盘），
-     重做主体。三者旧网格分别保留为 build_*_legacy() 供对照与一键回滚。
+     重做主体。三者旧网格（build_*_legacy()）曾供对照与一键回滚，现已清理。
   第三轮（同日，用户指定具象符号风格）—— WatchDog OS 齿轮 / Editor 笔记本封面 /
      Converter 字母 / Disks 存储盘，Runner 与 Files 保持不动：
        · watchdog 改为独立齿轮主体，不套窗口（主应用 + 登录页/手机首页小尺寸 logo
          要占满画布才读得出；chat / docker 已有独立主体先例）。
        · converter 的 HEIC / JPG 用 SKILL.md 的 3×5 像素字体逐字照抄，禁止近似。
-       · 上一轮 4 个网格保留为 build_{editor,converter,disk,watchdog}_v2()，
-         设计稿的「旧版」对照即指向它们；最初的 *_legacy() 仍可回滚。
-  第四轮（同日，Converter 单点）—— 用户要求「交换箭头」创意：字母版保留为
-     build_converter_v3()，新版用上琥珀 → / 下蓝色 ← 两条镜像立体粗箭头，尾部各挂
+       · 上一轮 4 个网格 build_{editor,converter,disk,watchdog}_v2() 中，仅
+         build_watchdog_v2() 仍作设计稿「旧版」对照保留，其余与 *_legacy() 均已清理。
+  第四轮（同日，Converter 单点）—— 用户要求「交换箭头」创意：字母版
+     build_converter_v3() 已清理，新版用上琥珀 → / 下蓝色 ← 两条镜像立体粗箭头，尾部各挂
      一个 4x4 格式块。踩坑：outline 会把两条箭头中间的 2px 缝也补成深色，⇄ 糊成
      一整块，故只用 bevel 不上外框。
   第五轮（同日，Converter 单点）—— 用户要求「参考 Chat，去掉外边框，2 个大箭头
@@ -66,13 +66,13 @@
      实现要点：前层先铺一圈**实心 K 描边框**（x9..30 / y9..27）再铺封面内容，
      两层才不会在同一处糊成一片。
   第七轮（同日，Files 单点）—— 用户「去掉外边框，保留文件夹样式即可」：带窗口
-     版保留为 build_files_windowed()，新版只做减法，文件夹放大到占满画布
+     版 build_files_windowed() 已清理，新版只做减法，文件夹放大到占满画布
      （tab x4..14 / y4..9，主体 x2..29 / y9..27），tab 凸角 / bevel 浮雕 /
      N 外框 / 亮暗成对折痕一律保留；outline 顺带勾出的 tab 右缘与主体顶边正好
      是经典文件夹缺口。至此 watchdog / converter / editor / files 四个独立主体，
      两份设计稿（Files 专用稿 + 图标集总览）都补上了本轮新/旧对照。
   第八轮（同日，Files 单点）—— 用户「文件夹改成被打开的样子」：闭合独立大文件夹
-     版保留为 build_files_closed()，新版拆成两层：后片 tab + 立着的背板压暗成
+     版 build_files_closed() 已清理，新版拆成两层：后片 tab + 立着的背板压暗成
      m/N 留在敞口阴影里（刻意比前片窄），前片是 y15 起上窄下宽
      （x9..22 / 14px → x2..29 / 28px）的梯形盖（亮蓝 b + h 高光 / m 暗部），
      盖住后片下部。靠明度差 + 梯形斜边 + outline 勾出的敞口横线交代「打开」。
@@ -146,7 +146,7 @@ def set_size(n):
     global W, H
     W = H = n
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ICON_DIR = os.path.join(ROOT, 'src', 'assets', 'icons')
+ICON_DIR = os.path.join(ROOT, 'web', 'assets', 'icons')
 PREVIEW_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'preview')
 
 # ---------------------------------------------------------------- 调色板
@@ -456,43 +456,6 @@ def build_docker():
     return g
 
 
-def build_runner_legacy():
-    """【旧版，保留作设计稿对照 / 一键回滚】Runner：窗口 + 绿三角 + 日志行。"""
-    g = blank()
-
-    # 窗口外框（与 terminal 同构，保持桌面观感统一）x2..x29 / y2..y29
-    fill(g, 2, 2, 28, 28, 'L')
-    hline(g, 2, 2, 28, 'K')
-    hline(g, 2, 29, 28, 'K')
-    vline(g, 2, 2, 28, 'K')
-    vline(g, 29, 2, 28, 'K')
-
-    # 标题栏 y3..y8
-    fill(g, 3, 3, 26, 6, 'L')
-    fill(g, 3, 3, 26, 1, 'W')
-    fill(g, 3, 5, 26, 1, 'M')
-    fill(g, 3, 8, 26, 1, 'D')
-    fill(g, 13, 4, 5, 1, 'M')          # 标题居中短横
-
-    # 内容区：右侧与底部压暗边（光源左上）
-    fill(g, 3, 9, 26, 19, 'L')
-    fill(g, 28, 9, 1, 19, 'M')
-    fill(g, 3, 27, 26, 1, 'M')
-    fill(g, 3, 28, 26, 1, 'D')
-    fill(g, 28, 26, 1, 2, 'D')
-
-    # 播放三角（左尖右宽）x13..x18 / y11..y21
-    sil = [[False] * W for _ in range(H)]
-    for i, w in enumerate((1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1)):
-        sil_rect(sil, 13, 11 + i, 12 + w, 11 + i)
-    bevel(g, sil, 'P', 'p', 'G')
-
-    # 日志行（灰，递减宽度，像被截断的输出）
-    hline(g, 11, 23, 12, 'g')
-    hline(g, 11, 25, 8, 'g')
-    return g
-
-
 def build_blog():
     """Blog：Mac OS 9 窗口 + 白纸文本行 + 斜放铅笔（橡皮右上、尖左下）。
 
@@ -612,206 +575,6 @@ def build_audit():
     return g
 
 
-def build_disk_legacy():
-    """【旧版，保留作设计稿对照 / 一键回滚】Disk：窗口 + 硬盘盘片 + 容量条。
-
-    与 terminal / runner / blog / audit 同构的窗口外框保证桌面观感统一；
-    盘体内左侧是圆形盘片（外圈 K / 盘面 B / 主轴 W），右侧三条绿色容量条
-    （M 轨道 + P 已用，长度递减表示不同挂载点的使用率）——「看盘还剩多少」
-    即磁盘容量。条形复用 Runner 播放键的同一支绿，桌面色调不跳。
-    """
-    g = blank()
-
-    # 窗口外框 x2..x29 / y2..y29（与 terminal/runner/blog/audit 同构）
-    fill(g, 2, 2, 28, 28, 'L')
-    hline(g, 2, 2, 28, 'K')
-    hline(g, 2, 29, 28, 'K')
-    vline(g, 2, 2, 28, 'K')
-    vline(g, 29, 2, 28, 'K')
-
-    # 标题栏 y3..y8：顶高光 -> 基色(+标题短横) -> 条纹 -> 底暗边
-    fill(g, 3, 3, 26, 6, 'L')
-    fill(g, 3, 3, 26, 1, 'W')
-    fill(g, 3, 5, 26, 1, 'M')
-    fill(g, 3, 8, 26, 1, 'D')
-    fill(g, 13, 4, 5, 1, 'M')          # 标题居中短横
-
-    # 内容区：右侧与底部压暗边（光源左上）
-    fill(g, 3, 9, 26, 19, 'L')
-    fill(g, 28, 9, 1, 19, 'M')
-    fill(g, 3, 27, 26, 1, 'M')
-    fill(g, 3, 28, 26, 1, 'D')
-    fill(g, 28, 26, 1, 2, 'D')
-
-    # 硬盘盘体 x5..x26 / y12..y23：白面 + K 外框 + 右/下内阴影（光源左上）
-    fill(g, 5, 12, 22, 12, 'W')
-    hline(g, 5, 12, 22, 'K')
-    hline(g, 5, 23, 22, 'K')
-    vline(g, 5, 12, 12, 'K')
-    vline(g, 26, 12, 12, 'K')
-    fill(g, 5, 22, 22, 1, 'M')         # 底部内阴影
-    fill(g, 25, 13, 1, 10, 'M')        # 右侧内阴影
-
-    # 盘片：外圈 K / 盘面 B / 主轴 2x2 W（圆心 (10.5, 17.5)）
-    cx, cy = 10.5, 17.5
-    for y in range(13, 23):
-        for x in range(6, 16):
-            d = ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2) ** 0.5
-            if d <= 1.5:
-                g[y][x] = 'S'          # 主轴座
-            elif d <= 4.0:
-                g[y][x] = 'B'          # 盘面
-            elif d <= 4.9:
-                g[y][x] = 'K'          # 外圈
-    g[17][10] = 'W'                    # 主轴高光
-    g[17][11] = 'W'
-    g[18][10] = 'W'
-
-    # 容量条 x16..x24 / y14|17|20：M 轨道 + P 绿色已用（长度递减）
-    for y, wfill in ((14, 8), (17, 5), (20, 3)):
-        hline(g, 16, y, 9, 'M')
-        hline(g, 16, y, wfill, 'P')
-    return g
-
-
-def build_converter_legacy():
-    """【旧版，保留作设计稿对照 / 一键回滚】Converter：窗口 + 两张竖幅照片 + 琥珀箭头。
-
-    与 terminal / runner / blog / audit / disk 同构的窗口外框保证桌面观感统一。
-    两张卡外形完全一致——换格式不改变构图，语义差异全交给中间的箭头承担：
-    卡是「照片」，箭头是「转换」，方向即数据流（左进右出）。
-
-    相对旧版（7x12 小卡 + 纯 K 黑箭头）的两处改动，都是为了 16px 档缩略可读：
-      1. 卡改竖幅 7x16（内部 5x14 风景）——竖幅既像 iPhone 拍的 HEIC 原片，
-         又把彩色面积拉高约 40%，缩到 16px 后仍是明显的蓝绿照片块而非灰条；
-      2. 箭头由纯 K 改成琥珀立体（bevel y/Y/o，与 blog 铅笔同一支黄）——
-         灰内容区上唯一的高饱和焦点，缩到 16px 也不会和窗口描边混成一块黑疙瘩
-         （旧版黑箭头缩小后是哑铃状，正是它最先糊掉的部分）。
-
-    照片 7x16 占 x4..x10 / x20..x26、y10..y25，内部 5x14 风景：天空 h 6 行、
-    淡黄太阳 y 2x2、山体 p 亮坡 + P 暗坡（光源左上）、草地 G 2 行收底。
-    箭头 7x9 骑在 x12..x18 / y13..y21：轴 3 行高、头是「尖 1 / 2 / 3 / 底 7」
-    逐行张开的右向三角（45° 边）。两卡之间与内容区左右各留 1px 呼吸。
-    """
-    g = blank()
-
-    # 窗口外框 x2..x29 / y2..y29（与 terminal/runner/blog/audit/disk 同构）
-    fill(g, 2, 2, 28, 28, 'L')
-    hline(g, 2, 2, 28, 'K')
-    hline(g, 2, 29, 28, 'K')
-    vline(g, 2, 2, 28, 'K')
-    vline(g, 29, 2, 28, 'K')
-
-    # 标题栏 y3..y8：顶高光 -> 基色(+标题短横) -> 条纹 -> 底暗边
-    fill(g, 3, 3, 26, 6, 'L')
-    fill(g, 3, 3, 26, 1, 'W')
-    fill(g, 3, 5, 26, 1, 'M')
-    fill(g, 3, 8, 26, 1, 'D')
-    fill(g, 13, 4, 5, 1, 'M')          # 标题居中短横
-
-    # 内容区：右侧与底部压暗边（光源左上）
-    fill(g, 3, 9, 26, 19, 'L')
-    fill(g, 28, 9, 1, 19, 'M')
-    fill(g, 3, 27, 26, 1, 'M')
-    fill(g, 3, 28, 26, 1, 'D')
-    fill(g, 28, 26, 1, 2, 'D')
-
-    # 竖幅照片（7x16，内部 5x14 风景）：K 外框 + 天空 / 淡黄太阳 / 山 / 草地
-    photo = [
-        'hhhhh',
-        'hhyyh',
-        'hhyyh',
-        'hhhhh',
-        'hhhhh',
-        'hhhhh',
-        'hhhph',
-        'hhpPh',
-        'hpppP',
-        'pppPP',
-        'pppPP',
-        'pppPP',
-        'GGGGG',
-        'GGGGG',
-    ]
-    for px in (4, 20):
-        fill(g, px, 10, 7, 16, 'K')    # 照片外框
-        blit(g, photo, px + 1, 11)     # 画面（源 / 输出两张完全一致）
-
-    # 右向箭头 x12..x18 / y13..y21：轴 3 行高，头逐行张开的 45° 三角（尖在中行）
-    arrow = ((18, 18), (17, 18), (16, 18),
-             (12, 18), (12, 18), (12, 18),
-             (16, 18), (17, 18), (18, 18))
-    sil = [[False] * W for _ in range(H)]
-    for i, (x0, x1) in enumerate(arrow):
-        sil_rect(sil, x0, 13 + i, x1, 13 + i)
-    bevel(g, sil, 'Y', 'y', 'o')
-    return g
-
-
-def build_files_legacy():
-    """【旧版，保留作设计稿对照 / 一键回滚】Files：窗口 + 平蓝文件夹 + 探出的白纸。
-
-    与 terminal / runner / blog / audit / disk / converter 同构的窗口外框保证桌面观感统一。
-
-    只画「一个」文件夹主体，不做「背板 + 前板」两块——32px 上两块蓝之间那条分界线
-    会跟外框糊成一片，缩到 16px 更是三条蓝杠。改为一个整体色块，靠 tab（左上凸角）、
-    前片横纹、以及从顶部探出的白纸三处细节交代「这是个文件夹、里面有文件」。
-
-    配色刻意与其它应用区分：blog / audit 的主体是「白纸」（灰窗口里一片浅色），
-    Files 反过来——主体是一整块饱和的蓝（b/h/m 与对话气泡同一支蓝，即 macOS 文件夹的蓝），
-    白纸只在顶端露出 4 行。桌面上扫一眼，蓝块 = 文件夹，浅色块 = 文档类应用，不必读标题。
-
-    结构（文件夹外框 y12..y25，内容区上留 2 / 下留 1）：
-      纸    白面 x11..x23 / y11..y19 —— 先画，文件夹盖住 y15 以下，只露顶端 4 行；
-      文件夹 L 形剪影：tab x5..x10 / y13..y16 + 主体 x4..x27 / y16..y24，
-            bevel 左上高光 + outline 深蓝外框；
-      横纹  y20 / y22 两条 m 暗线（Mac OS 9 前片的凹槽），是它区别于「下载/归档」图标的细节。
-    绘制顺序：纸 → 文件夹 → 横纹（后画的盖住先画的）。
-    """
-    g = blank()
-
-    # 窗口外框 x2..x29 / y2..y29（与 terminal/runner/blog/audit/disk/converter 同构）
-    fill(g, 2, 2, 28, 28, 'L')
-    hline(g, 2, 2, 28, 'K')
-    hline(g, 2, 29, 28, 'K')
-    vline(g, 2, 2, 28, 'K')
-    vline(g, 29, 2, 28, 'K')
-
-    # 标题栏 y3..y8：顶高光 -> 基色(+标题短横) -> 条纹 -> 底暗边
-    fill(g, 3, 3, 26, 6, 'L')
-    fill(g, 3, 3, 26, 1, 'W')
-    fill(g, 3, 5, 26, 1, 'M')
-    fill(g, 3, 8, 26, 1, 'D')
-    fill(g, 13, 4, 5, 1, 'M')          # 标题居中短横
-
-    # 内容区：右侧与底部压暗边（光源左上）
-    fill(g, 3, 9, 26, 19, 'L')
-    fill(g, 28, 9, 1, 19, 'M')
-    fill(g, 3, 27, 26, 1, 'M')
-    fill(g, 3, 28, 26, 1, 'D')
-    fill(g, 28, 26, 1, 2, 'D')
-
-    # 纸：先画，下半会被文件夹压住。两张错开 2px 叠在一起（顶行窄 2px 即台阶），
-    # 一张平齐的白条更像「贴了张便签」，错落才有「一叠文件」的意思。
-    fill(g, 13, 11, 11, 9, 'W')        # 后张（窄 2px，只露顶端一条）
-    fill(g, 11, 12, 13, 8, 'W')        # 前张
-    fill(g, 23, 11, 1, 9, 'd')         # 右沿压暗（两张共用）
-    hline(g, 13, 13, 9, 'g')           # 灰字线
-    hline(g, 13, 14, 6, 'g')
-
-    # 文件夹：tab（左上凸角）+ 主体，左上光源立体蓝 + 深蓝外框
-    folder = [[False] * W for _ in range(H)]
-    sil_rect(folder, 5, 13, 10, 16)    # tab（4 行高，够看出「凸起的一角」）
-    sil_rect(folder, 4, 16, 27, 24)    # 主体（y16 与 tab 重叠，连成一整块）
-    bevel(g, folder, 'b', 'h', 'm')
-    outline(g, folder, 'N')
-
-    # 前片横纹（Mac OS 9 文件夹的凹槽）：两条 m 暗线，别画太满
-    hline(g, 7, 20, 18, 'm')
-    hline(g, 7, 22, 18, 'm')
-    return g
-
-
 def window_chrome():
     """返回一张画好 Mac OS 9 同构窗口外框的空白网格：黑边 + 条纹标题栏 + 内容区。
 
@@ -834,116 +597,6 @@ def window_chrome():
     fill(g, 3, 27, 26, 1, 'M')
     fill(g, 3, 28, 26, 1, 'D')
     fill(g, 28, 26, 1, 2, 'D')
-    return g
-
-
-def build_files_windowed():
-    """【上一版，保留作设计稿对照 / 回滚】Files：Mac OS 9 窗口 + 立体蓝文件夹。
-
-    相对旧版（平蓝板 + 两条孤立横纹 + 顶端 4 行白纸）的三处改动：
-      1. 不再往文件夹里塞「后片 / 白纸 / 前片」三层。32px 内容区只有 26×19，
-         白纸会把蓝色切成左右两块，缩到 16px 更只剩三条蓝横杠 —— 试过并否决。
-         改为一整块完整色块，靠 tab 缺口（左上凸起 + 右侧 N 轮廓线）认形。
-      2. 删掉两条孤立 m 横纹（16px 下的深色脏点来源），改由 bevel 的整圈
-         「顶/左 h 高光、底/右 m 暗部」+ outline 一圈 N 承担全部立体感。
-      3. 前片折痕用「1px h 亮 + 1px m 暗」成对高光带：32px 上是折角，
-         2×2 多数票降采样后并回蓝面，不会像孤立暗线那样留下脏点。
-    桌面语义不变：蓝块 = Files，浅色块 = 文档类应用（blog / audit）。
-    """
-    g = window_chrome()
-
-    # 文件夹剪影：tab x5..13 / y11..14 与主体 x4..26 / y14..24 共享 y14，连成一整块。
-    folder = [[False] * W for _ in range(H)]
-    sil_rect(folder, 5, 11, 13, 14)
-    sil_rect(folder, 4, 14, 26, 24)
-    bevel(g, folder, 'b', 'h', 'm')
-    outline(g, folder, 'N')
-
-    # 前片折痕：亮/暗成对，缩略时并回蓝面
-    hline(g, 5, 18, 21, 'h')
-    hline(g, 5, 19, 21, 'm')
-    return g
-
-
-def build_editor_v2():
-    """【上一轮，保留作设计稿对照 / 回滚】Editor：窗口 + 行号栏 + 彩色语法高亮行。
-
-    原来用的是 classicy 内置 simpletext 图标，与自绘像素图标不是一套。新图标靠
-    「行号栏 + 彩色代码行」与 blog（白纸 + 灰线 + 铅笔）、terminal（黑屏 + >）区分：
-    blog 写文章、Editor 写代码，颜色就是分界。代码行一律 2px 高并对齐偶数 y，
-    2×2 多数票降采样后仍是彩条，不会像 1px 细线那样被白底吃掉。
-    """
-    g = window_chrome()
-
-    # 编辑区：K 黑框 + W 白面
-    fill(g, 4, 10, 24, 15, 'K')
-    fill(g, 5, 11, 22, 13, 'W')
-
-    # 行号栏 x5..8（L 浅灰底 + M 分隔线 + 2x2 行号点，不写文字）
-    fill(g, 5, 11, 4, 13, 'L')
-    vline(g, 9, 11, 13, 'M')
-    for y in (12, 16, 20):
-        fill(g, 6, y, 2, 2, 'g')
-
-    # 三行语法高亮：蓝关键字 / 绿字符串 / 琥珀数字 / 灰注释 + 块状光标
-    fill(g, 11, 12, 5, 2, 'b')
-    fill(g, 17, 12, 6, 2, 'P')
-    fill(g, 24, 12, 3, 2, 'Y')
-    fill(g, 13, 16, 6, 2, 'Y')
-    fill(g, 20, 16, 5, 2, 'b')
-    fill(g, 11, 20, 4, 2, 'P')
-    fill(g, 16, 20, 5, 2, 'g')
-    fill(g, 22, 20, 2, 2, 'K')
-    return g
-
-
-def build_converter_v2():
-    """【上一轮，保留作设计稿对照 / 回滚】Converter：照片 → 琥珀箭头 → 文件卡。
-
-    旧版左右是两张一模一样的照片，看不出「格式变了」。新版把输出端换成一张
-    白纸文件卡（折角 + 灰文本行），左图右文 + 单向箭头把「图片 → 另一种文件」
-    的方向交代清楚；箭头用 bevel 立体琥珀（与 blog 铅笔同一支黄），缩略后仍是
-    内容区里唯一的高饱和焦点。
-    """
-    g = window_chrome()
-
-    # 左：竖幅山景照片 x4..12 / y10..24（K 外框 + 7x13 风景）
-    fill(g, 4, 10, 9, 15, 'K')
-    photo = [
-        'hhhhhhh',
-        'hhyyhhh',
-        'hhyyhhh',
-        'hhhhhhh',
-        'hhhhhhh',
-        'hhhphhh',
-        'hhpPPhh',
-        'hpppPPh',
-        'pppPPPP',
-        'pppPPPP',
-        'GGGGGGG',
-        'GGGGGGG',
-        'GGGGGGG',
-    ]
-    blit(g, photo, 5, 11)
-
-    # 右：白纸文件卡 x20..27 / y10..24，右上折角（d 灰面 + K 斜边）
-    fill(g, 20, 10, 8, 15, 'K')
-    fill(g, 21, 11, 6, 13, 'W')
-    for i, x0 in enumerate((24, 25, 26)):
-        hline(g, x0, 11 + i, 27 - x0, 'g')   # 深灰折角（d 太浅，16px 下读不出）
-    g[11][24] = 'K'
-    g[12][25] = 'K'
-    g[13][26] = 'K'
-    fill(g, 22, 16, 5, 2, 'g')
-    fill(g, 22, 19, 4, 2, 'g')
-
-    # 中：右向立体箭头 x13..19 / y13..21（沿用旧版已验证的大箭头，右移 1px）
-    arrow = [[False] * W for _ in range(H)]
-    for i, (x0, x1) in enumerate(((19, 19), (18, 19), (17, 19),
-                                  (13, 19), (13, 19), (13, 19),
-                                  (17, 19), (18, 19), (19, 19))):
-        sil_rect(arrow, x0, 13 + i, x1, 13 + i)
-    bevel(g, arrow, 'Y', 'y', 'o')
     return g
 
 
@@ -978,26 +631,6 @@ def build_runner():
     # 进度条：M 轨道 + P 已执行
     fill(g, 5, 23, 22, 2, 'M')
     fill(g, 5, 23, 13, 2, 'P')
-    return g
-
-
-def build_disk_v2():
-    """【上一轮，保留作设计稿对照 / 回滚】Disks：窗口 + 三块层叠硬盘。
-
-    旧版是「一块盘 + 三条容量条」，语义停在单盘。新版按侧视画三块盘（对应
-    DiskPanel 的多个挂载点）：K 外框 + W 银白面 + P 状态灯 + M 散热槽 + b 用量条，
-    用量长度递减。三块对齐 y10/16/22、每块 4px 高，正好落在 2×2 降采样块的边界上，
-    16px 下是三条清晰的盘体而不是糊成一片。
-    """
-    g = window_chrome()
-    for i, y in enumerate((10, 16, 22)):
-        fill(g, 4, y, 24, 4, 'K')              # 盘体外框 x4..27 / y..y+3
-        fill(g, 5, y + 1, 22, 2, 'W')         # 银白面
-        fill(g, 6, y + 1, 2, 2, 'P')          # 状态灯（绿）
-        for x in (10, 12, 14):
-            vline(g, x, y + 1, 2, 'M')        # 散热槽
-        fill(g, 18, y + 1, 9, 2, 'M')         # 容量轨道
-        fill(g, 18, y + 1, (7, 5, 3)[i], 2, 'b')
     return g
 
 
@@ -1116,50 +749,6 @@ def build_editor_v3():
     # 书签带从封面底沿垂出（红 r + 末端暗红 E）
     fill(g, 17, 24, 3, 3, 'r')
     hline(g, 17, 26, 3, 'E')
-    return g
-
-
-def build_converter_v3():
-    """【上一版，保留作设计稿对照 / 回滚】Converter：3×5 像素字母 HEIC / JPG 标签条。
-
-    「字母风格」：字母严格照抄 skills/pixelart/SKILL.md 的 3×5 参考表（不自行近似），
-    字符间 1px 间隔。上条浅蓝 h 面 + 深蓝 N 字 = 源格式，下条浅绿 p 面 + 深绿 G 字 =
-    目标格式，中间琥珀下箭头 = 转换方向。两条各 7px 高，2×2 降采样后仍是完整色带，
-    字母在 32px 下逐个可读、在 16px 下并成文字纹理。
-    """
-    g = window_chrome()
-
-    font = {
-        'H': ['#.#', '#.#', '###', '#.#', '#.#'],
-        'E': ['###', '#..', '###', '#..', '###'],
-        'I': ['###', '.#.', '.#.', '.#.', '###'],
-        'C': ['###', '#..', '#..', '#..', '###'],
-        'J': ['.##', '..#', '..#', '#.#', '##.'],
-        'P': ['###', '#.#', '###', '#..', '#..'],
-        'G': ['###', '#..', '#.#', '#.#', '###'],
-    }
-
-    def draw_text(s, x0, y0, fg):
-        for i, c in enumerate(s):
-            for j, row in enumerate(font[c]):
-                for k, v in enumerate(row):
-                    if v == '#':
-                        g[y0 + j][x0 + i * 4 + k] = fg
-
-    # 上：HEIC 标签
-    fill(g, 4, 9, 24, 7, 'N')
-    fill(g, 5, 10, 22, 5, 'h')
-    draw_text('HEIC', 8, 10, 'N')
-
-    # 中：琥珀下向箭头（柄 2px → 头 6px → 收 4px）
-    fill(g, 15, 16, 2, 2, 'Y')
-    fill(g, 13, 18, 6, 1, 'Y')
-    fill(g, 14, 19, 4, 1, 'o')
-
-    # 下：JPG 标签
-    fill(g, 4, 20, 24, 7, 'G')
-    fill(g, 5, 21, 22, 5, 'p')
-    draw_text('JPG', 11, 21, 'G')
     return g
 
 
@@ -1402,30 +991,6 @@ def build_editor():
     vline(g, 26, 9, 20, 'K')           # 右边 y9..28
     for i in range(5):
         fill(g, 22 + i, 4 + i, 1, 1, 'K')      # 斜边阶梯
-    return g
-
-
-def build_files_closed():
-    """【上一版，保留作设计稿对照 / 回滚】Files：无外框、闭合的独立大蓝文件夹。
-
-    用户要求「去掉外边框，保留文件夹样式即可」：不再画 Mac OS 9 窗口，文件夹
-    从内容区放大到占满画布（tab x4..14 / y4..9，主体 x2..29 / y9..27），
-    其余一律保留 —— tab 凸角、bevel 左上 h 高光 / 右下 m 暗部、N 深蓝外框、
-    1px h / 1px m 成对的前片折痕。outline 顺带把 tab 右缘与主体顶边勾出深蓝线，
-    正是经典文件夹的「缺口」轮廓。四周留 1~3px 透明边，与 watchdog / converter /
-    editor 一样改用独立主体。
-    """
-    g = blank()
-
-    folder = [[False] * W for _ in range(H)]
-    sil_rect(folder, 4, 4, 14, 9)      # tab（6 行高，足够看出凸起的一角）
-    sil_rect(folder, 2, 9, 29, 27)     # 主体（19 行高，y9 与 tab 连成一整块）
-    bevel(g, folder, 'b', 'h', 'm')
-    outline(g, folder, 'N')
-
-    # 前片折痕：亮/暗成对，2×2 降采样后并回蓝面
-    hline(g, 5, 18, 23, 'h')
-    hline(g, 5, 19, 23, 'm')
     return g
 
 
@@ -1697,7 +1262,7 @@ def build_ledger_cash():
 # ---------------------------------------------------------------- 16 档：窗口操作按钮带内嵌图标
 # 规格见 docs/icon-pipeline.md §1.2：16x16 网格 1:1 渲染（.sp-tb-icon）。
 # 双色：'N'（#1b3d72 深蓝描边）+ 'b'（#4a86d8 蓝面）——沿用水泡图标的同一支蓝。
-# 固定色（不走 currentColor），三态由 src/styles.css 的 filter 补：按下反白、禁用压灰。
+# 固定色（不走 currentColor），三态由 web/styles.css 的 filter 补：按下反白、禁用压灰。
 # 三个字形统一光源（左上）、描边厚度与留白，视觉上是一套：Back 左向、Up 上向、Favorites 五角星。
 def build_fm_back(edge='N', tone='b', thickness=1):
     """Back：左向箭头（尖三角 + 矩形柄），12x11，四周 ≥2px 透明边。
@@ -1980,14 +1545,14 @@ def verify(g, svg):
 
 
 def lint_imports():
-    """扫描 src 下所有图标 import，强制带 `?no-inline`。
+    """扫描 web 下所有图标 import，强制带 `?no-inline`。
 
     为什么需要机器来守：Vite 内联 SVG 时产出的 data URI 含单引号，会让 classicy
     注入的 CSS 自定义属性被浏览器**静默丢弃**（style 属性整个消失，页面不报错、
     控制台无输出），纯靠人 review 极易漏掉。这里把 SOP §6.2 变成硬失败。
     """
     problems = []
-    src = os.path.join(ROOT, 'src')
+    src = os.path.join(ROOT, 'web')
     pattern = re.compile(
         r"""from\s+['"](?P<path>[^'"]*assets/icons/(?P<name>[^'"?]+)\.svg)(?P<query>\?[^'"]*)?['"]""")
     seen = 0
@@ -2006,7 +1571,7 @@ def lint_imports():
                                     % (os.path.relpath(path, ROOT).replace('\\', '/'),
                                        m.group('path'), query or '(无查询串)'))
     if seen == 0:
-        problems.append('未扫描到任何图标 import，检查 src 目录是否正确')
+        problems.append('未扫描到任何图标 import，检查 web 目录是否正确')
     return seen, problems
 
 

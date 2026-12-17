@@ -12,7 +12,7 @@
 |---|---|
 | Node.js | `>=18.15`（开发环境 v22.x） |
 | 包管理器 | pnpm（仓库使用 `pnpm-lock.yaml`，请用 `pnpm install` / `pnpm run`） |
-| TypeScript | 前后端均为 TS/TSX：`src/**` 编译进 `dist/client`，`server/**` 编译进 `dist/server` |
+| TypeScript | 前后端均为 TS/TSX：`web/**` 编译进 `dist/client`，`server/**` 编译进 `dist/server` |
 | 操作系统 | Windows / Linux / macOS；Linux 下额外需 systemd（`run.sh`） |
 | 可选 | `ttyd`（网页终端）、`bash`（Runner）、CUPS（打印机） |
 
@@ -202,7 +202,17 @@ server/              # 零依赖后端
   static.js          # 静态资源服务
   lib/               # HTTP 工具 / JWT 鉴权
   api/               # 各功能 API 模块
-src/                 # React 前端源码
+web/                 # React 前端源码（按职责分层，命名约定见 AGENTS.md）
+  main.tsx           # 入口；index.html 通过 /web/main.tsx 加载
+  framework/         # 框架：App / BootScreen / LoginApp / PreAuthShell
+  desktop/           # 桌面：Desktop
+  apps/              # 应用：各 *App.tsx 与 FinderBrowser
+  components/        # 组件：应用专属业务组件
+  ui/                # 公共组件：跨应用复用 UI
+  common/            # 公共代码：hooks / stores / bridges / 会话 / 轮询
+  api/               # API 调用：index.ts
+  utils/             # 函数和工具库
+  assets/            # 字体与图标
 dist/                # 前端构建产物（唯一被服务的静态根；缺失时首页返回 503 提示先 npm run build）
 test/                # 冒烟测试脚本
 tools/               # 开发工具（mock-ttyd 源码与产物）

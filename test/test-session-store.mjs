@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 会话收尾回归测试（src/session.ts）：零依赖。
+/* 会话收尾回归测试（web/common/session.ts）：零依赖。
    守护两条安全底线（用户报障：点 Sign Out 不跳登录页、本地会话存储没清）：
      1. 退出后与会话相关的 localStorage（classicy 持久化的桌面/应用数据、最近文件、聊天记录）必须删除，
         纯外观偏好（字号/主题）应保留；
@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // 注意：必须用 fileURLToPath（Windows 下 URL.pathname 形如 /D:/…，直接 path.join 会拼出 \D:\…）
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SRC = path.join(ROOT, 'src', 'session.ts');
+const SRC = path.join(ROOT, 'web', 'common', 'session.ts');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'srv-session-'));
 
 let passed = 0;

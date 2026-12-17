@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 编辑器自动草稿调度器回归（src/editorDraft.ts）：零依赖（esbuild 仅作 TS 转译，缺失时 SKIP）。
+/* 编辑器自动草稿调度器回归（web/common/stores/editorDraft.ts）：零依赖（esbuild 仅作 TS 转译，缺失时 SKIP）。
    守护「2s 防抖 / 15s 不饿死 / 单飞合并 / 保存后先写后删 / 失败暂停重试」这些只靠手点浏览器
    很难覆盖的时序行为。 */
 import fs from 'node:fs';
@@ -58,7 +58,7 @@ try {
   const out = path.join(TMP, 'editorDraft.mjs');
   const esbuild = await import('esbuild');
   await esbuild.build({
-    entryPoints: [path.join(ROOT, 'src', 'editorDraft.ts')],
+    entryPoints: [path.join(ROOT, 'web', 'common', 'stores', 'editorDraft.ts')],
     bundle: true,
     format: 'esm',
     platform: 'node',
@@ -71,7 +71,7 @@ try {
      复制成 .mts 再导入：避免 package.json 无 "type":"module" 时的模块类型告警刷屏。 */
   try {
     const tsCopy = path.join(TMP, 'editorDraft.mts');
-    fs.copyFileSync(path.join(ROOT, 'src', 'editorDraft.ts'), tsCopy);
+    fs.copyFileSync(path.join(ROOT, 'web', 'common', 'stores', 'editorDraft.ts'), tsCopy);
     mod = await import(pathToFileURL(tsCopy).href);
   } catch (e2) {
     console.log(`SKIP 自动草稿调度器测试（无 esbuild，且当前 Node 不支持 TS 类型擦除：${(e2 && e2.message) || e2}）`);

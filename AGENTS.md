@@ -67,7 +67,7 @@
 
 ### 中文回落
 
-界面文本或等宽内容含中文时，字体栈 MUST 回退到项目统一中文字体栈 `CJK_MONO_FALLBACK`（`src/fontStacks.ts`，形如 `"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", monospace`）——该常量已实测不破坏拉丁等宽单元格宽度，终端 / 编辑器共用，勿另造回落栈。
+界面文本或等宽内容含中文时，字体栈 MUST 回退到项目统一中文字体栈 `CJK_MONO_FALLBACK`（`web/utils/fontStacks.ts`，形如 `"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", monospace`）——该常量已实测不破坏拉丁等宽单元格宽度，终端 / 编辑器共用，勿另造回落栈。
 
 ### 红线
 
@@ -84,7 +84,7 @@
 | 字号槽名与合法范围 | `dist/types/src/SystemFolder/ControlPanels/AppearanceManager/ClassicyThemeFontSizes.d.ts`（`CLASSICY_THEME_FONT_SIZE_KEYS`、`CLASSICY_THEME_FONT_SIZE_MIN/MAX`） |
 | 颜色变量与分级 | `dist/types/src/SystemFolder/ControlPanels/AppearanceManager/ClassicyThemeColorTargets.d.ts`（`CLASSICY_THEME_COLOR_TARGETS`、`CLASSICY_THEME_COLOR_GROUPS`、调色板 size=7） |
 | 字体栈 / 字号 CSS 变量 | `node_modules/@classicy/classicy/dist/classicy.css` |
-| 中文回落 | `src/fontStacks.ts`（`CJK_MONO_FALLBACK`） |
+| 中文回落 | `web/utils/fontStacks.ts`（`CJK_MONO_FALLBACK`） |
 
 > 升级 `@classicy/*` 后核对本表数值；规则文字以主题 token 为准，通常无需改动。
 
@@ -192,23 +192,23 @@ node --import tsx server/index.ts
 
 Runner（脚本任务构建）：由 `RUNNER_ENABLED` / `RUNNER_SCRIPT` / `RUNNER_SHELL` / `RUNNER_MAX_LOG_BYTES` 控制，`RUNNER_SCRIPT` 为必配的脚本绝对路径且只接受服务端配置（客户端不可传路径）；日志写 `data/runner.log`（超过 `RUNNER_MAX_LOG_BYTES` 归档为 `.old`）。
 
-登录审计日志：`server/api/audit.ts` 把登录成功/失败、登出、受保护接口 401 按**本地日期**分文件写 `~/.watchdog-os/login-log/YYYY-MM-DD.jsonl`，保留 `LOGIN_LOG_RETENTION_DAYS` 天（启动时 + 跨天首次写入时清理）。三条硬约束：① 只记请求元信息，**绝不记录密码 / 哈希 / Cookie / Authorization**；② 写入 fire-and-forget，落盘失败只 `[warn]`，不得影响登录结果；③ 同 IP + 同路径 401 在 `LOGIN_LOG_401_DEDUPE_SEC` 窗口内合并为一条（登录失败不合并），否则前端页面级轮询在会话失效后会把日志刷爆并淹没真实撞墙信号。审查入口是桌面应用 `Audit Log`（`src/apps/AuditApp.tsx`，数据源 `GET /api/audit/login-log`，导出 `GET /api/audit/login-log.csv`）。完整字段、统计口径与异常判定见 `docs/login-audit-log.md`。
+登录审计日志：`server/api/audit.ts` 把登录成功/失败、登出、受保护接口 401 按**本地日期**分文件写 `~/.watchdog-os/login-log/YYYY-MM-DD.jsonl`，保留 `LOGIN_LOG_RETENTION_DAYS` 天（启动时 + 跨天首次写入时清理）。三条硬约束：① 只记请求元信息，**绝不记录密码 / 哈希 / Cookie / Authorization**；② 写入 fire-and-forget，落盘失败只 `[warn]`，不得影响登录结果；③ 同 IP + 同路径 401 在 `LOGIN_LOG_401_DEDUPE_SEC` 窗口内合并为一条（登录失败不合并），否则前端页面级轮询在会话失效后会把日志刷爆并淹没真实撞墙信号。审查入口是桌面应用 `Audit Log`（`web/apps/AuditApp.tsx`，数据源 `GET /api/audit/login-log`，导出 `GET /api/audit/login-log.csv`）。完整字段、统计口径与异常判定见 `docs/login-audit-log.md`。
 
-编辑器草稿（`server/api/drafts.ts` + `server/lib/drafts.ts`）：编辑中的未保存内容自动缓存到 `~/.watchdog-os/drafts/`（`DRAFT_DIR` 可覆盖），**不写 data.json**——正文最大 2MB，而 `saveUserData` 每次整体重读 + 重写 + 全量常驻内存，打字期每 2s 一次的写入会把偏好文件反复刷盘，且没有按条淘汰 / 过期的能力。每个草稿是一个自描述文件：`WDDRAFT/1\n{JSON 头}\n正文原文`，**不维护独立索引**——单文件让元数据与正文同生共死，配合「临时文件 + rename」原子写，崩溃最多残留 `.tmp`（启动清理）；列表只短读前 16KB 头部，正文一个字节都不读。API（全部先过 `checkAuth`）：`GET /api/drafts`（列表 + 源文件 `disk` 状态，不含正文）/ `GET /api/drafts/:id`（含正文）/ `PUT /api/drafts?path=&baseMtime=`（body 为 UTF-8 原文，>2MB 413）/ `DELETE ?path=`（幂等）/ `DELETE /:id` / `DELETE`（全部丢弃）。写 / 删走全局串行链（保证「保存成功后删」不会被在途写覆盖），读不进链。路径只作 sha1 键（win32 小写归一），**从不拼进文件名**，故无穿越面；**不校验 `FS_ROOTS`**（该 API 不读写目标路径，限制它只会让收窄根目录后的历史草稿删不掉）。容量：单份 2MB、`DRAFT_MAX_ENTRIES` 条、`DRAFT_RETENTION_DAYS` 天，启动时强制清理 + 每次写后节流 10 分钟清理。前端调度在 `src/editorDraft.ts`（2s 防抖 / 15s 不饿死 / 单飞合并 / 同内容去重 / 先写后删 / 失败暂停不刷请求），恢复**只由用户显式选择**（窗口首次打开提醒一次 + File > Restore Draft…），不自动载入。
+编辑器草稿（`server/api/drafts.ts` + `server/lib/drafts.ts`）：编辑中的未保存内容自动缓存到 `~/.watchdog-os/drafts/`（`DRAFT_DIR` 可覆盖），**不写 data.json**——正文最大 2MB，而 `saveUserData` 每次整体重读 + 重写 + 全量常驻内存，打字期每 2s 一次的写入会把偏好文件反复刷盘，且没有按条淘汰 / 过期的能力。每个草稿是一个自描述文件：`WDDRAFT/1\n{JSON 头}\n正文原文`，**不维护独立索引**——单文件让元数据与正文同生共死，配合「临时文件 + rename」原子写，崩溃最多残留 `.tmp`（启动清理）；列表只短读前 16KB 头部，正文一个字节都不读。API（全部先过 `checkAuth`）：`GET /api/drafts`（列表 + 源文件 `disk` 状态，不含正文）/ `GET /api/drafts/:id`（含正文）/ `PUT /api/drafts?path=&baseMtime=`（body 为 UTF-8 原文，>2MB 413）/ `DELETE ?path=`（幂等）/ `DELETE /:id` / `DELETE`（全部丢弃）。写 / 删走全局串行链（保证「保存成功后删」不会被在途写覆盖），读不进链。路径只作 sha1 键（win32 小写归一），**从不拼进文件名**，故无穿越面；**不校验 `FS_ROOTS`**（该 API 不读写目标路径，限制它只会让收窄根目录后的历史草稿删不掉）。容量：单份 2MB、`DRAFT_MAX_ENTRIES` 条、`DRAFT_RETENTION_DAYS` 天，启动时强制清理 + 每次写后节流 10 分钟清理。前端调度在 `web/common/stores/editorDraft.ts`（2s 防抖 / 15s 不饿死 / 单飞合并 / 同内容去重 / 先写后删 / 失败暂停不刷请求），恢复**只由用户显式选择**（窗口首次打开提醒一次 + File > Restore Draft…），不自动载入。
 
 ## 会话鉴权安全约定
 
 - **无默认口令**：`PASSWORD` 未配置时进程直接退出（内置默认口令会让「以为改了配置」的部署直接暴露在局域网）。
 - **只认 Cookie**：`checkAuth` 仅从 HttpOnly 会话 Cookie 取令牌，**不接受** `Authorization: Bearer` / `x-auth-token`（令牌不应脱离浏览器使用）。脚本化调用请从 `/api/login` 的 `Set-Cookie` 取 `name=value` 段放到 `Cookie` 头。
-- **会话探测走专用公开接口 `/api/auth/check`**（`server/router.ts` 公开段 + `src/api.ts` 的 `probeAuth`）：恒 `200 { authenticated: boolean }`，不产生 401、不写审计、不返回主机名（匿名面不扩大——它只回答「你自己带来的 Cookie 是否有效」）。**不要**再拿 `/api/metrics` 之类受保护接口当探测：登录页访客每次打开都会落一条 `unauthorized` 审计（把「自己刷新页面」混进撞库信号），且已登录时白拉整份 metrics 响应体（含 history / processes / docker / printer）。探测在响应异常 / 网络异常时按「已登录」处理，交由后续接口自然报错。
+- **会话探测走专用公开接口 `/api/auth/check`**（`server/router.ts` 公开段 + `web/api/index.ts` 的 `probeAuth`）：恒 `200 { authenticated: boolean }`，不产生 401、不写审计、不返回主机名（匿名面不扩大——它只回答「你自己带来的 Cookie 是否有效」）。**不要**再拿 `/api/metrics` 之类受保护接口当探测：登录页访客每次打开都会落一条 `unauthorized` 审计（把「自己刷新页面」混进撞库信号），且已登录时白拉整份 metrics 响应体（含 history / processes / docker / printer）。探测在响应异常 / 网络异常时按「已登录」处理，交由后续接口自然报错。
 - **令牌不回传**：`/api/login` 响应体只有 `{ ok, expiresIn }`，token 仅存在于 `Set-Cookie`；Cookie 属性为 `Path=BASE; HttpOnly; SameSite=Lax` + 按策略追加的 `Secure`。
-- **记住密码 = 长期 token + 设备绑定**：勾选后签发 `REMEMBER_EXPIRES_IN`（默认 7 天）的 token，payload 含 `sub`（用户名）、`dfp`（设备指纹摘要）、`pwd`（密码因子摘要）、`rmb:true`；**绝不写入明文密码**（JWT 只是 base64url 编码，拿到 token 即可解码）。设备 ID 由前端 `src/device.ts` 生成并写入 JS 可读 Cookie `sp_did`（localStorage `wd-device-id` 为权威源，跨登出保留），`deviceDigest(req)`（`server/lib/auth.ts`）从 `sp_did` 经 `HMAC-SHA256(JWT_SECRET)` 派生摘要——**登录签发与 `checkAuth` 必须共用此函数**，否则字节级不一致会导致 7 天免登失效。仅当 token 带 `dfp` 时 `checkAuth` 才校验设备，故普通 token 与只传 `{password}` 的老客户端完全兼容。无 `sp_did` 却勾选记住密码 → 400 + 审计 `missing-device`。设备绑定防的是「token 被单独拷到另一台机器」；`sp_did` 是 JS 可读的，会话不可吊销的取舍依旧成立。前端 `ensureDeviceCookie()` 必须在 `main.tsx` 首屏渲染前**同步**调用（不能放 useEffect），否则持有 remember token 的用户首次 `probeAuth()` 会被误判未登录。
+- **记住密码 = 长期 token + 设备绑定**：勾选后签发 `REMEMBER_EXPIRES_IN`（默认 7 天）的 token，payload 含 `sub`（用户名）、`dfp`（设备指纹摘要）、`pwd`（密码因子摘要）、`rmb:true`；**绝不写入明文密码**（JWT 只是 base64url 编码，拿到 token 即可解码）。设备 ID 由前端 `web/utils/device.ts` 生成并写入 JS 可读 Cookie `sp_did`（localStorage `wd-device-id` 为权威源，跨登出保留），`deviceDigest(req)`（`server/lib/auth.ts`）从 `sp_did` 经 `HMAC-SHA256(JWT_SECRET)` 派生摘要——**登录签发与 `checkAuth` 必须共用此函数**，否则字节级不一致会导致 7 天免登失效。仅当 token 带 `dfp` 时 `checkAuth` 才校验设备，故普通 token 与只传 `{password}` 的老客户端完全兼容。无 `sp_did` 却勾选记住密码 → 400 + 审计 `missing-device`。设备绑定防的是「token 被单独拷到另一台机器」；`sp_did` 是 JS 可读的，会话不可吊销的取舍依旧成立。前端 `ensureDeviceCookie()` 必须在 `main.tsx` 首屏渲染前**同步**调用（不能放 useEffect），否则持有 remember token 的用户首次 `probeAuth()` 会被误判未登录。
 - **WS 来源校验**：终端 WS 升级在鉴权之后额外校验 `Origin`（缺 `Origin` 放行以兼容 curl / 脚本；跨站来源一律拒绝）。反向代理或跨协议访问时显式配置 `PUBLIC_ORIGIN`（逗号分隔多域名）。**升级被拒时返回明确 HTTP 状态（401/403/503）而非静默断开**——静默 destroy 会被反代翻成 502 Bad Gateway，把「Origin 不匹配」掩盖成“连接失败”，是排障第一手线索；浏览器 Network 面板可直接看到被拒的状态码
 - **签名校验固定 HS256**：`verifyJwt` 不读取 `header.alg`（`alg:none` 与 RS256→HS256 混淆攻击因此不成立），签名用 `timingSafeEqual` 常数时间比较，`exp` 必须为有限数字。
 - **会话不可吊销**（已知取舍）：`/api/logout` 只清 Cookie，服务端无会话表，泄露的 token 在 `JWT_EXPIRES_IN` 内始终有效。缩短有效期是当前唯一的缓解手段。
 - **登录审计不成为新的泄露面**：审计记录只含时间 / 事件类型 / 结果 / IP / UA / 路径 / 状态码 / 耗时，**永不写入密码、密码哈希、JWT、Cookie 值**（`test/test-audit-log-api.js` 有对应断言）；`/api/audit/*` 与其它接口一样先过 `checkAuth`（只认 Cookie），客户端不能传路径参数；CSV 导出对 `= + - @` 开头的值加 `'` 前缀防公式注入。
 - **登出必须幂等**：`/api/logout` 刻意**不要求有效会话**，恒返回 `200` 并清 `Set-Cookie`（`Max-Age=0`）。若像普通接口那样先鉴权，过期 Cookie 就永远清不掉——浏览器每次轮询都 401，用户被卡在「桌面 ↔ 401」之间。仅在会话有效时写审计（避免未授权登出伪造日志）。
-- **退出登录必须两端同时收口**（`src/session.ts`）：① 服务端清 Cookie；② 前端删除与会话相关的 localStorage（`classicyDesktopState` / `classicyStorage` / `classicyStorage:seq` / `srv-editor-recent` / `watchdog-chat-*`，纯外观偏好保留），再置一次性 `wd-signed-out` 标记并 `location.replace` 整页重载（只有重载才能清掉模块级单例里的上一会话数据）。**任一接口 401 走同一条路径**（`api.ts` 的 `unauthorized()` 统一通知，App 启动探测 `probeAuth()` 例外——它走 `/api/auth/check` 恒 200，本就产生不了 401；这个豁免必须保留，否则「未登录」会被当成「会话失效」形成 401↔重载死循环）。
+- **退出登录必须两端同时收口**（`web/common/session.ts`）：① 服务端清 Cookie；② 前端删除与会话相关的 localStorage（`classicyDesktopState` / `classicyStorage` / `classicyStorage:seq` / `srv-editor-recent` / `watchdog-chat-*`，纯外观偏好保留），再置一次性 `wd-signed-out` 标记并 `location.replace` 整页重载（只有重载才能清掉模块级单例里的上一会话数据）。**任一接口 401 走同一条路径**（`api.ts` 的 `unauthorized()` 统一通知，App 启动探测 `probeAuth()` 例外——它走 `/api/auth/check` 恒 200，本就产生不了 401；这个豁免必须保留，否则「未登录」会被当成「会话失效」形成 401↔重载死循环）。
 - **401 绝不再发 `/api/logout`**：会话失效时应用只调 `onLogout()`（= `endSession`）。曾经的写法（MonitorApp / FinderApp / FinderBrowser / EditorApp / ConverterApp 各自 `await logout()` 再登出）会让一次 401 主动清掉仍在有效期内的 Cookie，把「一个过期请求」放大成「整轮接口 401 雪崩」，并在审计里写入并非用户主动的 logout 记录。只有苹果菜单 Sign Out 才 POST `/api/logout`（浏览器实测可断言：清掉 Cookie 让 `metrics` 变 401 后，网络面板里**没有** logout 请求，而点 Sign Out 恰好一次）。
 - **轮询 store 的新订阅会清掉上一会话的 401**（`sharedPoll.ts`）：`monitorPoll` / `dockerPoll` / `printerPoll` 是模块级单例，`error` 会跨登录切换残留；若不清，组件挂载即读到旧的 `Unauthorized` 并立刻触发登出（表现为「刚登录就被踢出 / 登录后自动调用一次 logout」）。
 - ⚠️ **桌面持久化菜单项没有处理函数**：桌面状态会把菜单序列化进 localStorage，而函数无法序列化——刷新后残留的 `Sign Out` 项只有 `{ id, title }`，点击无反应。因此 `Desktop.tsx` 的 `AppleMenuLogoutItem` **每次挂载都先剔除同 id 旧项再用新的 `onClickFunc` 重建**，不能写成「已存在就跳过」。（持久化机制见 [design guide](docs/classicy-design-guide.md) §7）
@@ -231,21 +231,18 @@ router.js # API 路由分发与 WS 升级处理
 static.js # 静态资源服务（只服务 dist/：serveIndex 返回 SPA 入口，dist 缺失时 503 提示构建）
 lib/ # http.js 基础工具 / auth.js JWT 鉴权 / userdata.js 用户数据文件（~/.watchdog-os/data.json）读写 / drafts.js 草稿文件存储（~/.watchdog-os/drafts）
 api/ # metrics / printer / terminal / runner / chat / fs / archive（压缩/解压）/ drafts（编辑器草稿缓存）/ audit（登录审计：JSONL 落盘 + 统计 + CSV）
-src/ # React 前端源码
-apps/ # 桌面应用窗口：MonitorApp（监控）、DockerApp（容器）、ImcolinApp、TerminalApp（终端）、FinderApp（Files，文件管理器）、EditorApp（文本编辑器）、RunnerApp（脚本任务构建）、PrinterApp（打印机）、ChatApp（聊天）、ConverterApp（HEIC 转 JPEG）、AuditApp（登录审计日志）
-components/ # 展示组件：Gauge、HistoryChart、DockerTable、CodeEditor（CodeMirror 6 封装）、MarkdownPreview、各信息面板、AuditPanels / AuditTrendChart（审计表格与趋势图）
-hooks/ # usePolling —— 数据轮询 Hook
-mobile/ # 移动外壳（仅 <768px 挂载）：shellModel.ts 纯逻辑 / MobileShell 组合 / MobileHome 首页网格 / MobileHomeBar 返回首页（见下节「移动端 / 小屏适配」）
-responsive.ts # 断点层：layoutForWidth 纯函数 + useViewport（matchMedia 单例）+ 写 html[data-wd-layout]
-api.ts # 后端 API 封装（含 getTerminalToken、/api/fs/* 文件管理、/api/prefs/* 用户偏好、/api/drafts/* 编辑器草稿、/api/audit/* 登录审计）
-editorDraft.ts # 自动草稿写入调度器（防抖 / 不饿死 / 单飞合并 / 先写后删，纯 TS 无 React 依赖）
-finderPrefs.ts # Files 偏好外部 store（侧栏显隐 + 隐藏文件显示，经 /api/prefs/finder 落盘 ~/.watchdog-os）
-editorBridge.ts # Finder → 文本编辑器 跨应用打开文件的联动桥
-hostFsAdapter.ts # 已停用的 FS Adapter（源码保留备查，接线已断开；见下节）
-session.ts # 会话收尾：退出登录 / 任一接口 401 → 清本地会话存储 + 整页重载回登录页
-Desktop.tsx # 桌面布局
-LoginApp.tsx # 登录（标题固定 WatchDog OS：未登录不展示主机名；登录后由 MonitorApp 把文档标题同步为「WatchDog OS · 主机名」）
-format.ts # 格式化工具
+web/ # React 前端源码（按职责分层，见下方「前端目录与命名约定」）
+main.tsx # Vite 入口：初始化视口 / 设备 Cookie，挂载 App，注册 PWA
+framework/ # 框架：App（鉴权路由）、BootScreen、LoginApp、PreAuthShell
+desktop/ # 桌面：Desktop（ClassicyDesktop 根 + Apple 菜单接线 + 各应用挂载）
+apps/ # 应用：各 *App.tsx 桌面窗口（Monitor / Docker / Imcolin / Terminal / Finder(Files) / Editor / Runner / Printer / Chat / Converter / Audit / Disk / Ledger / Clock）与 FinderBrowser
+components/ # 组件：应用专属业务组件（AuditPanels / AuditTrendChart、Ledger*Tab / LedgerCharts、Monitor 各 Panel、DockerTable、DiskPanel 等）
+ui/ # 公共组件：跨应用复用 UI（CodeEditor、MarkdownPreview、DocxPreview、PrintDialog、ArchiveDialog、Gauge、HistoryChart）
+common/ # 公共代码：hooks/（useAppOpen、usePolling）、stores/（偏好与草稿）、bridges/（跨应用联动）、session.ts、polls.ts、sharedPoll.ts
+api/ # API 调用：index.ts 封装后端接口（getTerminalToken、/api/fs/*、/api/prefs/*、/api/drafts/*、/api/audit/* 等）
+utils/ # 函数和工具库：format、fontStacks、clipboard、imageLoader、device、pwa、quitMenuItem、responsive（断点层）
+assets/ # 静态资源：fonts/、icons/
+styles.css # 自绘控件样式（当前 main.tsx 未引入）
 vite.config.ts # Vite 配置（见下方注意事项）
 dist/ # 构建产物（勿手动修改）
 test/ # 零依赖冒烟测试脚本（自起 server 子进程或连接既有服务）
@@ -257,10 +254,27 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 
 ```
 
+### 前端目录与命名约定
+
+`web/` 按职责分八类，新增文件 MUST 放到对应目录，不要在 `web/` 根继续平铺：
+
+| 目录 | 职责 | 文件命名 |
+|---|---|---|
+| `framework/` | 框架：启动引导、登录、根应用路由 | `PascalCase.tsx` |
+| `desktop/` | 桌面：窗口根与系统菜单接线 | `PascalCase.tsx` |
+| `apps/` | 应用：每个桌面应用一个 `*App.tsx` | `PascalCase.tsx` |
+| `components/` | 组件：应用专属业务组件 | `PascalCase.tsx` |
+| `ui/` | 公共组件：跨应用复用的通用 UI | `PascalCase.tsx` |
+| `common/` | 公共代码：hooks / stores / bridges / 会话 / 轮询 | Hook 为 `useXxx.ts`，其余 `camelCase.ts` |
+| `api/` | API 调用：统一入口 `index.ts` | `index.ts` |
+| `utils/` | 函数和工具库：无 React 依赖的纯逻辑 | `camelCase.ts` |
+
+目录名一律小写；组件文件 PascalCase，非组件模块 camelCase；静态资源留在 `assets/`。
+
 ### 内置 Finder / hostFsAdapter（已停用，2026-11-07）
 
-- **不再读取宿主机文件系统**。`src/hostFsAdapter.ts` 与 `tools/cdp-fs-adapter-probe.mjs` 保留源码备查，但全部接线已断开：`main.tsx` 不再 `import './hostFsAdapter'`（模块级 `registerHostFsAdapter()` 不执行，启动时不再 reconcile 调 `/api/fs/list` 整树替换内存 FS）、`Desktop.tsx` 不再挂载 `HostFsLazyLoader`、`EditorApp` 移除 `classicyToHost` / `handlesFileTypes` / `openFiles` 联动、`GlobalShortcuts` 不再兜底聚焦 `Finder.app`
-- 桌面与手机首页的 Macintosh HD 图标由 `Desktop.tsx` 的 `RemoveClassicySampleFinderIcon`（订阅式移除 `Finder.app` 桌面图标）与 `mobile/shellModel.ts` 的 `isHomeIcon` drive 过滤移除；文件管理统一走自研 Files（`srv-finder.app` / `FinderBrowser`）
+- **不再读取宿主机文件系统**。`web/common/bridges/hostFsAdapter.ts` 保留源码备查，但全部接线已断开：`main.tsx` 不再 `import './hostFsAdapter'`（模块级 `registerHostFsAdapter()` 不执行，启动时不再 reconcile 调 `/api/fs/list` 整树替换内存 FS）、`Desktop.tsx` 不再挂载 `HostFsLazyLoader`、`EditorApp` 移除 `classicyToHost` / `handlesFileTypes` / `openFiles` 联动
+- 桌面的 Macintosh HD 图标由 `Desktop.tsx` 的 `RemoveClassicySampleFinderIcon` 订阅式移除（`Finder.app`）；文件管理统一走自研 Files（`srv-finder.app` / `FinderBrowser`）
 - 后端 `/api/fs/*` **继续保留**：自研 Files、Converter 选文件、Editor 打开/保存、drafts 等都依赖它，勿删
 - 如需恢复：接回 `main.tsx` 的 `import './hostFsAdapter'`、`<HostFsLazyLoader />` 与 EditorApp 的联动，参考引入提交 `b1c7ab2`
 
@@ -274,7 +288,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 - `terminal.cwd`（`TTYD_CWD`）：ttyd 子进程的工作目录（终端启动后的默认路径）。留空 = 用户主目录；支持 `~` / `~/xxx`，相对路径按服务进程 cwd 解析。目录不存在或不是目录时 `[warn]` 并回退主目录（否则 spawn ENOENT 会进入无限退避重试）。WSL 模式下目录在 WSL 内解析：留空或 `~` 用 `$HOME`，配置值 `cd` 失败同样回退 `$HOME`
 - `terminal.ttydArgs`：传给 ttyd 的要运行 shell 及参数，默认 `["bash"]`。⚠️ **坑**：ttyd 继承的是 systemd 的最小 PATH 且 `bash` 非登录 shell 不加载用户 profile，导致用户自行安装的命令（如 mise 管理的 `pi`、`~/.local/bin` 等）在 Dashboard 终端里「command not found」。服务器（tkp）上已改为 `TTYD_ARGS=["zsh","-l"]`（在远端 `.env` 配置，同步脚本不上传 `.env`，不会回退），使终端与 ssh 登录环境一致（交互式登录 zsh 会加载 `~/.zshrc`，含 `eval "$(mise activate zsh)"`）
 - 鉴权：`/api/terminal/token`（HTTP 转发 ttyd /token）与 `/api/terminal/ws`（upgrade 裸 TCP 管道转发到 ttyd /ws）均先走 `checkAuth` JWT 校验（只认 Cookie），再判启用状态（401 优先于 503）；WS 升级在鉴权之后额外校验 `Origin`（见「会话鉴权安全约定」）。`503 Terminal disabled` 表示配置未启用，`503 Terminal unavailable` 表示 ttyd 进程未就绪（前端会显示浮层并每 5s 自动重连）
-- 前端 `src/apps/TerminalApp.tsx`：xterm.js（@xterm/xterm + @xterm/addon-fit）直连代理后的 WebSocket，实现 ttyd 二进制帧协议（服务端首字节 `0` 输出 / `1` 标题；客户端 `0` 输入 / `1` resize + 首条 JSON 认证消息）。握手必须声明子协议 `tty`（`new WebSocket(url, 'tty')`），1.6.x / 1.7.x 均要求，否则连接会被立即关闭（黑屏无输出）
+- 前端 `web/apps/TerminalApp.tsx`：xterm.js（@xterm/xterm + @xterm/addon-fit）直连代理后的 WebSocket，实现 ttyd 二进制帧协议（服务端首字节 `0` 输出 / `1` 标题；客户端 `0` 输入 / `1` resize + 首条 JSON 认证消息）。握手必须声明子协议 `tty`（`new WebSocket(url, 'tty')`），1.6.x / 1.7.x 均要求，否则连接会被立即关闭（黑屏无输出）
 - **多窗口（File > New Window，⌘N）**：`TerminalApp` 为外壳（窗口注册表 `extraWins` + 应用级偏好/About/Help/Settings + File/Font 菜单），`TerminalWindow` 为每窗口组件（独立 xterm 实例 + ttyd WS 连接 + 会话，互不干扰；ttyd 每条 WS 各拉起一个 shell）。⚠️ 次窗一律**条件渲染**（按照 [design guide](docs/classicy-design-guide.md) §2 的窗口注册语义，常驻渲染的次窗在 app 重开时会随 store 一起弹出抢焦点——勿改回「常驻渲染树 + Open/Focus」模式）；窗口 id `terminal-win-N` 单调递增不复用，避免与 store 残留记录相撞。⌘N 与 Copy/Paste 同模式：菜单项标 `nativeShortcut`（仅 macOS 展示字形），由各窗终端的 `attachCustomKeyEventHandler` 拦截（Windows/Linux 的 Ctrl+N 是 readline「下一行」，不绑定）。应用级注册只能在外壳做一次：`useClassicyHelpMenu` 卸载即删整个 app 的帮助项，每窗口重复注册会互相删。偏好（字号/字体/复制粘贴开关）为应用级，改 Font 菜单/Settings 会同步更新所有已开窗口的 xterm 选项（不重建终端、不断连）
 - **WS 握手失败必须可见**：`ws.onerror` / `onclose`（未经 open 的关闭）与 `connect()` 的其余异常都会 `setError` 弹出浮层并接入 5s 自动重连——历史上只打 console，界面停在「只闪光标、无法输入、无任何反馈」；被替换/清理的连接（设置变更重建终端）不误报。ttyd 1.6.x 无凭据时 `/token` 返回 `{"token":""}`，URL 带空 token 不影响 1.6.x 握手（1.7.x 同样放行）
 - WS 代理为裸 TCP 管道（`net.connect` 改写请求行后双向 pipe），不实现 WS 帧编解码；修改升级逻辑时保持 Cookie / `Authorization` / `x-auth-token` 均不外传给 ttyd、对端 socket 对称销毁
@@ -287,12 +301,12 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 - 前端 `RunnerApp`：状态区（Idle/Running/上次结果）+ Build/Stop 按钮 + 等宽日志区；轮询间隔运行中 2s、空闲 10s，新日志自动滚底
 - ⚠️ `build.sh` 含 `git push` 与 COS 上传等真实发布动作，Windows 本机验证 UI 时不要点击 Build
 
-### 轮询架构（页面级共享轮询：src/sharedPoll.ts + src/polls.ts）
+### 轮询架构（页面级共享轮询：web/common/sharedPoll.ts + web/common/polls.ts）
 
 - **背景（docs/tasks.md 已修复的问题）**：`/api/metrics`、`/api/processes`、`/api/docker`、`/api/printer` 的轮询原挂在各 App 组件内（`usePolling`），生命周期受 classicy 窗口 / 应用开关影响（「APP 退出就不再轮询」）；且 MonitorApp / DockerApp 的源码注释对「窗口关闭后是否续轮」各说不一，属于未验证的臆断。现收敛为**模块级单例 store**，与 `favoritesStore` 同一模式（模块状态 + `useSyncExternalStore` 订阅），生命周期等同页面
 - `createSharedPoll(fetcher, { intervalMs })`（sharedPoll.ts）：订阅即启动并立即首拉；**最后一个订阅者退出不停止**（退出 App / 关闭窗口 / 组件卸载均不中断，重开即有最新数据）；`setPaused` 暂停（停定时器、保留数据，Resume 恢复并立即拉一次）；`setIntervalMs` 改间隔（重启定时器并立即拉一次）；`reload()` 立即刷新（暂停中 no-op）；慢接口保护（上一次未返回则跳过本轮，不叠加请求）；快照对象无变更时引用稳定（`useSyncExternalStore` 契约）
 - **401 自愈**：轮询抓到 `Unauthorized` 即停止（避免 401 风暴）并记入 `error`（各 App 的 401 → 登出逻辑不变）；重新登录后桌面重建、新订阅进来自动重置并重启
-- `src/polls.ts` 单例：`monitorPoll`（metrics + processes 合并为一次轮询内的顺序两个请求，同一节奏）、`dockerPoll`、`printerPoll`；RunnerApp 的构建状态轮询保持组件级 `usePolling`（手动触发型界面，退出即停无妨）
+- `web/common/polls.ts` 单例：`monitorPoll`（metrics + processes 合并为一次轮询内的顺序两个请求，同一节奏）、`dockerPoll`、`printerPoll`；RunnerApp 的构建状态轮询保持组件级 `usePolling`（手动触发型界面，退出即停无妨）
 - 回归测试 `node test/test-shared-poll.mjs`（零订阅者续轮 / 立即首拉 / 暂停恢复 / 改间隔 / 401 停止与重启 / 慢接口防叠加 / 快照稳定性 / reload 语义 / 端点接线）
 - **应用 / 窗口生命周期以 [design guide](docs/classicy-design-guide.md) §2 为准**：`ClassicyApp` 仅在 open 时渲染其窗口子树；共享 store 的生命周期等同页面，不依赖窗口 / 应用开关。
 
@@ -301,7 +315,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 - 后端 `server/api/fs.ts` 的 `/api/fs/*` 全部零依赖实现且统一走 `checkAuth`：`list`（列目录，不传 path 返回允许根列表）、`read`（文本读取，2MB 上限 + NUL 字节二进制嗅探）、`raw`（原始流：仅图片内联供 `<img>` 预览，其余一律 `attachment` 下载防内联 XSS）、`write`（PUT 文本保存；`?create=1` 为新建语义，已存在返回 409）、`upload`（POST raw body 流式上传，50MB 上限，`?overwrite=1` 覆盖）、`mkdir` / `delete`（递归）/ `rename`、`copy`（POST `{ path, dir }` 递归复制文件/目录：同名**不覆盖**，按 Finder 惯例自动追加 ` copy` / ` copy 2` 后缀——扩展名前插入；目标目录位于源目录内部（含自身）时 400 防递归；根目录禁止复制；符号链接按链接本身复制，Windows 无权限时回退复制目标内容；失败清理半截副本）、`favorites`（GET/PUT，持久化到用户目录 `~/.watchdog-os/data.json`——与项目目录解耦，同步脚本/重部署不丢收藏；经 `server/lib/userdata.ts` 合并写：保留文件内其它键，临时文件 + rename 原子写）
 - 安全约定：所有路径经 `path.resolve` 规范化并校验在允许根内（`FS_ROOTS` 环境变量可覆盖，默认 Windows 为项目盘符 + C 盘、POSIX 为 `/`）；根目录禁止删除/重命名/复制；文件名清洗只取 basename
 - ⚠️ **Windows ReFS/Dev Drive 坑**：刚写入文件的 `stat.size` 可能是预分配值（元数据延迟），`raw` 接口因此**不设 Content-Length**（chunked 读到 EOF）；`list` 的大小列在 Dev Drive 上刚写入时也可能短暂虚高，生产 Linux 无此问题
-- **压缩 / 解压**（`server/api/archive.ts` + `src/components/ArchiveDialog.tsx`）：右键菜单与 File 菜单的 `Extract…`（单个 `.zip` / `.tar.gz` / `.tgz`）与 `Compress…`（任意选中条目，格式 zip / tar.gz）
+- **压缩 / 解压**（`server/api/archive.ts` + `web/ui/ArchiveDialog.tsx`）：右键菜单与 File 菜单的 `Extract…`（单个 `.zip` / `.tar.gz` / `.tgz`）与 `Compress…`（任意选中条目，格式 zip / tar.gz）
   - **协议：单请求 NDJSON 流**（`POST /api/fs/archive/extract|compress`，`Content-Type: application/x-ndjson`）。前端 `fsExtract` / `fsCompress` 返回 `{ promise, abort }`（与 `fsUpload` 同形），`await` 到 `done` 帧即完成，进度由 `progress` 帧实时回调——**没有 job id、没有轮询、没有 `/job` 接口**。取消 = `AbortController.abort()`，服务端 `res.on('close')` 杀进程并清理 `.wdpart-*`
   - **工具能力按探测分派，不按 OS 硬编码**：Windows 必须用 `%SystemRoot%\System32\tar.exe`（bsdtar，zip/tar.gz 通吃）；PATH 上的 `tar` 常是 Git 的 **GNU tar（不支持 zip）**，所以先跑 `--version` 判 `bsdtar`/`libarchive` 再决定；macOS 的 `/usr/bin/tar` 就是 bsdtar；Linux 用 tar + unzip / zip，busybox 的 `unzip` 不支持 `-Z1`，列表走「`-Z1` → `unzip -l` 解析 → total 未知」三级降级。能力不足时菜单项置灰，`GET /api/fs/archive/caps` 的 `hint` 给出对应安装命令
   - **进度**：先列条目拿 `total`，再按工具 verbose 输出逐行计数（`processed` 封顶 `total`，`percent` 封顶 99，完成才 100）。stdout 与 stderr **都**喂计数器（busybox tar 的 `-v` 走 stderr），取两者 max 而非求和，避免两路重复输出时翻倍
@@ -313,7 +327,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
   - **Windows 风格 zip**：FAT host 的归档即使带 UTF-8 标志，Debian 的 Info-ZIP 仍可能按 OEM 解码成 `ф╕нцЦЗ`。列表阶段若条目名能干净按 UTF-8 解出（无 U+FFFD）且 `unzip -h` 表明支持 `-O`，解压时追加 `-O UTF-8`；GBK 名会含 U+FFFD → 不加，保持原样（要正确解 GBK 仍需人工 `-O CP936`）
   - **可观测**：每条归档命令 spawn 前打 `[archive] spawn <cmd> <args>`，失败另打 `[archive] <extract|compress> (<via>) failed: exit=… <stderr 尾部>`，`journalctl -u watchdog-os` 可直接复现
   - ⚠️ 并发为单槽（第二个请求 409 `BUSY`）；反代需 `X-Accel-Buffering: no`（已下发）+ 2s 心跳，否则进度会攒到最后一次性出现；zip 内非 UTF-8 文件名在 Linux 下可能乱码（依赖发行版 unzip 是否支持 `-O`，不做自动转码）；页面刷新/断网会丢失进行中的任务（单请求模型固有代价，服务端会杀进程并清 staging）
-- **网络挂载 SMB / WebDAV**（`server/api/mounts.ts` + `src/mountsStore.ts` + `src/components/NetworkDialog.tsx` + `scripts/mount-helper.sh`，详见 `docs/NETWORK_MOUNTS.md`）：Files 侧栏 Network 分区把远程共享挂到本机 `<MOUNTS_DIR>/<id>` 后即普通本地目录，Files 全部 `node:fs` 操作天然可用（前端零感知）。后端 `/api/mounts`（list/create/update/delete/mount/unmount + `/caps`）统一 `checkAuth`；连接配置存 `~/.watchdog-os/data.json` 的 `mounts` 键（**不含密码**），密码单独存 `~/.watchdog-os/mount-creds/<id>.cred`（600），任何响应都不回传密码。挂载经 `sudo -n mount-helper.sh` 提权，sudoers 只白名单该脚本、脚本内二次校验（挂载点必须是 MOUNTS_DIR 直接子目录且 id 为 slug，UNC/URL 协议/host 白名单，禁 URL 内嵌凭据）——**参数一律 execFile 数组传递，无 shell 拼接**。`<MOUNTS_DIR>` 在 `fs.js` 里并入 `FS_ROOTS`（Windows 下跳过，原生挂载仅 Linux），根列表把已挂载连接显示为网络磁盘条目。caps 只读探测区分「平台不支持/工具缺/cifs-davfs 缺/sudoers 未配」，状态读 `/proc/mounts` 无需 sudo；前端 store 8s 轮询发现掉线。启动恢复仅针对 autoMount 连接（内部 try/catch，无 sudoers 时只 warn 不阻断启动）。
+- **网络挂载 SMB / WebDAV**（`server/api/mounts.ts` + `web/mountsStore.ts` + `web/components/NetworkDialog.tsx` + `scripts/mount-helper.sh`，详见 `docs/NETWORK_MOUNTS.md`）：Files 侧栏 Network 分区把远程共享挂到本机 `<MOUNTS_DIR>/<id>` 后即普通本地目录，Files 全部 `node:fs` 操作天然可用（前端零感知）。后端 `/api/mounts`（list/create/update/delete/mount/unmount + `/caps`）统一 `checkAuth`；连接配置存 `~/.watchdog-os/data.json` 的 `mounts` 键（**不含密码**），密码单独存 `~/.watchdog-os/mount-creds/<id>.cred`（600），任何响应都不回传密码。挂载经 `sudo -n mount-helper.sh` 提权，sudoers 只白名单该脚本、脚本内二次校验（挂载点必须是 MOUNTS_DIR 直接子目录且 id 为 slug，UNC/URL 协议/host 白名单，禁 URL 内嵌凭据）——**参数一律 execFile 数组传递，无 shell 拼接**。`<MOUNTS_DIR>` 在 `fs.js` 里并入 `FS_ROOTS`（Windows 下跳过，原生挂载仅 Linux），根列表把已挂载连接显示为网络磁盘条目。caps 只读探测区分「平台不支持/工具缺/cifs-davfs 缺/sudoers 未配」，状态读 `/proc/mounts` 无需 sudo；前端 store 8s 轮询发现掉线。启动恢复仅针对 autoMount 连接（内部 try/catch，无 sudoers 时只 warn 不阻断启动）。
   - ⚠️ **测试隔离坑**：`os.homedir()` 在 Windows 读 `USERPROFILE`、POSIX 读 `HOME`，自起服务做 userdata 隔离必须**两个都设**为临时目录，否则测试数据写进真实 `~/.watchdog-os/data.json`（`test/test-mounts-api.js` 已同时设置并在前后清理）
 - 前端 `FinderApp`：默认图标视图（大图标 + 下方名称）/ 列表视图（ClassicyTable 多选：名称/大小/修改时间/权限，目录行内联展开），View 菜单切换并持久化。文件操作三路等价——**菜单栏**、**右键菜单**、**快捷键**：
   - **Edit 菜单自建并内联实现**（操作对象是文件选择而非文本框，不用 `useClassicyEditMenu`）：Cut ⌘X / Copy ⌘C / Paste ⌘V / Select All ⌘A / Delete… ⌘⌫（Delete 键同效），置灰规则按选中态/剪贴板/当前目录
@@ -322,11 +336,11 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
   - 快捷键经 window keydown 真实绑定（classicy 的 `keyboardShortcut` 仅作展示）：焦点在输入框/编辑器时放行，不劫持对话框内打字
   - 图标视图**拖拽框选**（rubber band，`handleIconsMouseDown`）：画布任意位置左键拖动超过 4px 即框选与矩形相交（含边缘相触）的条目；修饰键语义与单击一致——plain 整体替换、⇧ 在按下时的选中上**追加**、⌘/Ctrl 以按下时的选中为基座**取反**；Esc 取消并还原，窗口失焦收尾（保留结果）；选框 `.sp-fm-band` 绝对定位于画布内容坐标（含滚动偏移），命中测试取条目 `data-fm-item` 的客户区矩形，每帧结果与上次相同则跳过 setState；拖拽结束后尾随的那次画布 click 由 `bandDidDragRef` 吞掉，避免清空刚框出的选中（list 视图多选走 ClassicyTable 自身，无框选）。⚠️ 修饰键分支曾把 ⇧ 误实现为取反（与 ⌘ 同分支），表现是 shift 加选反而只留框选交集——用真实浏览器（Playwright 合成鼠标事件 + 页面侧 capture 埋点）定位
   - 上传用 XHR 出进度条，预览为独立 ClassicyWindow（图片内联 / Markdown 渲染可切源码 / 文本只读高亮）
-  - 收藏夹：`src/favoritesStore.ts` 外部 store（`useSyncExternalStore` 订阅，经 `/api/fs/favorites` 持久化到 `~/.watchdog-os/data.json`，多窗口共享）。添加入口三处：右键文件夹条目（Add / Remove from Favorites）、右键空白处（当前目录）、工具栏 Favorites 按钮；菜单栏 Go 之后有 Favorites 菜单组（Open Favorites + 收藏路径列表 + Add/Remove Current Folder）。⚠️ 曾出现「添加 B 覆盖了刚添加的 A」（docs/tasks.md）：服务端 favorites 是**全量替换**语义，而旧 store 的变更既不与首次加载互等、提交也不串行、过期 GET 响应还会后落地覆盖新状态。现所有变更先进串行队列、队列内 `await ensureLoaded()` 后基于最新状态计算 next（加载失败则原样报错，不盲写），加载响应带世代号防过期覆盖；回归测试 `node test/test-favorites-store.mjs`。**收藏夹侧栏默认展开**（首次打开 Files 即「盘符根列表 + Favorites 目录」双栏）：显隐状态在 `src/finderPrefs.ts` 外部 store，经 `GET/PUT /api/prefs/finder` 持久化到 `~/.watchdog-os/data.json` 的 `finder` 键（键缺失 = 展开），工具栏最左侧 Sidebar 图标按钮与 Favorites 菜单的 Show/Hide 项共用同一状态；侧栏仍只在主窗口渲染（次窗口菜单项置灰）。View 菜单的 Show Hidden Files 也走同一 store，落 `finder.showHiddenFiles`（缺省 false），回归测试 `node test/test-finder-prefs-store.mjs`。浏览主体抽为 `src/apps/FinderBrowser.tsx`（按 `winId` + `initialPath` 多实例）：`FinderApp` 持主窗口（`fm-main`）、收藏夹列表窗口（`fm-favorites`，ClassicyTable，双击/Open 新开文件夹窗口）与收藏目标文件夹窗口注册表（`folderWinId(path)` 按路径生成 id，同路径复用仅聚焦）
+  - 收藏夹：`web/common/stores/favoritesStore.ts` 外部 store（`useSyncExternalStore` 订阅，经 `/api/fs/favorites` 持久化到 `~/.watchdog-os/data.json`，多窗口共享）。添加入口三处：右键文件夹条目（Add / Remove from Favorites）、右键空白处（当前目录）、工具栏 Favorites 按钮；菜单栏 Go 之后有 Favorites 菜单组（Open Favorites + 收藏路径列表 + Add/Remove Current Folder）。⚠️ 曾出现「添加 B 覆盖了刚添加的 A」（docs/tasks.md）：服务端 favorites 是**全量替换**语义，而旧 store 的变更既不与首次加载互等、提交也不串行、过期 GET 响应还会后落地覆盖新状态。现所有变更先进串行队列、队列内 `await ensureLoaded()` 后基于最新状态计算 next（加载失败则原样报错，不盲写），加载响应带世代号防过期覆盖；回归测试 `node test/test-favorites-store.mjs`。**收藏夹侧栏默认展开**（首次打开 Files 即「盘符根列表 + Favorites 目录」双栏）：显隐状态在 `web/common/stores/finderPrefs.ts` 外部 store，经 `GET/PUT /api/prefs/finder` 持久化到 `~/.watchdog-os/data.json` 的 `finder` 键（键缺失 = 展开），工具栏最左侧 Sidebar 图标按钮与 Favorites 菜单的 Show/Hide 项共用同一状态；侧栏仍只在主窗口渲染（次窗口菜单项置灰）。View 菜单的 Show Hidden Files 也走同一 store，落 `finder.showHiddenFiles`（缺省 false），回归测试 `node test/test-finder-prefs-store.mjs`。浏览主体抽为 `web/apps/FinderBrowser.tsx`（按 `winId` + `initialPath` 多实例）：`FinderApp` 持主窗口（`fm-main`）、收藏夹列表窗口（`fm-favorites`，ClassicyTable，双击/Open 新开文件夹窗口）与收藏目标文件夹窗口注册表（`folderWinId(path)` 按路径生成 id，同路径复用仅聚焦）
 - 前端 `EditorApp`：CodeMirror 6（`@codemirror/lang-*` 按扩展名动态 import，社区主题 `@uiw/codemirror-theme-*`：Dracula / GitHub Dark / GitHub Light / VSCode Dark），保存（Ctrl/Cmd+S）/撤销/重做/查找（Mod-F），Markdown 分栏预览（marked + DOMPurify）。**全部偏好**（主题/字号/字体/Word Wrap/Show Preview）经 `GET/PUT /api/prefs/editor` 持久化到服务端（挂载拉取 + 去重推送；本地已变更时本地胜出；服务端缺该键时只有非默认值才推送，老用户 localStorage 值一次性迁移），localStorage 只作首屏兜底。⚠️ **脏标记由 `content !== baseline` 派生**，不再用布尔：CodeEditor 的外部 value 同步会触发一次 `onChange`，布尔标记会被「打开文件」本身误置为脏（并生成空草稿）。整篇替换（打开 / 恢复 / 丢草稿）`docSeq+1` 重建 `EditorState`，且外部同步标 `Transaction.addToHistory.of(false)`——否则撤销栈跨文档串味、打开文件后一次 Ctrl+Z 会退回空串。未保存关闭有 `onBeforeClose` veto 确认（选「不保存」会先 flush 草稿再关窗）。编辑中的未保存内容自动缓存为草稿（见「编辑器草稿」节），窗口首次打开提醒一次 + File > Restore Draft… 手动入口；恢复后内容区顶部提示条给「保存到文件 / 丢弃草稿」，磁盘已变更 / 源文件不可读时明确警示。
 - 用户偏好 API（`server/api/prefs.ts` 的 `GET/PUT /api/prefs/:scope`，统一 `checkAuth` 401 优先）：各应用偏好落盘 `~/.watchdog-os/data.json` 的同名顶层键（经 `lib/userdata.js` 合并写，与 favorites 键互不覆盖）。作用域为 `PREF_SCHEMAS` **字段表**（早期只有布尔数组，现为「键 → 类型 + 长度/范围」）：`editor`（`wordWrap`/`showPreview` 布尔、`theme` ≤32 字符串、`fontFamily` ≤64 字符串、`fontSize` 10~24 整数）、`finder`（`showFavoritesSidebar` / `showHiddenFiles` 布尔），未列出的路径一律 404。**服务端不校验枚举值**（合法主题 / 字体栈来自前端 `EDITOR_THEMES` / `EDITOR_FONTS`，复制到服务端必然漂移），前端读取时按枚举回退；`fontFamily` 会进入 CodeMirror 主题 CSS，前端必须白名单校验。GET 仅返回白名单内且类型合法的键（未设置的不出现）**并回传 `file`（真实落盘路径）供设置面板展示**；PUT 为**部分合并**语义（区别于 favorites 的全量替换）：请求体 `{ <scope>: { … } }` 经字段表清洗后与磁盘现有值合并，未传字段不丢（老客户端只推布尔不会清掉类型化字段）；非法/超大 body（>64KB）400，未知路径/方法 404。
-- 编辑器偏好同步（`src/editorPrefs.ts` 纯逻辑 + `EditorApp` 接线）：**必须按字段合并**——`mutated` 记录用户本会话亲自改过的字段（这些字段 hydration 不覆盖），其余字段照常采用服务端值；早期实现用一个全局布尔「本地已变更」直接跳过整轮 hydration，导致「GET 还没回来就点了 Word Wrap」时后续所有字段都不再同步、改动也永远不推送。`hydrated` 必须是 **state 并进入推送 effect 依赖**（放 ref 里不会触发重跑）。GET 失败重试一次后仍要放开 hydrated，让后续变更能推送；PUT 失败重试一次。设置面板底部展示 `偏好已保存到 <file>`（来自 GET 的 `file`），可直接确认落盘位置。
-- 跨应用联动：`src/editorBridge.ts` 的 `openInEditor(path)` —— 记录 pendingPath + dispatch `ClassicyAppOpen`/`ClassicyWindowOpen` + DOM 事件双通道（挂载消费 pending、已挂载走事件），避免竞态
+- 编辑器偏好同步（`web/common/stores/editorPrefs.ts` 纯逻辑 + `EditorApp` 接线）：**必须按字段合并**——`mutated` 记录用户本会话亲自改过的字段（这些字段 hydration 不覆盖），其余字段照常采用服务端值；早期实现用一个全局布尔「本地已变更」直接跳过整轮 hydration，导致「GET 还没回来就点了 Word Wrap」时后续所有字段都不再同步、改动也永远不推送。`hydrated` 必须是 **state 并进入推送 effect 依赖**（放 ref 里不会触发重跑）。GET 失败重试一次后仍要放开 hydrated，让后续变更能推送；PUT 失败重试一次。设置面板底部展示 `偏好已保存到 <file>`（来自 GET 的 `file`），可直接确认落盘位置。
+- 跨应用联动：`web/common/bridges/editorBridge.ts` 的 `openInEditor(path)` —— 记录 pendingPath + dispatch `ClassicyAppOpen`/`ClassicyWindowOpen` + DOM 事件双通道（挂载消费 pending、已挂载走事件），避免竞态
 
 ### Chat（ChatApp + `/api/chat/*`：聊天代理 + hermes Sessions 转发）
 
@@ -346,7 +360,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 - 解码在浏览器端完成：`heic-to`（libheif 编译为 WASM，**动态 `import('heic-to')`** 单独成 chunk、首次转换时才加载，避免拖慢首屏）；读取原文件字节走 `fetch(fsRawUrl(path))`（同源 + HttpOnly Cookie 天然鉴权），写出走既有 `fsUpload(原目录, File, overwrite)`
 - ⚠️ **heic-to 不应用 EXIF orientation**（2026-10-16 无头 Chromium 实测反证：600×800 存储 + Orientation=6 的样本，最终输出 800×600——若 heic-to 自行应用方向，前端再补偿就会二次旋转成 600×800 而断言失败）：竖拍 iPhone 照片（存储横向、EXIF 标记旋转）不补偿会整体旋转 90°。补偿方式：`exifr.parse(src, ['Orientation'])` 读方向（exifr 支持 HEIF 容器），2-8 经 `createImageBitmap` + canvas `transform` 矩阵旋转/翻转后重新编码；1 或无 EXIF 块直接输出。注：heic-to 的 WASM 解码跑在 **blob URL Worker** 里（`new Worker(URL.createObjectURL(...))`，代码内联在 chunk 中，Vite 无需产出单独 worker 文件），Node 无 Worker 环境跑不了，验证必须走真实浏览器
 - 前端 `ConverterApp.tsx`：窗口内文件浏览（ClassicyTable 多选，目录双击进入、HEIC 双击即转换）→ Convert…（⌘E）→ 目标已存在时 caution alert 确认覆盖（默认按钮 Cancel）→ 顺序转换（WASM 解码内存峰值高，不并发）→ 进度条 + 可取消 → 状态栏汇总。质量档 High/Medium/Low（0.92/0.8/0.6）经 `ClassicyPopUpMenu` 选择，偏好持久化 localStorage `srv-converter-prefs`
-- 图标为自绘 `src/assets/icons/converter.svg`（双照片 + 箭头，`?no-inline` 引入）；自绘样式 `sp-conv-` 前缀在 `styles.css`。
+- 图标为自绘 `web/assets/icons/converter.svg`（双照片 + 箭头，`?no-inline` 引入）；自绘样式 `sp-conv-` 前缀在 `styles.css`。
 - 注：HEIC 可含多图（连拍/实况深度图），只转换主图；上传受 `/api/fs/upload` 50MB 上限约束（iPhone 照片一般 2-5MB，无虞）
 
 ### 时间（ClockApp + `/api/time`：NTP 校时表盘）
@@ -356,15 +370,11 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 - 前端 `ClockApp.tsx`：用「请求前 `sentAt` / 响应后 `receivedAt` / `rtt`」算 `offset = nowMs + rtt/2 - receivedAt`（NTP 式单边估算），之后 `Date.now()+offset` 驱动 200ms 走时——**秒针按秒跳动**（不做毫秒插值，与数字秒数同步跳变），分/时针随秒缓动；每 60s 自动重同步，失败沿用上次 offset 不跳回本地时间。数字与日期用 `Intl.DateTimeFormat` **显式 timeZone** 渲染，不受浏览器时区影响；应用内可切常见 IANA 时区（默认取服务器时区）。样式 `sp-clock-` 前缀，图标 `clock.svg`（`tools/pixel-icon.py` 的 `build_clock()` 生成）
 - 回归测试 `node test/test-time-api.js`（NTP_ENABLED=false 关网络，断言公开可取 / 字段 / 时间前进 / 时区合法），11 项
 
-### 移动端 / 小屏适配（src/responsive.ts + src/mobile/）
+### 响应式断点（web/utils/responsive.ts）
 
-- **三档断点**（`src/responsive.ts` 的 `layoutForWidth`）：`<768px` → `mobile`（手机 + iPad 1/3 分屏）、`768~1024px` → `tablet`、`>1024px` → `desktop` 与改造前完全一致。判定写在 `<html data-wd-layout>` 上，`main.tsx` 在 `createRoot` 前 `initViewport()` 保证首帧即正确档位；`useViewport()` 是 `matchMedia` 单例订阅，只在跨断点时重渲染。**不要在组件里各自监听 resize**。
-- **mobile 档是「移动外壳」**（`src/mobile/`）：由 `MobileHome` 读桌面 store（`System.Manager.Desktop.icons`）排成 3 列网格；点开 app 经 `MobileHomeBar` 回首页。首页只收自研 app（`appId` 以 `srv-` 开头）与磁盘卷（`kind==='drive'`），框架内置 app / 废纸篓 / `hidden` 一律不出现；同名项按显示名去重且 app 优先。首页与移动窗口遵循 [design guide](docs/classicy-design-guide.md) 的原生外观（桌面图标、多窗口、原生菜单栏都会出现在手机上）；外壳的视图切换与布局在组件层实现，不写 `.classicy*` 覆盖样式。
+- **三档断点**：`layoutForWidth` 是纯函数：`<768px` → `mobile`、`768~1024px` → `tablet`、`>1024px` → `desktop`。结果写入 `<html data-wd-layout>`，`main.tsx` 在 `createRoot` 前调 `initViewport()` 保证首帧档位正确；`useViewport()` 是 `matchMedia` 单例订阅，只在跨断点时重渲染。**不要在组件里各自监听 resize**。
+- 目前只有 `EditorApp`（窄屏分栏方向）与 `FinderBrowser`（触屏打开条目）读 `useViewport().layout === 'mobile'`；旧的 `web/mobile/` 移动外壳已删除，不再有首页网格 / 返回首页悬浮键。
 - ⚠️ **不要走 CSS `!important` 覆盖窗口几何**：这会污染桌面布局；按 design guide §9 改用组件层控制。
-- ⚠️ **`ClassicyAppOpen` 会把该 app 所有已注册窗口一起打开并逐个聚焦**（srv-finder 的收藏夹窗口是常驻树，会盖住主窗口），因此首页打开 app 后必须补一次 `ClassicyWindowFocus` 到 `primaryWindowId()`。
-- ⚠️ **首页可见性只看「是否有未关闭窗口」**，不看 `focusedAppId`（返回首页后框架不清它，用它判定会永远回不到首页）。
-- **样式现状**：`styles.css` 不写 `html[data-wd-layout="mobile"]` / `"tablet"]` 的窄屏 hack 样式（触屏字号、逐 app 重排、安全区内边距、touch-action 等）——这类为窄屏兼容桌面组件而写的覆盖与「原生贯穿」目标冲突。`html[data-wd-layout]` 仍由 `responsive.ts` 写入，JS 外壳（断点判定 / 首页 store / 返回首页）照常工作；手机 / 平板按桌面布局渲染，窄屏下可能溢出。仅 `.sp-m-*` 首页外壳自身样式保留，令牌 `--wd-m-menu-h` / `--wd-m-touch` 在 `:root`。
-- **已知降级**（手机端不提供）：窗口拖拽/缩放/折叠、多窗口并排、桌面图标框选与右键菜单。
 
 ### 重要注意事项
 
@@ -384,7 +394,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
    - 外代是否放行 WS 升级（Nginx/openresty 需 `proxy_http_version 1.1` + `proxy_set_header Upgrade $http_upgrade` + `proxy_set_header Connection "upgrade"`）；
    - 外代多会改写 `Host` 头，watchdog 的 `originAllowed()` 按 Host 推导同源白名单，匹配不上浏览器 `Origin` → 升级被拒（返回 403）。**修复：`.env` 的 `PUBLIC_ORIGIN` 显式加入外部访问域名（逗号分隔多域名）后 `./run.sh restart`**；
    - 判别技巧：不带 `Origin` 头的脚本请求走外代能 101、带则失败，即可锁定是 Origin 校验而非代理本身。
-10. **桌面上的 `Finder.app` 示例图标要手动移除**：框架启动时会自行往桌面塞一个虚拟磁盘图标（`appId: 'Finder.app'` / 名称 `Macintosh HD` / DOM id `#Finder.app.shortcut`），与本项目的文件管理器图标并排出现（后者已改名 Files；清缓存、刷新、重登都会复现该内置图标）。实测当前版本不把桌面状态持久化到 localStorage，所以这不是脏数据、无法靠清缓存解决，只能运行时 dispatch 移除。`src/Desktop.tsx` 的 `RemoveClassicySampleFinderIcon` 用 **store 订阅**（`useAppManager(selector)` + `useEffect`）实现，**不要改成固定 setTimeout** —— 子组件 effect 先于父组件执行，与框架内部的添加时机有竞态。排查桌面图标问题时，先用 `document.querySelectorAll('.classicyDesktopIcon')` 读 DOM 上的 `id`（即 appId）确认归属。
+10. **桌面上的 `Finder.app` 示例图标要手动移除**：框架启动时会自行往桌面塞一个虚拟磁盘图标（`appId: 'Finder.app'` / 名称 `Macintosh HD` / DOM id `#Finder.app.shortcut`），与本项目的文件管理器图标并排出现（后者已改名 Files；清缓存、刷新、重登都会复现该内置图标）。实测当前版本不把桌面状态持久化到 localStorage，所以这不是脏数据、无法靠清缓存解决，只能运行时 dispatch 移除。`web/desktop/Desktop.tsx` 的 `RemoveClassicySampleFinderIcon` 用 **store 订阅**（`useAppManager(selector)` + `useEffect`）实现，**不要改成固定 setTimeout** —— 子组件 effect 先于父组件执行，与框架内部的添加时机有竞态。排查桌面图标问题时，先用 `document.querySelectorAll('.classicyDesktopIcon')` 读 DOM 上的 `id`（即 appId）确认归属。
 11. ⚠️ **次窗口显隐遵循框架的窗口注册语义**（见 [design guide](docs/classicy-design-guide.md) §2 / §7）：`ClassicyWindow` **挂载即自发 dispatch `ClassicyWindowOpen`**，且 app 被打开时会把该 app 所有 store 窗口的 `closed` 置 false。因此「常驻渲染树 + dispatch Open/Focus 控制显隐」的模式（Finder 收藏夹窗 `fm-favorites`、Chat 会话窗 `chat-sessions` 现用此法）在每次打开 app 时次窗会一并可见并抢焦点。**新应用需要隐藏次窗时一律用条件渲染**（`{open && <ClassicyWindow … onCloseFunc={() => setOpen(false)}>`，TerminalApp 快捷键窗模式）——挂载自注册会自动入 store 并聚焦，无需手动 Open/Focus 双发。既有的 Finder/Chat 两个常驻次窗受同一机制影响，修复前先确认产品侧是否可接受。
 
 ## 菜单规范
@@ -393,7 +403,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 
 ### 项目级铁律
 
-- **Sign Out** 统一由 `src/Desktop.tsx` 在 Apple 菜单注入，各 app 不得自建 System / Sign Out 菜单。
+- **Sign Out** 统一由 `web/desktop/Desktop.tsx` 在 Apple 菜单注入，各 app 不得自建 System / Sign Out 菜单。
 - **Help 菜单**由系统渲染；帮助项经 `useClassicyHelpMenu(appId, items)` 注册（`items` 必须用 `useMemo` 保持稳定引用），不在 `appMenu` 里自建。
 - **菜单项 id**：`<app前缀>-m-<命令>`（如 `fm-m-newdir`、`ed-m-save`），全局唯一；分隔线固定 `{ id: 'spacer' }`，不出现在组首 / 组尾 / 连续位置。
 - **文案**：英文 Title Case、动词开头；直接执行的命令不加标点（`Save`、`Refresh`），会再弹出对话框的以 `…` 结尾（`New Folder…`、`Open…`、`Preferences…`）；破坏性命令（`Delete…`）加 `…` 且执行前必须确认弹窗。
@@ -432,7 +442,7 @@ const appMenu: ClassicyMenuItem[] = useMemo(
 - 后端放行：`router.js` 在 BASE 剥离后显式路由 `/manifest.webmanifest`、`/sw.js`、`/icons/*.png`（与 `/assets/` 同级，**零鉴权公开**——SW 注册与 manifest 拉取不过登录态）；`static.js` 的 `servePwaFile` 用白名单 + 正则防目录穿越，并按类型给缓存头：manifest / sw.js `no-cache`（否则浏览器拿旧清单/旧 SW，出现「更新了不生效」），图标 `public, max-age=31536000, immutable`
 - **Chrome 独立窗口安装条件**（缺一不可）：安全上下文（HTTPS / localhost）+ 带 fetch 处理的 SW + manifest（`display: "standalone"`）+ ≥192px 图标（本项目 192/512 + maskable 512）。安装后由 start_url 以独立窗口启动，无浏览器 UI；已安装应用断网可开（见下）
 - 离线策略（`pwa/sw.js`）：install 预缓存外壳（`./` + 全部构建产物 + manifest + 图标，按构建号分缓存目录，skipWaiting）；activate 清理旧构建号缓存并 clients.claim；导航请求网络优先、失败回退缓存外壳（成功则顺手更新外壳）；同源静态资源 stale-while-revalidate；`/api/` 与跨域一律不干预（鉴权数据不缓存，离线时由界面自然报错）
-- 前端 `src/pwa.ts` 仅在生产构建注册（`import.meta.env.PROD`，dev 下避免 SW 干扰 HMR）；用 `document.baseURI` 推导 sw.js 地址，适配 `/tkp/`、`/tkp/login`、`/tkp/index.html` 等入口（服务端会把无斜杠的 `/tkp` 302 到 `/tkp/`）；注册失败只 console.warn，不影响面板使用
+- 前端 `web/utils/pwa.ts` 仅在生产构建注册（`import.meta.env.PROD`，dev 下避免 SW 干扰 HMR）；用 `document.baseURI` 推导 sw.js 地址，适配 `/tkp/`、`/tkp/login`、`/tkp/index.html` 等入口（服务端会把无斜杠的 `/tkp` 302 到 `/tkp/`）；注册失败只 console.warn，不影响面板使用
 - 排查「装不上 / 不更新」：① DevTools Application 面板看 manifest 解析错误与 SW 状态；② `curl -I https://<域名>/<BASE>/sw.js` 确认 200 + no-cache；③ 换图标/改 manifest 后必须重新 `npm run build`（dist/ 是唯一产物源）；④ 已安装实例更新需重开窗口（新 SW activate 后旧页面仍跑旧资源）
 
 ## 编码风格

@@ -96,7 +96,7 @@
 
 `/api/audit/*` 均需登录会话（`checkAuth` 只认 HttpOnly Cookie），401 优先于其它状态。
 
-> 例外是 `/api/logout`：它**不鉴权**且恒返回 `200 + 清 Cookie`（`Max-Age=0`）。会话已过期 / Cookie 已失效时也必须能清掉，否则失效 Cookie 会一直粘在浏览器里，前端每次轮询都 401，用户被卡在「桌面 ↔ 401」。前端与之配套的行为见 `src/session.ts`：清本地会话存储 → 置 `wd-signed-out` 一次性标记 → 整页重载回登录页。
+> 例外是 `/api/logout`：它**不鉴权**且恒返回 `200 + 清 Cookie`（`Max-Age=0`）。会话已过期 / Cookie 已失效时也必须能清掉，否则失效 Cookie 会一直粘在浏览器里，前端每次轮询都 401，用户被卡在「桌面 ↔ 401」。前端与之配套的行为见 `web/common/session.ts`：清本地会话存储 → 置 `wd-signed-out` 一次性标记 → 整页重载回登录页。
 
 ### `GET /api/audit/login-log`
 
