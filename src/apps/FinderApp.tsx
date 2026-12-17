@@ -5,7 +5,7 @@
 // 见 FinderBrowser），本组件只负责窗口编排：双击侧栏条目在主窗口内导航，
 // Favorites 菜单直达则注册收藏目标文件夹窗口（同路径复用窗口）。
 import { useCallback, useState } from 'react';
-import { ClassicyApp, dispatch } from 'classicy';
+import { ClassicyApp, dispatch } from '@classicy/classicy';
 import { FinderBrowser, folderWinId, APP_NAME, ICON, MAIN_WIN_ID } from './FinderBrowser';
 
 const APP_ID = 'srv-finder.app';

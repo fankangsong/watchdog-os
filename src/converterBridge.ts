@@ -4,7 +4,7 @@
 // window CustomEvent 广播回 Converter，同时关闭 Files 主窗口回到 Converter。
 // 结构对齐 editorBridge.ts：pending 状态 + 双路径通知（事件即时 / 挂载时读取），
 // 避免与 FinderBrowser 相互 import 造成初始化环，Finder 常量在此处独立声明。
-import { dispatch } from 'classicy';
+import { dispatch } from '@classicy/classicy';
 import type { FsEntry } from './api';
 import filesIcon from './assets/icons/files.svg?no-inline';
 

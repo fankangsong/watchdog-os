@@ -7,7 +7,7 @@ import {
   ClassicyPopUpMenu,
   ClassicyWindow,
   useClassicyAboutMenu,
-} from 'classicy';
+} from '@classicy/classicy';
 import {
   downloadAuditCsv,
   fetchAuditLog,

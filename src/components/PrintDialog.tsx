@@ -11,7 +11,7 @@ import {
   ClassicyPopUpMenu,
   ClassicyRadioInput,
   ClassicyWindow,
-} from 'classicy';
+} from '@classicy/classicy';
 import { fetchPrinter, printFile, Unauthorized } from '../api';
 import type { FsEntry, PrinterInfo } from '../api';
 import { fmtBytes } from '../format';

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ClassicyControlGroup, ClassicyInput, ClassicyTable, type ClassicyTableColumn } from 'classicy';
+import { ClassicyControlGroup, ClassicyInput, ClassicyTable, type ClassicyTableColumn } from '@classicy/classicy';
 import type { ProcItem, Processes } from '../api';
 import { fmtBytes, levelColor } from '../format';
 

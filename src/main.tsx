@@ -1,8 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import 'classicy/dist/classicy.css';
-import 'classicy/dist/fonts.css';
-import './styles.css';
+import '@classicy/classicy/dist/classicy.css';
+import '@classicy/appearance-platinum/classicy-platinum.css';
+import '@classicy/appearance-platinum/classicy-platinum.fonts.css';
+import '@classicy/appearance-platinum';
+// import './styles.css';
 // 断点层：必须在任何渲染之前把布局档位写进 <html data-wd-layout>，
 // 否则窄屏首帧会先按桌面布局画一次再切到移动外壳（肉眼可见的闪动）
 import { initViewport } from './responsive';

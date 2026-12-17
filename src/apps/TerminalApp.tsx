@@ -17,8 +17,8 @@ import {
   ClassicyWindow,
   useClassicyAboutMenu,
   useClassicyHelpMenu,
-} from 'classicy';
-import type { ClassicyAlertType, ClassicyMenuItem } from 'classicy';
+} from '@classicy/classicy';
+import type { ClassicyAlertType, ClassicyMenuItem } from '@classicy/classicy';
 import { getTerminalToken, TerminalUnavailable, Unauthorized } from '../api';
 
 import { quitMenuItem } from '../quitMenuItem';

@@ -5,7 +5,7 @@ import {
   ClassicyCheckbox,
   ClassicyIcons,
   ClassicyInput,
-} from 'classicy';
+} from '@classicy/classicy';
 import { fetchHealth, login } from './api';
 // 与启动画面共用 PWA 安装图标（像素小狗），保持登录页 / 桌面品牌一致。
 import pwaIcon from '../pwa/icons/icon-192.png';
@@ -137,7 +137,6 @@ export function LoginApp({ onSuccess }: { onSuccess: () => void }) {
                   placeholder="Leave empty for default account"
                   prefillValue={username}
                   disabled={busy}
-                  isDefault
                   onChangeFunc={(e) => {
                     setUsername(e.target.value);
                     if (error) setError('');
@@ -155,7 +154,6 @@ export function LoginApp({ onSuccess }: { onSuccess: () => void }) {
                   placeholder="Enter password"
                   prefillValue={password}
                   disabled={busy}
-                  isDefault
                   onChangeFunc={(e) => {
                     setPassword(e.target.value);
                     if (error) setError('');

@@ -92,14 +92,24 @@ export function homeIcons(icons: readonly WdDesktopIcon[] | undefined | null): H
   return Array.from(byLabel.values(), (v) => v.entry);
 }
 
+/**
+ * windows 在 classicy 0.x 是数组，1.x 起改为按窗口 id 索引的 record。
+ * 这里同时接受两种形状（测试与手工构造状态仍可能用数组），统一转成数组遍历。
+ */
+type WindowMap = Record<string, WindowLike>;
 interface AppLike {
-  windows?: readonly { closed?: boolean }[];
+  windows?: readonly WindowLike[] | WindowMap;
 }
 
 interface WindowLike {
   id?: string;
   closed?: boolean;
   default?: boolean;
+}
+
+function windowList(windows: readonly WindowLike[] | WindowMap | undefined): WindowLike[] {
+  if (!windows) return [];
+  return Array.isArray(windows) ? [...windows] : Object.values(windows);
 }
 
 /**
@@ -111,8 +121,8 @@ interface WindowLike {
  * 窗口。这里取注册顺序上的第一个窗口（各 app 都是主窗口先挂载）作为主窗口，
  * 缺 `default` 标记时的兜底顺序也一致。
  */
-export function primaryWindowId(app: { windows?: readonly WindowLike[] } | undefined): string | undefined {
-  const windows = (app?.windows ?? []).filter(
+export function primaryWindowId(app: { windows?: readonly WindowLike[] | WindowMap } | undefined): string | undefined {
+  const windows = windowList(app?.windows).filter(
     (w): w is WindowLike & { id: string } => !!w && typeof w.id === 'string'
   );
   const picked = windows.find((w) => w.default === true) ?? windows[0];
@@ -127,8 +137,7 @@ export function primaryWindowId(app: { windows?: readonly WindowLike[] } | undef
 export function isHomeVisible(apps: Record<string, AppLike> | undefined | null): boolean {
   if (!apps) return true;
   for (const app of Object.values(apps)) {
-    const windows = app?.windows ?? [];
-    if (windows.some((w) => w && !w.closed)) return false;
+    if (windowList(app?.windows).some((w) => w && !w.closed)) return false;
   }
   return true;
 }
@@ -139,11 +148,11 @@ export interface CloseAction {
 }
 
 /** 返回首页：枚举所有未关闭窗口，供逐个 dispatch ClassicyWindowClose（幂等） */
-export function closeAllActions(apps: Record<string, AppLike & { windows?: readonly { id?: string; closed?: boolean }[] }> | undefined | null): CloseAction[] {
+export function closeAllActions(apps: Record<string, AppLike & { windows?: readonly { id?: string; closed?: boolean }[] | WindowMap }> | undefined | null): CloseAction[] {
   if (!apps) return [];
   const out: CloseAction[] = [];
   for (const [appId, app] of Object.entries(apps)) {
-    for (const w of app?.windows ?? []) {
+    for (const w of windowList(app?.windows)) {
       if (!w || w.closed || typeof w.id !== 'string') continue;
       out.push({ appId, windowId: w.id });
     }

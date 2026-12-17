@@ -7,9 +7,19 @@
 **watchdog-os** 是一个系统探针监控应用（Classicy 桌面版），用于采集并展示服务器的 CPU / 内存 / 交换分区 / 硬件温度 / 磁盘使用率 / Docker 容器 / 进程列表等指标。
 
 - 版本：2.0.0，许可证：MIT
-- 前端：React 19 + TypeScript + Vite，UI 组件库为 `classicy`（仿 Mac OS 9 桌面风格）
+- 前端：React 19 + TypeScript + Vite，UI 组件库为 `@classicy/classicy` 4.7.4 + `@classicy/appearance-platinum` 4.7.4（Platinum / Mac OS 9 桌面风格；保持原生样式，见「Classicy 组件库与原生样式」）
 - 后端：`server/index.js` —— **零依赖** Node.js 原生 HTTP 服务（无 Express 等框架）
 - 部署：支持 basePath 子路径（如 `/tkp/`），可置于 Nginx 反向代理之后；Linux 下通过 systemd（`run.sh` 管理 `watchdog-os` 服务）
+
+## Classicy 组件库与原生样式
+
+- **版本固定**：`@classicy/classicy` 与 `@classicy/appearance-platinum` 必须同版本（当前均为 4.7.4，release "Vanguard"）。核心包从 3.0.0 起改为作用域包 `@classicy/classicy`，旧包 `classicy` 停在 2.1.8；一律用 `@classicy/classicy` 前缀导入，不要靠更新旧包追版本。
+- **入口 import 固定**（`src/main.tsx`，顺序不可省）：`classicy.css` → `classicy-platinum.css` → `classicy-platinum.fonts.css` → `import '@classicy/appearance-platinum'`（注册外观包副作用）→ 本项目 `styles.css`。漏掉外观包注册会退回核心默认外观，与官方 demo 不一致。
+- **Vite**：`vite.config.ts` 的 `optimizeDeps.exclude` 必须排除 `@classicy/classicy` 与 `@classicy/appearance-platinum`，否则 dev 预打包会破坏外观包入口与字体资源。
+- **原生样式优先**：所有 Classicy 组件（按钮面色 / 按下态 / 禁用态、字体栈、表格、桌面图标、菜单、PopUpMenu、Alert、窗口内容区等）一律使用 Classicy + appearance-platinum 的原生表现。`styles.css` **不含任何 `.classicy*` / `#classicy` 选择器**；历史上为 0.79 写的覆盖补丁、以及窗口内容高度链、表格高度、标签页布局、移动端窗口全屏等布局脚手架均已删除（第二档清理，2026-12-17）。
+- **`styles.css` 只保留**：`sp-` 前缀的自绘控件样式、纯 `sp-` 元素的滚动/布局定位、`@font-face` / CSS 变量，以及为无 Desktop 页面（LoginApp）补齐的 Platinum CSS 变量。自绘样式一律 `sp-` 前缀，**禁止写 classicy 内部类选择器**。
+- ⚠️ **第二档清理的后果**：Classicy 窗口内容区恢复原生 `display:block + height:100%`，自研 App 的内容高度链（Monitor / Finder / Converter / Audit / Ledger 的表格撑满与内部滚动、工具栏带不随内容滚动）不再生效——这些 App 在窗口内可能出现内容溢出 / 双滚动条 / 工具栏随内容滚动；需要在组件层用原生支持的插槽或 `sp-` 自绘容器重构，不要再用 CSS 覆盖 Classicy 内部类。移动端 / 平板档的窗口全屏化、桌面图标隐藏、菜单栏精简等规则一并删除，`src/mobile/` 的外壳与真实窗口布局需重新设计；`docs/mobile-adaptation.md` 描述的是清理前的历史方案，不代表当前状态。
+- **破坏性变更（升级时踩过的坑）**：`apps[id].windows` 由数组改为按 window id 组织的 record（用 `listAppWindows` / `getAppWindow` helper）；`ClassicyInput.isDefault` 已移除；`ClassicyIcons.system.desktop.trashEmpty` 不再是核心导出。升级前须逐份读 2.1→3.0 / 3.x→4.0 release notes；4.0 移除了 `@classicy/classicy/fonts` 与 `dist/fonts.css`。
 
 ## 常用命令
 
@@ -269,25 +279,25 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 - 解码在浏览器端完成：`heic-to`（libheif 编译为 WASM，**动态 `import('heic-to')`** 单独成 chunk、首次转换时才加载，避免拖慢首屏）；读取原文件字节走 `fetch(fsRawUrl(path))`（同源 + HttpOnly Cookie 天然鉴权），写出走既有 `fsUpload(原目录, File, overwrite)`
 - ⚠️ **heic-to 不应用 EXIF orientation**（2026-10-16 无头 Chromium 实测反证：600×800 存储 + Orientation=6 的样本，最终输出 800×600——若 heic-to 自行应用方向，前端再补偿就会二次旋转成 600×800 而断言失败）：竖拍 iPhone 照片（存储横向、EXIF 标记旋转）不补偿会整体旋转 90°。补偿方式：`exifr.parse(src, ['Orientation'])` 读方向（exifr 支持 HEIF 容器），2-8 经 `createImageBitmap` + canvas `transform` 矩阵旋转/翻转后重新编码；1 或无 EXIF 块直接输出。注：heic-to 的 WASM 解码跑在 **blob URL Worker** 里（`new Worker(URL.createObjectURL(...))`，代码内联在 chunk 中，Vite 无需产出单独 worker 文件），Node 无 Worker 环境跑不了，验证必须走真实浏览器
 - 前端 `ConverterApp.tsx`：窗口内文件浏览（ClassicyTable 多选，目录双击进入、HEIC 双击即转换）→ Convert…（⌘E）→ 目标已存在时 caution alert 确认覆盖（默认按钮 Cancel）→ 顺序转换（WASM 解码内存峰值高，不并发）→ 进度条 + 可取消 → 状态栏汇总。质量档 High/Medium/Low（0.92/0.8/0.6）经 `ClassicyPopUpMenu` 选择，偏好持久化 localStorage `srv-converter-prefs`
-- 图标为自绘 `src/assets/icons/converter.svg`（双照片 + 箭头，`?no-inline` 引入）；样式 `sp-conv-` 前缀在 `styles.css`（含主窗口高度链与 `cv-` 菜单项防折行规则）
+- 图标为自绘 `src/assets/icons/converter.svg`（双照片 + 箭头，`?no-inline` 引入）；样式 `sp-conv-` 前缀在 `styles.css`（主窗口高度链等 Classicy 覆盖已随第二档清理删除）
 - 注：HEIC 可含多图（连拍/实况深度图），只转换主图；上传受 `/api/fs/upload` 50MB 上限约束（iPhone 照片一般 2-5MB，无虞）
 
 ### 时间（ClockApp + `/api/time`：NTP 校时表盘）
 
 - 解决「每次手动同步时间、时区不对」：服务端 `server/api/time.js` 用 Node 内置 `dgram` 做轻量 NTP 客户端（RFC5905，首字节 `0x1B`，t1~t4 算 offset/delay），启动即异步首校、成功每 5 分钟重校、失败 1 分钟重试并保留上次偏差（从未成功则回退系统时间，source=`system`）。配置 `TIME_ZONE`（默认 Asia/Shanghai）/ `NTP_HOST`（默认 pool.ntp.org）/ `NTP_ENABLED`（默认 true，测试可关网络）
 - `GET /api/time` 为**公开接口**（非敏感，不写审计）：返回 `{ nowMs: Date.now()+offset, timeZone, source, offsetMs, delayMs, stratum, syncedAt }`；`index.js` 在 listen 后调 `startTimeSync()`，失败只 warn，不影响其他接口
-- 前端 `ClockApp.tsx`：用「请求前 `sentAt` / 响应后 `receivedAt` / `rtt`」算 `offset = nowMs + rtt/2 - receivedAt`（NTP 式单边估算），之后 `Date.now()+offset` 驱动 200ms 走时——**秒针按秒跳动**（不做毫秒插值，与数字秒数同步跳变），分/时针随秒缓动；每 60s 自动重同步，失败沿用上次 offset 不跳回本地时间。数字与日期用 `Intl.DateTimeFormat` **显式 timeZone** 渲染，不受浏览器时区影响；应用内可切常见 IANA 时区（默认取服务器时区）。样式 `sp-clock-` 前缀，图标 `clock.svg`（`tools/pixel-icon.py` 的 `build_clock()` 生成）。⚠️ 工具栏里 classicy 下拉的 `.classicyPopUpMenuWrapper` 自带 `width:100%`，与右侧按钮抢宽会把中文标签挤到按字换行——已在 `sp-clock-toolbar` 作用域内改 `flex:1` + 标签 `nowrap`
+- 前端 `ClockApp.tsx`：用「请求前 `sentAt` / 响应后 `receivedAt` / `rtt`」算 `offset = nowMs + rtt/2 - receivedAt`（NTP 式单边估算），之后 `Date.now()+offset` 驱动 200ms 走时——**秒针按秒跳动**（不做毫秒插值，与数字秒数同步跳变），分/时针随秒缓动；每 60s 自动重同步，失败沿用上次 offset 不跳回本地时间。数字与日期用 `Intl.DateTimeFormat` **显式 timeZone** 渲染，不受浏览器时区影响；应用内可切常见 IANA 时区（默认取服务器时区）。样式 `sp-clock-` 前缀，图标 `clock.svg`（`tools/pixel-icon.py` 的 `build_clock()` 生成）
 - 回归测试 `node test/test-time-api.js`（NTP_ENABLED=false 关网络，断言公开可取 / 字段 / 时间前进 / 时区合法），11 项
 
 ### 移动端 / 小屏适配（src/responsive.ts + src/mobile/）
 
 - **三档断点**（`src/responsive.ts` 的 `layoutForWidth`）：`<768px` → `mobile`（手机 + iPad 1/3 分屏）、`768~1024px` → `tablet`、`>1024px` → `desktop` 与改造前完全一致。判定写在 `<html data-wd-layout>` 上，`main.tsx` 在 `createRoot` 前 `initViewport()` 保证首帧即正确档位；`useViewport()` 是 `matchMedia` 单例订阅，只在跨断点时重渲染。**不要在组件里各自监听 resize**。
-- **mobile 档是「移动外壳」**（`src/mobile/`）：原生桌面图标 `display:none`，改由 `MobileHome` 读同一份 store（`System.Manager.Desktop.icons`）排成 3 列网格；点开 app 后窗口被 CSS 全屏化，右下角 `MobileHomeBar` 逐个 `ClassicyWindowClose` 回首页。首页只收自研 app（`appId` 以 `srv-` 开头）与磁盘卷（`kind==='drive'`），classicy 内置 app / 废纸篓 / `hidden` 一律不出现；同名项按显示名去重且 app 优先（历史上内置 Finder 与自研 Finder 都叫 Macintosh HD；自研应用改名 Files 后两者不再同名，手机首页会同时出现 Files 与 Macintosh HD 两个文件入口）。
-- ⚠️ **移动端不得写窗口几何**：全屏化只走 CSS `!important` 覆盖内联 style；一旦 `dispatch ClassicyWindowResize/Position`，尺寸会被持久化进 `classicyDesktopState`，桌面端多窗口布局就毁了。
+- **mobile 档是「移动外壳」**（`src/mobile/`）：由 `MobileHome` 读桌面 store（`System.Manager.Desktop.icons`）排成 3 列网格；点开 app 经 `MobileHomeBar` 回首页。首页只收自研 app（`appId` 以 `srv-` 开头）与磁盘卷（`kind==='drive'`），classicy 内置 app / 废纸篓 / `hidden` 一律不出现；同名项按显示名去重且 app 优先。⚠️ 第二档清理删除了 `.classicyDesktopIcon { display:none }`、窗口 CSS 全屏化、菜单栏精简等全部规则——首页与移动窗口现在是 Classicy 原生外观（桌面图标、多窗口、原生菜单栏都会出现在手机上），外壳的视图切换与布局需在组件层重新设计。
+- ⚠️ **不要再走 CSS `!important` 覆盖窗口几何**：第二档清理已移除此类规则；历史方案是把窗口几何写进 store 会污染桌面布局，重构时改用组件层控制。
 - ⚠️ **`ClassicyAppOpen` 会把该 app 所有已注册窗口一起打开并逐个聚焦**（srv-finder 的收藏夹窗口是常驻树，会盖住主窗口），因此首页打开 app 后必须补一次 `ClassicyWindowFocus` 到 `primaryWindowId()`。
 - ⚠️ **首页可见性只看「是否有未关闭窗口」**，不看 `focusedAppId`（返回首页后 classicy 不清它，用它判定会永远回不到首页）。
-- **样式规矩**：移动/平板覆盖一律写成 `html[data-wd-layout="mobile"] .sp-xxx { … }`，禁止裸写 `.sp-toolbar` 之类全局选择器；菜单栏只做缩字号/隐藏切换器，**不要**改顶级菜单项 `flex-wrap`（下拉会落到标题下方或溢出屏幕）。全屏窗口的 `top` 取 `--wd-m-menu-h`（`MobileShell` 用 ResizeObserver 量出），硬编码会与菜单栏重叠。
-- **已知降级**（手机端不提供）：窗口拖拽/缩放/折叠、多窗口并排、桌面图标框选与右键菜单。逐 app 的窄屏处理与验收步骤见 [docs/mobile-adaptation.md](docs/mobile-adaptation.md)。
+- **样式现状（2026-12-17 第三档清理）**：`styles.css` 中所有 `html[data-wd-layout="mobile"]` / `"tablet"]` 响应式兼容规则已删除（触屏字号 ≥16px、逐 app 窄屏重排、安全区内边距、登录/对话框收口、touch-action 等）——这类是为在窄屏上兼容桌面组件而写的 hack 样式，与「原生纯净」目标冲突。`html[data-wd-layout]` 属性仍由 `responsive.ts` 写入，JS 外壳（断点判定 / 首页 store / 返回首页）照常工作；但手机 / 平板现在没有窄屏样式适配，各 App 在窄屏下按桌面布局渲染，可能溢出。仅 `.sp-m-*` 首页外壳组件的自身样式保留，其两个令牌 `--wd-m-menu-h` / `--wd-m-touch` 已上移到 `:root`。
+- **已知降级**（手机端不提供）：窗口拖拽/缩放/折叠、多窗口并排、桌面图标框选与右键菜单。逐 app 的窄屏处理与验收步骤见 [docs/mobile-adaptation.md](docs/mobile-adaptation.md)——该文档描述清理前的历史方案，当前样式已不实现其中大部分。
 
 ### 重要注意事项
 
@@ -339,14 +349,14 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 | 应用特有菜单         | 仅当上述分组都不合适（如 Terminal 的 Font Size / Font Family、Chat 的会话管理），放在 View 之后、Help 之前                                                                                                              | —                                                               |
 | Help（系统渲染）     | 经 `useClassicyHelpMenu` 注册：帮助文档、快捷键说明等                                                                                                                                                                   | Show/Hide Balloon Help                                          |
 
-- 关键 Hook / 工具（均从 `classicy` 导入）：`useClassicyAboutMenu`（返回 `{ aboutMenuItem, aboutWindow }`，`aboutWindow` 需渲染进组件树）、`useClassicyEditMenu`、`useClassicyHelpMenu`、`useClassicyWindowClose`；项目封装 `src/quitMenuItem.ts`（Quit 项，走 `ClassicyAppClose`）。菜单关闭窗口用 `closeWindowMenuItemHelper` / `closeAllWindowsMenuItemHelper`。
+- 关键 Hook / 工具（均从 `@classicy/classicy` 导入）：`useClassicyAboutMenu`（返回 `{ aboutMenuItem, aboutWindow }`，`aboutWindow` 需渲染进组件树）、`useClassicyEditMenu`、`useClassicyHelpMenu`、`useClassicyWindowClose`；项目封装 `src/quitMenuItem.ts`（Quit 项，走 `ClassicyAppClose`）。菜单关闭窗口用 `closeWindowMenuItemHelper` / `closeAllWindowsMenuItemHelper`。
 
 ### 菜单项书写规则
 
 1. **数据结构** `ClassicyMenuItem`：`id`（必填）、`title`、`disabled`、`checked`、`keyboardShortcut`、`event`+`eventData`（声明式派发 store action）或 `onClickFunc`（本地处理）、`menuChildren`（子菜单）、`balloon`。
 2. **id 命名**：`<app前缀>-m-<命令>`（如 `fm-m-newdir`、`ed-m-save`），全局唯一；分隔线固定 `{ id: 'spacer' }`，不要出现在组首/组尾/连续（渲染器会清理，但源数据也要干净）。
 3. **文案**：英文 Title Case，动词开头；直接执行的命令不加标点（`Save`、`Refresh`），**会再弹出对话框的命令以 `…` 结尾**（`New Folder…`、`Open…`、`Preferences…`）；破坏性命令（`Delete…`）同样加 `…` 且执行前必须确认弹窗。
-4. **切换项**：二选一——要么固定标题 + `checked` 表达状态（`Show Hidden Files` checked），要么双态标题（`Show Balloon Help` / `Hide Balloon Help`）。**禁止手动拼 `✓ ` 前缀**，一律用 `checked` 字段。⚠️ classicy 仅对 `checked !== undefined` 的项渲染勾选列：**同一菜单内只要有一项用 `checked`，所有项都必须显式声明**（非切换项写 `checked: false`），否则标题左起点不齐；完整渲染注意事项（勾选列/防折行/快捷键真实绑定）见 docs/design-spec.md §2。
+4. **切换项**：二选一——要么固定标题 + `checked` 表达状态（`Show Hidden Files` checked），要么双态标题（`Show Balloon Help` / `Hide Balloon Help`）。**禁止手动拼 `✓ ` 前缀**，一律用 `checked` 字段。⚠️ classicy 仅对 `checked !== undefined` 的项渲染勾选列：**同一菜单内只要有一项用 `checked`，所有项都必须显式声明**（非切换项写 `checked: false`），否则标题左起点不齐；完整渲染注意事项（勾选列/快捷键真实绑定）见 docs/design-spec.md §2。菜单项的折行 / 前缀样式沿用 classicy 原生表现，不做覆盖。
 5. **快捷键**：符号字形风格 `⌘S`、`⇧⌘Z`、`⌥H`（⌘ Cmd、⇧ Shift、⌥ Option、⌃ Control），**禁止 `Cmd+S` 写法**；浏览器已占用的组合不要绑定。
 6. **可用性**：命令暂不可执行时保留菜单项并置 `disabled`（如 Finder 的 Select All 在图标视图置灰），不要按状态隐藏菜单项。
 7. **性能**：`appMenu` 一律 `useMemo` 记忆化（classicy 的 Help 注册与菜单渲染依赖引用稳定）。
@@ -408,7 +418,7 @@ const appMenu: ClassicyMenuItem[] = useMemo(
 ## 编码风格
 
 - 前端使用 TypeScript + React 函数组件 + Hooks；类型定义尽量内联在文件中。
-- UI 遵循 `classicy` 组件库的风格（复古桌面隐喻）。
+- UI 遵循 `@classicy/classicy` + `@classicy/appearance-platinum` 的原生风格（复古桌面隐喻），不覆盖组件库的原生视觉。
 - 后端 `server/index.js` 为 CommonJS（`require`），保持模块化、零依赖风格，注释使用中文。
 - 提交信息与代码注释均使用中文。
 

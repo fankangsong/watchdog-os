@@ -7,7 +7,7 @@ import {
   ClassicyPopUpMenu,
   ClassicyTable,
   type ClassicyTableColumn,
-} from 'classicy';
+} from '@classicy/classicy';
 import {
   commitImport,
   previewImport,

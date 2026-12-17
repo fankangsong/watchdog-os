@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ClassicyTable, type ClassicyTableColumn } from 'classicy';
+import { ClassicyTable, type ClassicyTableColumn } from '@classicy/classicy';
 import type { AuditBruteForce, AuditEvent, AuditNewSource, AuditSource, AuditStats } from '../api';
 import { AUDIT_FAIL_COLOR, AUDIT_OK_COLOR, AUDIT_UNAUTH_COLOR, fmtDateTime } from '../format';
 

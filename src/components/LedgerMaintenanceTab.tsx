@@ -6,7 +6,7 @@ import {
   ClassicyFileInput,
   ClassicyTable,
   type ClassicyTableColumn,
-} from 'classicy';
+} from '@classicy/classicy';
 import {
   createLedgerBackup,
   deleteLedgerBackup,

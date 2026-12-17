@@ -19,8 +19,8 @@ import {
   dispatch,
   useClassicyAboutMenu,
   useClassicyHelpMenu,
-} from 'classicy';
-import type { ClassicyMenuItem } from 'classicy';
+} from '@classicy/classicy';
+import type { ClassicyMenuItem } from '@classicy/classicy';
 import { fsRawUrl, fsUpload, Unauthorized } from '../api';
 import type { FsEntry } from '../api';
 import { fmtBytes } from '../format';

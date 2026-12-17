@@ -6,7 +6,7 @@ import {
   useClassicyAboutMenu,
   useClassicyEditMenu,
   type ClassicyMenuItem,
-} from 'classicy';
+} from '@classicy/classicy';
 import {
   createLedgerBackup,
   fetchLedgerMeta,

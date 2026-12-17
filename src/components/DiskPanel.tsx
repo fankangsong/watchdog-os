@@ -1,4 +1,4 @@
-import { ClassicyMeter } from 'classicy';
+import { ClassicyMeter } from '@classicy/classicy';
 import type { DiskItem } from '../api';
 import { fmtBytes, levelColor } from '../format';
 

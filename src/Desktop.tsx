@@ -5,8 +5,8 @@ import {
   ClassicyIcons,
   dispatch,
   useAppManager,
-} from 'classicy';
-import type { ClassicyStore } from 'classicy';
+} from '@classicy/classicy';
+import type { ClassicyStore } from '@classicy/classicy';
 import { logout } from './api';
 import { MobileShell } from './mobile/MobileShell';
 import { GlobalShortcuts, ShortcutsDialog } from './GlobalShortcuts';

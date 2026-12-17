@@ -1,6 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ClassicyButton, pickSuccessorApp, useAppManager } from 'classicy';
-import type { ClassicyStore, ClassicyStoreSystemApp } from 'classicy';
+import {
+  ClassicyButton,
+  getAppWindow,
+  listAppWindows,
+  pickSuccessorApp,
+  useAppManager,
+} from '@classicy/classicy';
+import type { ClassicyStore, ClassicyStoreSystemApp } from '@classicy/classicy';
 import {
   SHORTCUT_ACTIONS,
   chordFromEvent,
@@ -31,13 +37,14 @@ function focusedOpenAppId(state: ClassicyStore): string | undefined {
 
 /** 应用最前面（或上次访问）的窗口 */
 function topWindow(app: ClassicyStoreSystemApp) {
-  const open = app.windows.filter((w) => !w.closed);
+  // 4.x 起 apps[id].windows 从数组改为按窗口 id 索引的 record，统一走官方读取 helper
+  const open = listAppWindows(app).filter((w) => !w.closed);
   if (open.length === 0) return undefined;
   // 与 classicy 的选窗规则一致：优先文档窗，只有全是实用窗时才退而求其次
   const docs = open.filter((w) => w.windowType !== 'utility');
   const pool = docs.length > 0 ? docs : open;
-  const last = pool.find((w) => w.id === app.lastAccessedWindowId);
-  if (last) return last;
+  const last = getAppWindow(app, app.lastAccessedWindowId);
+  if (last && pool.some((w) => w.id === last.id)) return last;
   return pool.reduce((best, win) => ((win.zOrder ?? 0) > (best.zOrder ?? 0) ? win : best), pool[0]);
 }
 
@@ -68,19 +75,29 @@ export function quitFocusedApp(): void {
       ...app,
       open: false,
       focused: false,
-      windows: app.windows.map((w) => (w.closed && !w.focused ? w : { ...w, closed: true, focused: false })),
+      windows: Object.fromEntries(
+        listAppWindows(app).map((w) => [
+          w.id,
+          w.closed && !w.focused ? w : { ...w, closed: true, focused: false },
+        ])
+      ),
     };
 
     // 先清掉其它应用/窗口上的焦点标记，再单独点亮继任者
     for (const [id, other] of Object.entries(nextApps)) {
       if (id === appId) continue;
-      const hasFocusedWindow = other.windows.some((w) => w.focused);
+      const hasFocusedWindow = listAppWindows(other).some((w) => w.focused);
       if (other.focused || hasFocusedWindow) {
         nextApps[id] = {
           ...other,
           focused: false,
           windows: hasFocusedWindow
-            ? other.windows.map((w) => (w.focused ? { ...w, focused: false } : w))
+            ? Object.fromEntries(
+                Object.entries(other.windows).map(([wid, w]) => [
+                  wid,
+                  w.focused ? { ...w, focused: false } : w,
+                ])
+              )
             : other.windows,
         };
       }
@@ -100,8 +117,11 @@ export function quitFocusedApp(): void {
         ...(win
           ? {
               lastAccessedWindowId: win.id,
-              windows: appToFocus.windows.map((w) =>
-                w.id === win.id ? { ...w, focused: true, zOrder: Date.now() } : w
+              windows: Object.fromEntries(
+                Object.entries(appToFocus.windows).map(([wid, w]) => [
+                  wid,
+                  w.id === win.id ? { ...w, focused: true, zOrder: Date.now() } : w,
+                ])
               ),
             }
           : {}),

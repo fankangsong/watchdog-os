@@ -35,6 +35,10 @@
      中文 --cjk-font，最后 sans-serif。html/body/#root 与桌面根都用它，杜绝未声明
      font-family 的元素继承浏览器默认衬线（Times）→ 这是 Files/Chat 衬线的根因。 */
   --sp-ui: "Charcoal", "ChicagoFLF", "Geneva", var(--cjk-font), sans-serif;
+  /* 移动首页外壳（sp-m-*）令牌：原在 data-wd-layout 块内，响应式覆盖删除后上移到 :root。
+     --wd-m-menu-h 仍由 MobileShell 用 ResizeObserver 量出后写内联 style 覆盖此兜底值。 */
+  --wd-m-menu-h: 24px;
+  --wd-m-touch: 44px;
 }
 
 /* 去掉浏览器默认 body 边距，隐藏全局滚动条，桌面铺满视口 */
@@ -61,24 +65,6 @@ html {
 body {
   overscroll-behavior: none;
 }
-
-/* ---------- 消除 classicy 组件的衬线字体（design-spec §7.2，方案 B 统一无衬线） ----------
-   classicy 有几处组件显式写了 font-family:var(--body-font)/var(--header-font)，
-   而这两个变量默认栈分别是 "Geneva", serif / "AppleGaramond", serif：
-   在缺字体的平台（非经典 Mac）会落到 generic serif → Files 表格等呈现衬线。
-   这里按更高特异性把「正文本应无衬线」的组件改回 var(--ui-font)——它是用户
-   Appearance 面板可选的系统字体（Charcoal/Chicago/Geneva 均 sans-serif），只有用户
-   主动选 AppleGaramond 才会是衬线，尊重用户选择。不加 !important、不改 classicy 变量。 */
-.classicyTable,
-.classicyIcon p,
-.classicyDesktopIcon p,
-.appleGuideWindow .classicyAssistantBody,
-.finderAboutThisComputerVersion span,
-.classicyStartupScreenWordmark,
-.driveSetupList__header {
-  font-family: var(--ui-font);
-}
-
 
 /* 壁纸水印：居中偏上的半透明苹果 logo，不拦截鼠标 */
 .sp-wallpaper-logo {
@@ -358,26 +344,7 @@ body {
   height: 16px;
   flex: 0 0 auto;
 }
-/* 标签在输入框上方（classicyLabelAbove 已是 column，这里补间距并抵消左侧缩进） */
-.sp-login-field .classicyInputHolder {
-  width: 100%;
-}
-.sp-login-field .classicyLabelAbove {
-  gap: 4px;
-}
-.sp-login-field .classicyControlLabel {
-  margin-left: 0;
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  color: #2a2621;
-}
-/* classicy 自带 @media(max-width:480px){.classicyControlLabelHolder{display:none}}，
-   登录页的小屏仍需要 label（口令框没有 label 就只剩占位文字），此处按更高特异性恢复 */
-@media (max-width: 480px) {
-  .sp-login-field .classicyControlLabelHolder {
-    display: flex;
-  }
-}
+/* 标签在输入框上方，补间距并抵消左侧缩进 */
 .sp-login-field input {
   height: 26px;
   padding: 2px 7px;
@@ -390,14 +357,6 @@ body {
   align-items: center;
   align-self: flex-start;
   font-size: 11px;
-}
-.sp-login-remember .classicyControlLabelHolder {
-  display: flex;
-}
-.sp-login-remember .classicyControlLabel {
-  font-size: 11px;
-  color: #2a2621;
-  cursor: pointer;
 }
 .sp-login-actions {
   display: flex;
@@ -609,39 +568,12 @@ body {
 /* ---------- 窗口内容通用 ---------- */
 /* 各模块（分组框）之间统一垂直间距，跟随 classicy 的 --window-padding-size */
 .sp-block + .sp-block { margin-top: calc(var(--window-padding-size) * 2); }
-/* WatchDog OS 主窗口：工具栏带钉在顶部不随内容滚动——禁窗口级滚动，
-   ContentsInner 钉为 flex column，内容区自滚动（同 Files 高度链模式） */
-#srv-monitor\.app_monitor-main > .classicyWindowContents {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-#srv-monitor\.app_monitor-main .classicyWindowContentsInner {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  /* 覆盖 classicy 的 height:100%：移动端窗口内容区是 height:auto 的 flex 项，
-     百分比高度会退化成 auto，只有 flex:1 才能在两种布局下拿到确定高度 */
-  height: auto;
-  min-height: 0;
-  overflow: hidden;
-}
 .sp-dim { color: var(--color-system-05); font-size: 12px; }
 .sp-pulse { color: var(--color-alert); font-size: 12px; }
 
-/* ---------- 监控窗口标签页（ClassicyTabs 高度链，同 Ledger 模式） ----------
-   Tabs 宿主、内容区、当前面板全部钉成 flex column，保证每个 Tab 内部
-   自己能滚动，而不是整窗滚动把标签条带走。 */
+/* ---------- 监控窗口标签页 ---------- */
 .sp-monitor-tabs { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.sp-monitor-tabs .classicyTabContainer,
-.sp-monitor-tabs .classicyTabsHolder,
-.sp-monitor-tabs .classicyTabActiveContent { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.sp-monitor-tabs .classicyTabHiddenContent { display: none; }
 /* 标签可读性：锁死按钮行不被 flex 压缩，收紧行高，窗口拉小时标签仍完整可见 */
-.sp-monitor-tabs .classicyTabButtonsRow { flex: 0 0 auto; }
-.sp-monitor-tabs .classicyTabButton,
-.sp-monitor-tabs .classicyTabButtonLabel { line-height: 1; }
-.sp-monitor-tabs .classicyTabButtonLabel { color: var(--color-black); }
 
 .sp-monitor-tab-scroll {
   flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain;
@@ -651,8 +583,6 @@ body {
 .sp-monitor-tab-scroll > * { flex: 0 0 auto; }
 /* Processes 页：ControlGroup(fieldset) 撑满剩余高度，表格区内部滚动 */
 .sp-monitor-tab-fill { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px 12px; }
-.sp-monitor-tab-fill > .classicyControlGroupFieldset { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.sp-monitor-tab-fill > .classicyControlGroupFieldset > div { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 /* Overview 双列：宽窗并排、窄窗 auto-fit 自动单列 */
 .sp-overview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; align-items: start; }
 .sp-overview-grid > * { min-width: 0; }
@@ -752,87 +682,38 @@ body {
 
 /* ---------- 进程表格宽度适配（ProcessPanel） ----------
    固定列由列定义的 px width 控制；Command 列（最后一列）CSS 置为 auto，
-   吃掉窗口剩余宽度。窄屏（下方 mobile 段）改用百分比列宽，不隐藏列。 */
+   吃掉窗口剩余宽度。 */
 .sp-proc-search { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 8px; }
 .sp-proc-search > * { flex: 1 1 auto; min-width: 0; }
 .sp-proc-table-wrap { flex: 1 1 auto; min-height: 0; }
 /* 表格容器撑满页高：表头 sticky，行多时在表格内部滚动 */
-.sp-proc-table-wrap > .classicyTableContainer { height: 100%; }
-.sp-proc-table .classicyTable th:last-child,
-.sp-proc-table .classicyTable td:last-child { width: auto !important; }
 
 
 /* ---------- 窗口操作按钮带（规范 §3.2，Files / WatchDog OS 共用） ----------
    浅色容器带与标题栏（窗口框线）、内容区（底部分隔线）均分开；按钮在带内不属于内容流。
-   带色 system-01 浅灰，按钮面提亮为白色（亮于带），黑色边框 + bevel 保证轮廓；
-   间距用 HIG 令牌 12px；margin:0 必须（classicy 按钮默认 6px 外边距会与 gap 叠加成 18px）；
-   文字 12px（Platinum 经典 appFont 字号）。
-   禁用态 Platinum 正宗化：黑框 + 带同色面 + 灰字 + 扁平（不用 classicy 默认的同色退化）。
-   配套高度链前提：窗口 scrollable={false} + ContentsInner 钉为 flex column。
-   ⚠️ 带内子项一律 flex:0 0 auto：classicy 的 PopUpMenu 默认 width:100% + flex-grow:2，
-      在 flex 带中会以整带宽为基础尺寸挤爆其他项，导致标签/按钮文字换行——需覆盖为
-      内容定宽（下拉 72px 稳定容纳 1s~30s，高度对齐按钮 20px 保持带高 32px 一致）。 */
+   按钮面色 / 按下态 / 禁用态均沿用 classicy + appearance-platinum 原生样式，不覆盖。
+   间距用 HIG 令牌 12px；文字 12px（Platinum 经典 appFont 字号）。
+   ⚠️ 带内子项一律 flex:0 0 auto，避免等宽项以整带宽为基础尺寸挤爆其他项。 */
 .sp-toolbar { flex: 0 0 auto; display: flex; align-items: center; gap: var(--hig-button-gap-h); padding: 6px 10px; background: var(--color-system-01); border-bottom: var(--window-border-size) solid var(--color-system-05); }
 .sp-toolbar > * { flex: 0 0 auto; }
-.sp-toolbar .classicyButton { margin: 0; font-size: 12px; }
 /* 纯图标按钮（Sidebar / Back / Up 三个工具栏按钮）：按钮尺寸贴合 16px 图标，
    不留文字留白；文字语义由 title 悬停提示承担 */
-.sp-toolbar .classicyButton.sp-tb-icon-only { min-width: 0; width: auto; padding: 0; }
-.sp-toolbar .classicyButton:enabled:not(:active) { background-color: var(--color-white); }
-.sp-toolbar .classicyButton:disabled { background-color: var(--color-system-01); border-color: var(--color-black); color: var(--color-system-05); }
 /* 按钮内嵌前置图标（Back/Up/Favorites，16x16 工具栏档，icon-pipeline.md §1.2）：
    图标在文本左侧、随按钮 flex 行垂直居中。双色像素画，配色固定为深蓝 #1b3d72 描边
    + 蓝 #4a86d8 面（与对话气泡同一支蓝），因此不跟随 currentColor 三态——
    按下/禁用两态由下面两条 filter 补齐。
    :has() 限定仅影响带图标的按钮，无图标按钮（如 WatchDog OS）布局零变化。
    图片预览的缩放条（.sp-fm-zoom-bar）不在 .sp-toolbar 里，故四处规则各带一份选择器。 */
-.sp-toolbar .classicyButton:has(.sp-tb-icon),
-.sp-fm-zoom-bar .classicyButton:has(.sp-tb-icon) { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
-.sp-toolbar .classicyButton .sp-tb-icon,
-.sp-fm-zoom-bar .classicyButton .sp-tb-icon { width: 16px; height: 16px; flex: 0 0 auto; image-rendering: pixelated; }
-/* 固定双色图标的三态补偿：
-   按下 → 反白成纯白剪影：classicy 按下态按钮底是 --color-system-05（中灰），
-          深蓝描边和中灰底几乎同明度，不提亮就糊成一团；同时与按下态的白字一致。
-   禁用 → 灰度 + 淡化：禁用按钮底是浅灰、字是 --color-system-05，留着彩色图标
-          会让「不可用」看起来仍然亮着。 */
-.sp-toolbar .classicyButton:active .sp-tb-icon,
-.sp-fm-zoom-bar .classicyButton:active .sp-tb-icon { filter: brightness(0) invert(1); }
-.sp-toolbar .classicyButton:disabled .sp-tb-icon,
-.sp-fm-zoom-bar .classicyButton:disabled .sp-tb-icon { filter: grayscale(1); opacity: 0.5; }
-.sp-toolbar .classicyPopUpMenuWrapper { width: auto; }
-.sp-toolbar .classicyPopUpMenu { flex-grow: 0; width: 72px; height: var(--hig-button-height); }
+/* 固定双色图标的三态补偿（针对自绘图标本身，不改按钮面色）：
+   按下 → 反白成纯白剪影，与按下态白字一致，避免深蓝描边糊在中灰按钮底；
+   禁用 → 灰度 + 淡化，让「不可用」不被亮色图标抵消。 */
 /* 带内右端状态信息（规则 9）：推到最右 */
 .sp-toolbar-status { margin-left: auto; }
 
 /* ---------- 文件管理器 / 文本编辑器 ---------- */
-/* Files 菜单（菜单栏 / 右键 / 预览窗，项 id 均以 fm- 开头）防折行：
-   classicy 菜单项默认 flex-wrap:wrap + 标题可折行，下拉宽度受顶级项宽度约束
-   （仅 min-width:180px 兜底），长标题/快捷键超出即折行 —— Mac 菜单从不折行，只应变宽。
-   ⚠️ 必须限定在下拉 / 右键菜单上下文内，不能写成裸的 li[id^="fm-"]：
-   菜单栏顶级项（ul.classicyDesktopMenu 的直接子 li，id 形如 fm-file / fm-view / fm-go）同样是
-   .classicyMenuItem，内部为 标题 <p> + 下拉容器 .classicyMenuWrapper(width:100%)；下拉
-   ul.classicySubMenu 是 position:absolute 且 top:auto，位置取该容器的 static position ——
-   默认 flex-wrap:wrap 会让 width:100% 的容器换行落到第二行，下拉因此出现在标题下方；
-   改成 nowrap 后容器与标题同行并被 align-items:center 顶到菜单栏上沿，下拉整体溢出屏幕（菜单点不到）。
-   （useClassicyEditMenu 生成的顶级项 id 是 fm_edit，下划线，故 Edit 菜单不受影响。）
-   勾选列一致性在数据层保证（含 checked 的菜单给所有项显式声明 checked，见 FinderApp View 菜单）。 */
-ul.classicySubMenu li[id^="fm-"],
-ul.classicyContextMenu li[id^="fm-"] { flex-wrap: nowrap; }
-ul.classicySubMenu li[id^="fm-"] > p,
-ul.classicyContextMenu li[id^="fm-"] > p { white-space: nowrap; }
-/* 内容高度链：右键菜单容器层（ContextualMenuTarget 渲染一层 div）与主区均撑满剩余高度，
-   让图标/表格视图在窗口高度内自滚动（窗口级滚动禁用，表格横向滚动条贴窗口底部） */
 .sp-fm-ctx { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .sp-fm-main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
 
-/* Files 主窗口：钉死内容区高度链。窗口 contents 为 block + overflow:auto，
-   会与 height:100% 的内容区叠加溢出。改为 flex column 并禁用窗口级滚动，
-   让内容区恒占剩余高度：表格横向滚动条始终贴窗口底部 */
-#srv-finder\.app_fm-main > .classicyWindowContents { overflow: hidden; }
-#srv-finder\.app_fm-main .classicyWindowContentsInner { display: flex; flex-direction: column; overflow: hidden; }
-/* 收藏目标文件夹窗口（fm-folder-*，FinderBrowser 实例）与主窗口共用同一内容高度链 */
-[id^="srv-finder.app_fm-folder-"] > .classicyWindowContents { overflow: hidden; }
-[id^="srv-finder.app_fm-folder-"] .classicyWindowContentsInner { display: flex; flex-direction: column; overflow: hidden; }
 .sp-fm-empty { padding: 2px 4px 6px; font-size: 12px; color: var(--color-system-05); }
 /* 主内容区空目录/加载占位：在区域内居中 */
 .sp-fm-empty-dir { display: flex; align-items: center; justify-content: center; height: 100%; padding: 0; }
@@ -843,7 +724,7 @@ ul.classicyContextMenu li[id^="fm-"] > p { white-space: nowrap; }
 .sp-fm-fav-btn img { width: 16px; height: 16px; image-rendering: pixelated; flex: 0 0 auto; }
 .sp-fm-fav-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* 主窗口横向布局：收藏夹侧栏（可收起）+ 内容区；侧栏不随内容滚动 */
+/* 主窗口横向布局：收藏夹侧栏（可收起）+ 内容区 */
 .sp-fm-body { display: flex; flex: 1 1 auto; min-height: 0; min-width: 0; }
 .sp-fm-content { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
 /* 拖拽上传提示层需要定位上下文（只加 position，不改上面的 flex 声明） */
@@ -871,9 +752,6 @@ body.sp-fm-band-active, body.sp-fm-band-active * { cursor: crosshair !important;
 .sp-fm-icon-cut { opacity: 0.45; }
 
 .sp-fm-table { flex: 1 1 auto; min-height: 0; overflow: auto; position: relative; }
-/* classicy 的 .classicyTableContainer 默认相对定位、高度随内容收缩（横向滚动条贴内容底部）；
-   钉满表格区高度，使横向滚动条始终位于窗口最底部，不随文件数量变化 */
-.sp-fm-table > .classicyTableContainer { height: 100%; }
 .sp-fm-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .sp-fm-name img { width: 16px; height: 16px; image-rendering: pixelated; flex: 0 0 auto; }
 /* 选中态对齐 OS8 经典 Finder 列表视图（覆盖默认整行高亮）：
@@ -888,7 +766,6 @@ body.sp-fm-band-active, body.sp-fm-band-active * { cursor: crosshair !important;
 .sp-fm-upload-name { width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 0 auto; }
 .sp-fm-upload-bar { flex: 1 1 auto; }
 /* 上传取消按钮：小号命令按钮，收紧内边距与最小宽度，与进度行协调 */
-.sp-fm-upload-row .classicyButton { min-width: 0; padding: 0 6px; line-height: 1.4; }
 
 /* ---------- 压缩 / 解压对话框（ArchiveDialog）---------- */
 .sp-arch { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; }
@@ -920,10 +797,6 @@ body.sp-fm-band-active, body.sp-fm-band-active * { cursor: crosshair !important;
 .sp-arch-error-view { display: flex; flex-direction: column; gap: 8px; }
 .sp-arch-error-text { font-size: 12px; }
 
-/* 窄屏：对话框内边距收紧，长路径换行显示（不横向撑破窗口） */
-html[data-wd-layout="mobile"] .sp-arch { padding: 8px 10px 10px; gap: 8px; }
-html[data-wd-layout="mobile"] .sp-arch-path { white-space: normal; word-break: break-all; }
-
 /* 预览窗口（工具栏已移除，编辑/下载/视图切换迁入窗口菜单栏）。
    align-items:center 让缩放条按内容宽度居中（左右留边），因此内容区必须 align-self:stretch，
    否则它也会跟着缩成内容宽（图片预览区会塌成 34px）；
@@ -948,7 +821,6 @@ html[data-wd-layout="mobile"] .sp-arch-path { white-space: normal; word-break: b
 /* 图片缩放条：整条排在图片上方，不压图片、不随图片滚动；
    margin: 6px 0 与内容区上/下留出等距（父容器 gap 已归零），左右由父级居中间接留边 */
 .sp-fm-zoom-bar { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; margin: 6px 0; }
-.sp-fm-zoom-bar .classicyButton { margin: 0; font-size: 12px; }
 /* 图标 + 文字标签的组合（Fit / 1:1）：图标画布左右各有 2px 透明边，右侧那 2px 并进了
    图标与文字的间距，左侧那 2px 却被当成按钮留白 —— 于是整组看着右移 2px。
    用负左边距把左侧透明边抵消掉，成组内容才真正视觉居中（纯图标按钮不加此类）。 */
@@ -992,16 +864,6 @@ html[data-wd-layout="mobile"] .sp-arch-path { white-space: normal; word-break: b
    margin-right 补齐 .sp-toolbar 右内边距（10px）至按钮间距（--hig-button-gap-h，
    classicy 回退 12px），使输入框右侧留白与左侧按钮间距一致 */
 .sp-fm-addr { flex: 1 1 auto; min-width: 120px; margin-left: auto; margin-right: calc(var(--hig-button-gap-h, 12px) - 10px); display: flex; align-items: center; }
-.sp-toolbar .sp-fm-addr .classicyInputHolder { flex: 1 1 auto; width: auto; min-width: 0; align-self: stretch; }
-.sp-toolbar .sp-fm-addr .classicyInput {
-  /* classicy 未给输入框设 border-box：width:100% 会额外叠加 padding+边框向右溢出 14px，
-     顶穿工具栏内边距贴到窗口边缘（看起来「没有边距」），必须显式收敛 */
-  box-sizing: border-box;
-  height: var(--hig-button-height);
-  font-size: 12px;
-  font-family: var(--sp-mono);
-  padding: 0 6px;
-}
 
 /* 选文件模式（Converter 调起）提示条：钉在工具栏下方，浅黄警示底 */
 .sp-fm-picker-hint {
@@ -1022,9 +884,6 @@ html[data-wd-layout="mobile"] .sp-arch-path { white-space: normal; word-break: b
 /* ClassicyInput（classicyInputHolder）左置 label：input 是 width:100% 的 flex 项，
    会挤压 label 造成逐字换行（Files 新建文件夹/新建文本文件等窄对话框最为明显）；
    统一禁止 label 收缩与换行，保持单行展示 */
-.classicyInputHolder.classicyLabelLeft .classicyControlLabelHolder { flex: 0 0 auto; }
-.classicyInputHolder.classicyLabelLeft .classicyControlLabel { white-space: nowrap; }
-.classicyInputHolder.classicyLabelLeft .classicyInput { min-width: 0; }
 /* 设置对话框：label 左、控件右的行式布局 */
 .sp-dialog-field { display: flex; align-items: center; gap: 8px; }
 .sp-dialog-field > label { flex: 0 0 auto; min-width: 40px; font-size: 12px; font-weight: 700; }
@@ -1059,12 +918,11 @@ html[data-wd-layout="mobile"] .sp-arch-path { white-space: normal; word-break: b
 .sp-editor-banner-warn { color: #b03000; background: #fbe3dc; border-color: #e0a294; }
 .sp-editor-banner-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-editor-banner-actions { display: flex; flex: 0 0 auto; gap: 6px; }
-.sp-editor-banner-actions .classicyButton { margin: 0; font-size: 12px; }
 
 /* 恢复草稿对话框：比常规对话框宽，才放得下完整路径 */
 .sp-dialog-wide { width: 560px; }
 /* ---------- 全局快捷键设置 ---------- */
-/* 面板挂在 #classicyDesktop 下继承主题变量，层级必须高于 classicy 窗口（z-index 300） */
+/* 面板层级必须高于桌面窗口，故取 1000 */
 .sp-shortcuts-mask { z-index: 1000; }
 .sp-shortcuts-dialog { width: 460px; }
 .sp-shortcuts-desc { font-size: 11px; color: #555; line-height: 1.5; }
@@ -1158,9 +1016,8 @@ html[data-wd-layout="mobile"] .sp-arch-path { white-space: normal; word-break: b
 /* 对话区（右栏）：沿用原有 list + input 纵向布局 */
 .sp-chat-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 .sp-chat-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(0, 0, 0, 0.2); }
-/* 聊天内容支持选中复制：classicy 桌面容器全局 user-select:none（.classicyDesktop），
-   消息区显式放开。折叠区 summary（推理过程/工具调用）自身声明了 user-select:none
-   且特异性更高，保留防误选；选区高亮沿用 classicy 全局 ::selection（theme-02） */
+/* 聊天内容支持选中复制：桌面容器全局禁选，消息区显式放开（sp- 自绘区）。
+   折叠区 summary（推理过程/工具调用）自身声明 user-select:none 且特异性更高，保留防误选 */
 .sp-chat-list, .sp-chat-list * { -webkit-user-select: text; user-select: text; }
 .sp-chat-row { display: flex; flex-direction: column; }
 .sp-chat-row.user { align-items: flex-end; }
@@ -1226,33 +1083,8 @@ html[data-wd-layout="mobile"] .sp-arch-path { white-space: normal; word-break: b
 .sp-usage-total { font-size: 16px; font-weight: bold; font-variant-numeric: tabular-nums; }
 .sp-usage-sub { font-size: 11px; color: #888; }
 
-/* ---------- 桌面图标"已打开"态修正 ----------
-   classicy 默认在应用窗口打开后把桌面图标渲染为轮廓棋盘网纹（图标本体 opacity:0 +
-   backdrop-filter 反色），图标内容完全消失，观感是"蜂窝方块"且无法辨识应用。
-   这里保留 dither 网纹（维持"已打开"语义），让图标以半透明叠加在网纹之上，
-   同时移除反色 backdrop（避免黑块）并把网纹底衬改为白色（经典黑白棋盘）。 */
-.classicyDesktopIconOpen .classicyDesktopIconMaskOuter,
-.classicyDesktopIconActiveAndOpen .classicyDesktopIconMaskOuter {
-  background: var(--color-white) !important;
-}
-.classicyDesktopIconOpen .classicyDesktopIconMaskOuter .classicyDesktopIconMask,
-.classicyDesktopIconActiveAndOpen .classicyDesktopIconMaskOuter .classicyDesktopIconMask {
-  backdrop-filter: none !important;
-  background-blend-mode: normal;
-}
-.classicyDesktopIconOpen .classicyDesktopIconMaskOuter .classicyDesktopIconMask img,
-.classicyDesktopIconActiveAndOpen .classicyDesktopIconMaskOuter .classicyDesktopIconMask img {
-  opacity: 0.5 !important;
-}
-
 /* ---------- HEIC 转换器（Converter） ---------- */
-/* 主窗口内容高度链（同 Files 模式）：禁窗口级滚动 + ContentsInner 钉为 flex column，
-   让表格区恒占剩余高度、横向滚动条贴窗口底部 */
-#srv-converter\.app_converter-main > .classicyWindowContents { overflow: hidden; }
-#srv-converter\.app_converter-main .classicyWindowContentsInner { display: flex; flex-direction: column; overflow: hidden; }
-/* 文件表格区：撑满剩余高度（同 .sp-fm-table 模式） */
 .sp-conv-table { flex: 1 1 auto; min-height: 0; overflow: auto; position: relative; }
-.sp-conv-table > .classicyTableContainer { height: 100%; }
 .sp-conv-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .sp-conv-name img { width: 16px; height: 16px; image-rendering: pixelated; flex: 0 0 auto; }
 /* 选中态对齐 OS8 经典列表视图：行背景还原，只高亮名称标签（白字 + system-07 底），图标压暗 */
@@ -1274,14 +1106,12 @@ html[data-wd-layout="mobile"] .sp-arch-path { white-space: normal; word-break: b
 .sp-conv-file-path { font-family: var(--sp-mono); font-size: 11px; color: var(--color-system-04, #666); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-conv-file-sub { font-size: 11px; color: var(--color-system-04, #666); }
 .sp-conv-file-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; }
-.sp-conv-file-actions .classicyButton { margin: 0; font-size: 12px; }
 /* 非 HEIC 文件提示条 */
 .sp-conv-warn { flex: 0 0 auto; margin: 0 10px 6px; padding: 4px 8px; font-size: 12px; color: #8a5a00; background: #fdf3d0; border: 1px solid #e6d089; }
 .sp-conv-progress-label { flex: 1 1 auto; color: var(--color-system-04, #666); }
 /* 转换进度区（任务进行中）：贴在状态栏上方，与 Files 上传进度行同模式 */
 .sp-conv-progress { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-top: 1px solid rgba(0, 0, 0, 0.15); font-size: 11px; }
 .sp-conv-progress-name { width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 0 auto; }
-.sp-conv-progress .classicyButton { min-width: 0; padding: 0 6px; line-height: 1.4; }
 /* 状态栏：左上下文（错误红字 var(--color-error)）+ 右全局（质量档位） */
 .sp-conv-status { flex: 0 0 auto; display: flex; justify-content: space-between; gap: 10px; padding-top: 4px; border-top: 1px solid rgba(0, 0, 0, 0.15); font-size: 11px; color: #444; }
 .sp-conv-status > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1293,22 +1123,10 @@ html[data-wd-layout="mobile"] .sp-arch-path { white-space: normal; word-break: b
 .sp-conv-help-steps, .sp-conv-help-notes { margin: 0; padding-left: 18px; }
 .sp-conv-help-kbd { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .sp-conv-help-kbd > span { display: inline-flex; align-items: center; gap: 6px; }
-/* Converter 菜单（菜单栏 / 右键，项 id 均以 cv- 开头）防折行（规范 §2 必修项 2）：
-   classicy 菜单项默认 flex-wrap:wrap + 标题可折行，下拉宽度受顶级项宽度约束，
-   长标题超出即折行 —— Mac 菜单从不折行、只应变宽 */
-ul.classicySubMenu li[id^="cv-"],
-ul.classicyContextMenu li[id^="cv-"] { flex-wrap: nowrap; }
-ul.classicySubMenu li[id^="cv-"] > p,
-ul.classicyContextMenu li[id^="cv-"] > p { white-space: nowrap; }
-
 /* ---------- 登录审计（Audit Log）----------
-   窗口三段式：按钮带（筛选/导出）/ 可滚动内容区（概览-趋势-来源-异常-事件）/ 状态栏。
-   高度链同 Monitor 模式：禁窗口级滚动，ContentsInner 钉为 flex column，只有内容区滚动。 */
-#srv-audit\.app_audit-main > .classicyWindowContents { overflow: hidden; }
-#srv-audit\.app_audit-main .classicyWindowContentsInner { display: flex; flex-direction: column; overflow: hidden; }
-/* 按钮带内的下拉需要比 72px 更宽（"Unauthorized" 等长文案不换行、不截断） */
-.sp-audit-toolbar .classicyPopUpMenuWrapper { width: auto; }
-.sp-audit-toolbar .classicyPopUpMenu { flex-grow: 0; height: var(--hig-button-height); }
+   三段式：按钮带（筛选/导出）/ 内容区（概览-趋势-来源-异常-事件）/ 状态栏。 */
+/* 按钮带内的下拉用 sp- 类自定义宽度（"Unauthorized" 等长文案不换行、不截断）；
+   下拉本身沿用 classicy + appearance-platinum 原生样式，不覆盖内部宽高 */
 .sp-audit-toolbar .sp-audit-sel-range { width: 88px; }
 .sp-audit-toolbar .sp-audit-sel-type { width: 118px; }
 .sp-audit-toolbar .sp-audit-sel-result { width: 104px; }
@@ -1335,7 +1153,6 @@ ul.classicyContextMenu li[id^="cv-"] > p { white-space: nowrap; }
 .sp-audit-badge.note { color: var(--color-black); background: #ffff00; border-color: #808000; }
 /* 事件表：来源 IP 筛选行 + 内部滚动的表格（表头 sticky 由 ClassicyTable 保证） */
 .sp-audit-filter { display: flex; align-items: center; gap: 8px; padding: 8px 12px 4px; flex-wrap: wrap; }
-.sp-audit-filter .classicyInputHolder { max-width: 220px; }
 .sp-audit-table { max-height: 320px; overflow: auto; }
 .sp-audit-mono { font-family: var(--sp-mono); font-size: 11px; }
 .sp-audit-ellipsis { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
@@ -1345,161 +1162,11 @@ ul.classicyContextMenu li[id^="cv-"] > p { white-space: nowrap; }
 .sp-audit-status-err { color: #c00000; }
 
 /* ==================================================================
-   移动端 / 平板适配（见 docs/mobile-adaptation.md）
+   移动首页外壳（MobileHome / MobileHomeBar）
    ------------------------------------------------------------------
-   作用域铁律：除「全局 + 安全区」小节外，本段所有规则都挂在
-   `html[data-wd-layout="mobile"]` / `"tablet"]` 下（由 src/responsive.ts 写入）。
-   裸写 `.sp-toolbar { ... }` 之类会直接回归桌面端布局——不要这么写。
-
-   为什么全屏化只用 CSS 不写 store：classicy 窗口节点的 width/height/left/top/
-   minWidth/minHeight 全是内联 style（非 important），样式表 !important 可覆盖；
-   若改走 dispatch ClassicyWindowResize/Position，移动端尺寸会被持久化进
-   classicyDesktopState，之后回到桌面端多窗口布局就全乱了。
+   仅保留 .sp-m-* 外壳组件的专属样式。所有 html[data-wd-layout] 窄屏兼容
+   规则（触屏字号、逐 app 重排、安全区、登录/对话框收口等）已删除。
    ================================================================== */
-
-/* ---------- 手机（<768px，含 iPad 分屏窄态）：单 app 全屏 + 首页网格 ---------- */
-html[data-wd-layout="mobile"] {
-  /* 移动端菜单栏高度由 MobileShell 用 ResizeObserver 量出后写入；
-     兜底值仅在首帧（尚未测量）时生效 */
-  --wd-m-menu-h: 24px;
-  /* 触控目标的统一最小边长（44pt ≈ iOS 推荐命中区） */
-  --wd-m-touch: 44px;
-}
-
-/* 原生桌面图标：绝对定位 + 鼠标双击/拖拽框选，触屏不可用。手机上改用
-   MobileHome 的图标网格（同一份 store 数据） */
-html[data-wd-layout="mobile"] .classicyDesktopIcon { display: none !important; }
-
-/* 窗口 → 全屏。top 从菜单栏下沿开始（菜单栏 z-index 500 在窗口之上，
-   盖住会连标题栏与关闭框都点不到） */
-html[data-wd-layout="mobile"] .classicyWindow {
-  position: fixed !important;
-  left: 0 !important;
-  top: var(--wd-m-menu-h) !important;
-  width: 100% !important;
-  height: calc(100dvh - var(--wd-m-menu-h)) !important;
-  min-width: 0 !important;
-  min-height: 0 !important;
-  max-height: none !important;
-  max-width: none !important;
-  padding: 0 !important;
-  box-sizing: border-box;
-  overflow: hidden;
-  box-shadow: none;
-}
-/* 折叠态只保留标题栏，不能被拉成全屏 */
-html[data-wd-layout="mobile"] .classicyWindow.classicyWindowCollapsed {
-  height: auto !important;
-}
-/* 高度链：classicy 的内容区高度是 calc(100% - control*1 - padding*1.5) 的估算值，
-   手机上去掉窗口内边距后与真实可用高度差 1~2px，最后一整行会被 overflow:hidden 裁掉
-   （表现为状态栏文字贴边/缺一截）。改成 flex 列布局让内容区吃掉剩余高度，精确无残差 */
-html[data-wd-layout="mobile"] .classicyWindow {
-  display: flex;
-  flex-direction: column;
-}
-html[data-wd-layout="mobile"] .classicyWindow > .classicyWindowTitleBar {
-  flex: 0 0 auto;
-}
-html[data-wd-layout="mobile"] .classicyWindow > .classicyWindowContents {
-  flex: 1 1 auto;
-  height: auto !important;
-  min-height: 0;
-}
-/* 模态 / 错误弹窗：居中小卡片，不做全屏（否则一个警告框会独占整屏） */
-html[data-wd-layout="mobile"] .classicyWindow.classicyWindowModal,
-html[data-wd-layout="mobile"] .classicyWindow.classicyWindowModalFront,
-html[data-wd-layout="mobile"] .classicyWindow.classicyWindowRed {
-  left: 50% !important;
-  top: 50% !important;
-  width: calc(100vw - 32px) !important;
-  max-width: 420px;
-  height: auto !important;
-  max-height: 80dvh !important;
-  transform: translate(-50%, -50%);
-}
-/* 手机上没有「自由缩放 / 拖拽移动」：隐藏四边拖拽手柄、缩放角与缩放/折叠框，
-   只保留关闭框，避免指腹误触把窗口拖成半屏 */
-html[data-wd-layout="mobile"] .classicyWindowResizer,
-html[data-wd-layout="mobile"] .classicyWindowFrameEdge,
-html[data-wd-layout="mobile"] .classicyWindowZoomBox,
-html[data-wd-layout="mobile"] .classicyWindowCollapseBox {
-  display: none !important;
-}
-/* 控制框是「外层 .classicyWindowControlBox + 内层具体方块」两层结构，
-   只隐藏内层会在标题栏右侧留一个空盒子——必须连外层一起收掉 */
-html[data-wd-layout="mobile"] .classicyWindowControlBox:has(> .classicyWindowZoomBox),
-html[data-wd-layout="mobile"] .classicyWindowControlBox:has(> .classicyWindowCollapseBox) {
-  display: none !important;
-}
-/* 关闭框：视觉 18px，命中区用伪元素扩到约 42px（不改布局，标题栏高度不变） */
-html[data-wd-layout="mobile"] .classicyWindowCloseBox {
-  position: relative;
-  width: 18px !important;
-  height: 18px !important;
-}
-html[data-wd-layout="mobile"] .classicyWindowCloseBox::after {
-  content: '';
-  position: absolute;
-  inset: -12px;
-}
-
-/* 菜单栏：隐藏应用切换器（手机无 Cmd-Tab 语义，且它靠 float:right 吃掉半条宽度），
-   收紧字号与内边距。⚠️ 不改顶级菜单项的 flex-wrap：classicy 用「标题 + width:100%
-   的下拉容器」布局，改成 nowrap 会让下拉容器换行或整体溢出屏幕（见上方 fm-* 注释）。 */
-html[data-wd-layout="mobile"] .classicyDesktopMenuBar { padding-top: env(safe-area-inset-top); }
-html[data-wd-layout="mobile"] .classicyDesktopMenuAppSwitcher { display: none !important; }
-/* 手机外放/静音开关没有意义，让位给菜单标题（窄屏下每个像素都值钱） */
-html[data-wd-layout="mobile"] .classicyDesktopMenuWidgetSound { display: none !important; }
-html[data-wd-layout="mobile"] .classicyDesktopMenu {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-html[data-wd-layout="mobile"] .classicyDesktopMenu::-webkit-scrollbar { display: none; }
-/* ⚠️ 上面的滚动容器会裁掉下拉菜单：ul.classicySubMenu 是本 ul 的绝对定位后代，
-   任何 overflow 非 visible 的祖先都会把它整块裁剪（z-index 再高也无济于事）——
-   表现为「点击菜单栏有响应、顶级项也高亮，但下拉面板不可见」。classicy 展开
-   顶级菜单时会给对应 li 加 .classicyMenuItemOpen，借此用 :has() 把容器临时切回
-   visible，让下拉逃出裁剪；菜单关闭后恢复横向滚动。（副作用：展开瞬间
-   scrollLeft 归零、菜单栏跳回最左，可接受。） */
-html[data-wd-layout="mobile"] .classicyDesktopMenu:has(> li.classicyMenuItemOpen) {
-  overflow: visible;
-}
-html[data-wd-layout="mobile"] .classicyDesktopMenu > li {
-  flex: 0 0 auto;
-  float: none;
-  font-size: 12px;
-  padding-left: 6px;
-  padding-right: 6px;
-  white-space: nowrap;
-}
-
-/* 关键修复：移动端下拉子菜单被首页遮罩(.sp-m-home, z-index:400)与全屏窗口(z-index:300)
-   压在下面，导致菜单项点不到、「应用菜单点击无响应」。
-   classicy 的 .classicyDesktopMenuBar 默认是 position:static（z-index:500 被忽略），
-   其下拉 ul.classicySubMenu 为 z-index:auto 的绝对定位；首页是 fixed+z-index:400，
-   于是子菜单被首页覆盖。这里把菜单栏及其下拉整体抬到覆盖层之上
-   （context menu 同为 z-index:900，保持一致）。 */
-html[data-wd-layout="mobile"] .classicyDesktopMenuBar {
-  position: relative !important;
-  z-index: 900 !important;
-}
-html[data-wd-layout="mobile"] .classicySubMenu {
-  z-index: 901 !important;
-}
-
-/* 文件浏览器（图标视图 / 表格视图）：双击打开在触屏上是「快速点两次」。
-   不加 touch-action:manipulation 时，第二次点击会触发 iOS 的双击缩放——
-   页面被放大而 dblclick/tapOpen 都收不到第二次点击 */
-html[data-wd-layout="mobile"] .sp-fm-icons,
-html[data-wd-layout="mobile"] .sp-fm-table {
-  touch-action: manipulation;
-}
 
 /* ---------- 首页（MobileHome） ---------- */
 .sp-m-home {
@@ -1679,162 +1346,9 @@ html[data-wd-layout="mobile"] .sp-fm-table {
   to { opacity: 1; }
 }
 
-/* ---------- 触屏通用：输入框字号 ≥16px（iOS 聚焦时不自动缩放页面） ---------- */
-html[data-wd-layout="mobile"] input,
-html[data-wd-layout="mobile"] textarea,
-html[data-wd-layout="mobile"] select,
-html[data-wd-layout="tablet"] input,
-html[data-wd-layout="tablet"] textarea,
-html[data-wd-layout="tablet"] select {
-  font-size: 16px;
-}
-/* 手机端按钮加高到 26px（原 20px 在指腹下极易点空），文字仍保持 12px */
-html[data-wd-layout="mobile"] .sp-toolbar .classicyButton,
-html[data-wd-layout="mobile"] .sp-dialog-actions .classicyButton {
-  min-height: 26px;
-  padding-left: 10px;
-  padding-right: 10px;
-}
-
-/* ---------- 逐 app 窄屏降级 ---------- */
-/* 工具栏：允许换行；地址栏（Finder）独占第二行，避免与按钮互相挤压 */
-html[data-wd-layout="mobile"] .sp-toolbar {
-  flex-wrap: wrap;
-  row-gap: 6px;
-  padding: 6px 8px;
-}
-html[data-wd-layout="mobile"] .sp-toolbar .sp-fm-addr {
-  order: 10;
-  flex: 1 1 100%;
-  min-width: 0;
-  margin: 0;
-}
-html[data-wd-layout="mobile"] .sp-toolbar .sp-toolbar-status { margin-left: auto; }
-/* 聊天：左侧会话栏 → 顶部横条（限制高度，把纵向空间留给对话） */
-html[data-wd-layout="mobile"] .sp-chat { flex-direction: column; }
-html[data-wd-layout="mobile"] .sp-chat-side {
-  flex: 0 0 auto;
-  max-height: 132px;
-  border-right: 0;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.2);
-}
-html[data-wd-layout="mobile"] .sp-chat-list { padding: 8px; }
-html[data-wd-layout="mobile"] .sp-chat-bubble { max-width: 92%; }
-html[data-wd-layout="mobile"] .sp-chat-input { gap: 4px; padding: 6px; }
-html[data-wd-layout="mobile"] .sp-chat-textarea { height: 48px; }
-/* 编辑器：分栏在 JS 层改方向（EditorApp 读 useViewport），这里兜底成上下堆叠 */
-html[data-wd-layout="mobile"] .sp-editor-body { flex-direction: column; }
-/* 表格 / 长列表：触摸惯性滚动 + 横向滚动条贴住表格区（原本靠窗口高度链） */
-html[data-wd-layout="mobile"] .sp-fm-table,
-html[data-wd-layout="mobile"] .sp-conv-table,
-html[data-wd-layout="mobile"] .sp-audit-table,
-html[data-wd-layout="mobile"] .sp-fm-icons,
-html[data-wd-layout="mobile"] .sp-monitor-tab-scroll,
-html[data-wd-layout="mobile"] .sp-proc-table,
-html[data-wd-layout="mobile"] .sp-audit-body {
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
-}
-/* 进程表窄屏：不隐藏列，改百分比列宽（固定列 71% + Command 29%），避免横向滚动 */
-html[data-wd-layout="mobile"] .sp-proc-table .classicyTable th:nth-child(1),
-html[data-wd-layout="mobile"] .sp-proc-table .classicyTable td:nth-child(1) { width: 9% !important; }
-html[data-wd-layout="mobile"] .sp-proc-table .classicyTable th:nth-child(2),
-html[data-wd-layout="mobile"] .sp-proc-table .classicyTable td:nth-child(2) { width: 12% !important; }
-html[data-wd-layout="mobile"] .sp-proc-table .classicyTable th:nth-child(3),
-html[data-wd-layout="mobile"] .sp-proc-table .classicyTable td:nth-child(3) { width: 16% !important; }
-html[data-wd-layout="mobile"] .sp-proc-table .classicyTable th:nth-child(4),
-html[data-wd-layout="mobile"] .sp-proc-table .classicyTable td:nth-child(4) { width: 13% !important; }
-html[data-wd-layout="mobile"] .sp-proc-table .classicyTable th:nth-child(5),
-html[data-wd-layout="mobile"] .sp-proc-table .classicyTable td:nth-child(5) { width: 10% !important; }
-html[data-wd-layout="mobile"] .sp-proc-table .classicyTable th:nth-child(6),
-html[data-wd-layout="mobile"] .sp-proc-table .classicyTable td:nth-child(6) { width: 11% !important; }
-/* 窄屏收紧单元格内边距，给百分比列留出可读宽度 */
-html[data-wd-layout="mobile"] .sp-proc-table .classicyTableCell,
-html[data-wd-layout="mobile"] .sp-proc-table .classicyTableColumnHeader { padding-left: 4px; padding-right: 4px; }
-html[data-wd-layout="mobile"] .sp-overview-grid { grid-template-columns: 1fr; }
-html[data-wd-layout="mobile"] .sp-procbar { grid-template-columns: minmax(60px, 96px) minmax(0, 1fr) 56px; }
-
-/* 图标视图：单元格收窄，一行放得下 3 个 */
-html[data-wd-layout="mobile"] .sp-fm-icons { padding: 8px 6px; gap: 6px 2px; }
-html[data-wd-layout="mobile"] .sp-fm-icon { width: 78px; }
-/* CPU 核心：单列（240px 的 minmax 在 390px 上只剩一列，显式声明避免半列） */
-html[data-wd-layout="mobile"] .sp-cores { grid-template-columns: 1fr; }
-/* 仪表 + 曲线：曲线块换行后铺满整行 */
-html[data-wd-layout="mobile"] .sp-chart-wrap { min-width: 0; flex-basis: 100%; }
-/* 审计：概览卡两列、事件表高度收一半（窗口已是全屏，页面内再滚动会双滚动） */
-html[data-wd-layout="mobile"] .sp-audit-cards { grid-template-columns: repeat(2, 1fr); }
-html[data-wd-layout="mobile"] .sp-audit-table { max-height: 40dvh; }
-html[data-wd-layout="mobile"] .sp-audit-trend canvas { height: 96px; }
-html[data-wd-layout="mobile"] .sp-audit-filter .classicyInputHolder { max-width: none; flex: 1 1 100%; }
-/* 对话框：留 12px 边距，超出 80dvh 时内部滚动 */
-html[data-wd-layout="mobile"] .sp-dialog {
-  width: calc(100vw - 24px);
-  max-width: none;
-  max-height: 80dvh;
-  overflow: auto;
-}
-/* 转换器 / 编辑器等状态栏：窄屏下换行，避免长路径把右端挤出视口 */
-html[data-wd-layout="mobile"] .sp-conv-status,
-html[data-wd-layout="mobile"] .sp-editor-status {
-  flex-wrap: wrap;
-  gap: 2px 10px;
-}
-/* 恢复草稿对话框随视口收窄 */
-html[data-wd-layout="mobile"] .sp-dialog-wide { width: calc(100vw - 24px); }
-/* 提示条在窄屏下允许换行，按钮不挤掉文案 */
-html[data-wd-layout="mobile"] .sp-editor-banner { flex-wrap: wrap; }
-html[data-wd-layout="mobile"] .sp-editor-banner-text { flex: 1 1 100%; white-space: normal; }
-html[data-wd-layout="mobile"] .sp-conv-file { flex-wrap: wrap; gap: 8px; }
-html[data-wd-layout="mobile"] .sp-conv-file-actions { flex-direction: row; width: 100%; }
-html[data-wd-layout="mobile"] .sp-conv-progress-name,
-html[data-wd-layout="mobile"] .sp-fm-upload-name { width: 110px; }
-/* 终端：全屏后由 xterm FitAddon 重新计算行列（TerminalApp 已挂 ResizeObserver），
-   这里只保证触控滚动不与 xterm 的滚动手势打架 */
-html[data-wd-layout="mobile"] .sp-term { touch-action: pan-y; }
-
-/* ---------- 平板（768~1024px，含 iPad 横屏与分屏宽态）：保留多窗口，只夹取尺寸 ---------- */
-/* 窗口尺寸上限收进可视区（四周留 12px）：classicy 只在首帧应用 initialSize，
-   历史持久化的窗口尺寸不受其约束，因此约束必须落在 CSS 上限上 */
-html[data-wd-layout="tablet"] .classicyWindow {
-  max-width: calc(100vw - 24px) !important;
-  max-height: calc(100dvh - 32px) !important;
-}
-html[data-wd-layout="tablet"] .classicyWindowResizer { width: 24px !important; height: 24px !important; }
-html[data-wd-layout="tablet"] .classicyWindowCloseBox { width: 16px !important; height: 16px !important; }
-html[data-wd-layout="tablet"] .classicyDesktopMenu > li { font-size: 13px; }
-html[data-wd-layout="tablet"] .sp-toolbar { flex-wrap: wrap; row-gap: 6px; }
-html[data-wd-layout="tablet"] .sp-toolbar .sp-fm-addr { flex: 1 1 220px; margin-right: 0; }
-html[data-wd-layout="tablet"] .sp-chat-side { flex-basis: 140px; }
-html[data-wd-layout="tablet"] .sp-chat-bubble { max-width: 88%; }
-html[data-wd-layout="tablet"] .sp-cores { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-
-/* ---------- 登录页小屏收口（≤767px） ----------
-   窗口本身已是 width:380px + max-width:calc(100vw-40px)，小屏只需回收外边距、
-   把品牌名降到 16px（Silkscreen 取 8 的倍数才不糊）、给底部状态栏留出安全区 */
-html[data-wd-layout="mobile"] .sp-login-stage {
-  padding: 20px 12px calc(28px + env(safe-area-inset-bottom));
-}
-html[data-wd-layout="mobile"] .sp-login-brand {
-  gap: 9px;
-  margin-bottom: 16px;
-}
-html[data-wd-layout="mobile"] .sp-login-brand-name { font-size: 16px; }
-html[data-wd-layout="mobile"] .sp-platinum-window {
-  width: 100%;
-  max-width: 380px;
-}
-html[data-wd-layout="mobile"] .sp-platinum-body { padding: 14px 14px 12px; }
-/* 输入框已由触屏通用规则提到 16px，这里同步加高，避免高瘦比例失衡 */
-html[data-wd-layout="mobile"] .sp-login-field input { height: 34px; }
-html[data-wd-layout="mobile"] .sp-login-actions > button { min-height: 34px; }
-html[data-wd-layout="mobile"] .sp-login-status { height: 26px; }
-html[data-wd-layout="mobile"] .sp-login-status-clock { font-size: 16px; }
-
 /* ---------- Printer：队列任务操作列 ----------
-   classicy 的 .classicyTableCell 是 padding:0，按钮需自带内边距；按钮默认 6px 外边距
-   会与 gap 叠加，这里清零。反馈文本 flex-basis:100% 换到第二行，避免挤压按钮。 */
+   反馈文本 flex-basis:100% 换到第二行，避免挤压按钮。 */
 .sp-printer-job-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 2px 4px; }
-.sp-printer-job-actions .classicyButton { margin: 0; font-size: 11px; }
 .sp-printer-job-feedback { flex: 0 0 100%; font-size: 11px; line-height: 1.3; word-break: break-all; }
 .sp-printer-ok { color: #070; }
 .sp-printer-err { color: #a00; }
@@ -1849,47 +1363,13 @@ html[data-wd-layout="mobile"] .sp-login-status-clock { font-size: 16px; }
    颜色一律走 classicy 主题 CSS 变量；金额 / 图表语义色集中在 format.ts。
    ================================================================== */
 
-/* 窗口内容三段式：Tabs 内容区 + 状态栏。
-   classicy 的 .classicyWindowContentsInner 默认 display:block（height:100%），
-   且本窗口 scrollable={false} 会让 .classicyWindowContents 带上
-   .classicyWindowNoScroll（overflow:hidden !important）。若内层不是 flex 列，
-   .sp-ledger-body 的 flex:1 就拿不到确定高度、会随内容撑到 1700+px，
-   于是 .sp-ledger-tab-scroll 的 overflow:auto 产生不了滚动条，超长内容被整段裁掉。
-   这里只对本窗口（含 .sp-ledger-body 直接子元素）生效，不影响其它 App。 */
-.classicyWindowContents:has(.sp-ledger-body) {
-  display: flex;
-  flex-direction: column;
-}
-.classicyWindowContentsInner:has(> .sp-ledger-body) {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  /* 覆盖 classicy 的 height:100%：移动端窗口内容区是 height:auto 的 flex 项，
-     百分比高度会退化成 auto，只有用 flex:1 才能在两种布局下都拿到确定高度 */
-  height: auto;
-  min-height: 0;
-}
-.sp-ledger-body,
-.sp-ledger-tabs-host,
-.sp-ledger-tabs-host .classicyTabContainer,
-.sp-ledger-tabs-host .classicyTabsHolder,
-.sp-ledger-tabs-host .classicyTabActiveContent,
-.sp-ledger-tab-body,
+/* 账本内容三段式：Tabs 内容区 + 状态栏（布局由 sp-ledger-* 自绘控件承担）。 */
+.sp-ledger-body, 
+.sp-ledger-tabs-host, 
+.sp-ledger-tab-body, 
 .sp-ledger-tab-scroll { box-sizing: border-box; }
 .sp-ledger-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .sp-ledger-tabs-host { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.sp-ledger-tabs-host .classicyTabContainer { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.sp-ledger-tabs-host .classicyTabsHolder { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.sp-ledger-tabs-host .classicyTabActiveContent { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.sp-ledger-tabs-host .classicyTabHiddenContent { display: none; }
-/* Tab 标签可读性：classicy 的 size="small" 把按钮压到 16px / 9px 字号，
-   文字下沿会被 .classicyTabsHolder 的上边框切掉半截（用户反馈「tab 看不到文字」）。
-   组件已改用默认 medium 尺寸；这里再锁死按钮行不被 flex 压缩，并收紧行高，
-   保证窗口被拉小时标签仍完整可见。 */
-.sp-ledger-tabs-host .classicyTabButtonsRow { flex: 0 0 auto; }
-.sp-ledger-tabs-host .classicyTabButton,
-.sp-ledger-tabs-host .classicyTabButtonLabel { line-height: 1; }
-.sp-ledger-tabs-host .classicyTabButtonLabel { color: var(--color-black); }
 .sp-ledger-pad { padding: 8px 12px; }
 
 /* 单个 Tab 内部：工具条 / 滚动内容 / 状态栏 */
@@ -1929,7 +1409,6 @@ html[data-wd-layout="mobile"] .sp-login-status-clock { font-size: 16px; }
 .sp-ledger-num { font-family: var(--sp-mono); font-variant-numeric: tabular-nums; }
 .sp-ledger-mono { font-family: var(--sp-mono); font-size: 11px; }
 .sp-ledger-row-actions { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; }
-.sp-ledger-row-actions .classicyButton { margin: 0; font-size: 11px; }
 .sp-ledger-summary { display: flex; flex-wrap: wrap; gap: 16px; padding: 6px 12px; font-size: 12px; color: var(--color-system-07); background: var(--color-system-01); border: 1px solid var(--color-system-04); }
 .sp-ledger-summary b { font-family: var(--sp-mono); }
 
@@ -1970,19 +1449,10 @@ html[data-wd-layout="mobile"] .sp-login-status-clock { font-size: 16px; }
 .sp-ledger-confirm-msg { font-size: 12px; line-height: 1.5; }
 .sp-ledger-confirm-msg p { margin: 2px 0; }
 .sp-ledger-confirm-safe { color: var(--color-system-07); font-weight: 700; }
-/* ClassicyAlert 不暴露按钮 className：用 aria-label 精确锁定本确认框，
-   把「非默认按钮」（覆盖并恢复）标为危险色，Cancel 保持默认安全外观。 */
-.classicyAlert[aria-label*="非常危险"] .classicyAlertButtons .classicyButton:not(.classicyButtonDefault) {
-  color: var(--color-white);
-  background: var(--color-error);
-  border-color: var(--color-black);
-}
-
 /* 状态栏（双区）：左上下文 / 右操作与全局信息 */
 .sp-ledger-status { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 10px; font-size: 11px; color: var(--color-system-07); background: var(--color-system-01); border-top: var(--window-border-size) solid var(--color-system-05); }
 .sp-ledger-status-err { color: var(--color-error); font-weight: 700; }
 .sp-ledger-status-actions { display: flex; align-items: center; gap: 6px; }
-.sp-ledger-status-actions .classicyButton { margin: 0; font-size: 11px; }
 .sp-ledger-status .sp-ledger-mono { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-system-05); }
 
 /* === Clock（时间应用）：NTP 校时表盘 + 数字读数，样式前缀 sp-clock- === */
@@ -2004,12 +1474,5 @@ html[data-wd-layout="mobile"] .sp-login-status-clock { font-size: 16px; }
 .sp-clock-date { font-size:12px; color:var(--color-system-06); }
 .sp-clock-zone { font-family:var(--sp-mono, monospace); font-size:11px; color:var(--color-system-05); }
 .sp-clock-toolbar { flex:0 0 auto; display:flex; align-items:center; gap:8px; padding:0 2px; }
-/* classicy 的 .classicyPopUpMenuWrapper 自带 width:100%，与右侧按钮抢宽会把
-   「时区」标签挤到按字换行（CJK 逐字可断）；改为 flex:1 吃掉剩余空间，
-   标签加 nowrap 保底。 */
-.sp-clock-toolbar .classicyPopUpMenuWrapper { width:auto; flex:1 1 auto; min-width:0; }
-.sp-clock-toolbar .classicyControlLabel { white-space:nowrap; }
-.sp-clock-toolbar .classicyPopUpMenu { min-width:190px; max-width:100%; }
-.sp-clock-toolbar .classicyButton { margin:0; white-space:nowrap; }
 .sp-clock-status { flex:0 0 auto; display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; min-height:22px; padding:3px 8px; font-size:11px; color:var(--color-system-06); background:var(--color-system-01); border-top:var(--window-border-size) solid var(--color-system-05); }
 .sp-clock-status-error { color:var(--color-error, #c00); font-weight:700; }

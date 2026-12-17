@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { ClassicyApp, ClassicyControlGroup, ClassicyWindow, useClassicyAboutMenu } from 'classicy';
+import { ClassicyApp, ClassicyControlGroup, ClassicyWindow, useClassicyAboutMenu } from '@classicy/classicy';
 import { Unauthorized } from '../api';
 import { dockerPoll } from '../polls';
 import { useSharedPoll } from '../sharedPoll';

@@ -1,6 +1,10 @@
 # 移动端 / 小屏适配（iPhone · iPad）
 
-手机与平板访问面板时的布局与交互约定。实现集中在三处：断点层 `src/responsive.ts`、移动外壳 `src/mobile/`、样式作用域 `src/styles.css` 的「移动端 / 平板适配」段。
+> ⚠️ **历史文档 / 当前已失效（2026-12-17 第二、三档清理）**：
+> - 第二档删除了所有 `.classicy*` 内部类选择器（窗口 CSS 全屏化、桌面图标隐藏、菜单栏精简、平板尺寸约束、内容高度链等）。
+> - 第三档删除了所有 `html[data-wd-layout]` 响应式兼容规则（触屏字号 ≥16px、逐 app 窄屏重排、安全区、登录 / 对话框收口、touch-action 等）。
+>
+> 断点层 `src/responsive.ts` 与 `src/mobile/` 的 JS 外壳仍在，`<html data-wd-layout>` 属性照常写入，但 `styles.css` 里已无任何移动端 / 平板样式适配——各 App 在窄屏按桌面布局渲染，仅 `.sp-m-*` 首页外壳组件自身样式保留。要恢复本文方案，须在组件层用原生插槽 / 自绘 `sp-` 容器重构，不得再用 CSS 覆盖 Classicy 内部类或写 `data-wd-layout` hack。以下内容仅作历史方案记录。
 
 ## 1. 目标与断点
 

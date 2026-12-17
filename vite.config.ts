@@ -89,6 +89,10 @@ export default defineConfig(({ mode }) => {
   const backend = `http://127.0.0.1:${backendPort}`;
   return {
     base: './',
+    // Classicy 3.x+ 的资源用 new URL(..., import.meta.url) 引用，Vite 预打包会破坏路径
+    optimizeDeps: {
+      exclude: ['@classicy/classicy', '@classicy/appearance-platinum'],
+    },
     // 不启用 Vite 的 publicDir：静态资源统一由根 index.html 引用并打包进 assets/
     // （旧版零依赖前端 public/ 已移除，这里保持关闭以防误建目录导致产物混入无关文件）
     publicDir: false,

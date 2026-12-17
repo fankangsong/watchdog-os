@@ -1,4 +1,4 @@
-import { ClassicyControlGroup } from 'classicy';
+import { ClassicyControlGroup } from '@classicy/classicy';
 import type { HostInfo, TempItem } from '../api';
 import { fmtUptime, tempColor } from '../format';
 

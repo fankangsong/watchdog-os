@@ -7,7 +7,7 @@ import {
   ClassicyControlGroup,
   ClassicyWindow,
   useClassicyAboutMenu,
-} from 'classicy';
+} from '@classicy/classicy';
 import { fetchRunnerStatus, startRunnerBuild, stopRunnerBuild, Unauthorized } from '../api';
 import { usePolling } from '../hooks/usePolling';
 import { useAppOpen } from '../hooks/useAppOpen';

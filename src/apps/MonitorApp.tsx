@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react';
-import { ClassicyApp, ClassicyButton, ClassicyPopUpMenu, ClassicyTabs, ClassicyWindow, useClassicyAboutMenu } from 'classicy';
+import { ClassicyApp, ClassicyButton, ClassicyPopUpMenu, ClassicyTabs, ClassicyWindow, useClassicyAboutMenu } from '@classicy/classicy';
 import { Unauthorized } from '../api';
 import { monitorPoll } from '../polls';
 import { useSharedPoll } from '../sharedPoll';

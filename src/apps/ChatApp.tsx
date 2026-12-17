@@ -4,13 +4,12 @@ import {
   ClassicyAlert,
   ClassicyApp,
   ClassicyButton,
-  ClassicyIcons,
   ClassicyWindow,
   useClassicyAboutMenu,
   useClassicyContextualMenu,
   useClassicyEditMenu,
-} from 'classicy';
-import type { ClassicyMenuItem } from 'classicy';
+} from '@classicy/classicy';
+import type { ClassicyMenuItem } from '@classicy/classicy';
 import {
   deleteChatSession,
   fetchChatSessionMessages,
@@ -978,7 +977,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                           requestDelete(s);
                         }}
                       >
-                        <img src={ClassicyIcons.system.desktop.trashEmpty} alt="" />
+                        <span aria-hidden="true">✕</span>
                       </button>
                     </div>
                   ))

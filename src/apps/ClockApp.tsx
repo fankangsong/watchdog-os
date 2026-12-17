@@ -5,7 +5,7 @@ import {
   ClassicyPopUpMenu,
   ClassicyWindow,
   useClassicyAboutMenu,
-} from 'classicy';
+} from '@classicy/classicy';
 import { fetchServerTime } from '../api';
 import type { ServerTime } from '../api';
 import { useAppOpen } from '../hooks/useAppOpen';

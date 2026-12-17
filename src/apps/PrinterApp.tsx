@@ -8,7 +8,7 @@ import {
   type ClassicyTableColumn,
   ClassicyWindow,
   useClassicyAboutMenu,
-} from 'classicy';
+} from '@classicy/classicy';
 import {
   controlPrinterJob,
   printTestPage,

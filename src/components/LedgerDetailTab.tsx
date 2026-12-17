@@ -9,7 +9,7 @@ import {
   ClassicyWindow,
   type ClassicyPopUpMenuEntry,
   type ClassicyTableColumn,
-} from 'classicy';
+} from '@classicy/classicy';
 import {
   downloadLedgerTxnsCsv,
   fetchLedgerTxns,

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { dispatch, useAppManager } from 'classicy';
+import { dispatch, useAppManager } from '@classicy/classicy';
 import { homeIcons, isHomeVisible, primaryWindowId } from './shellModel';
 // 与桌面应用 / 登录页共用同一个产品图标，保持三处品牌一致。
 import watchdogIcon from '../assets/icons/watchdog.svg?no-inline';

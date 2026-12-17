@@ -1,4 +1,4 @@
-import { useAppManager } from 'classicy';
+import { useAppManager } from '@classicy/classicy';
 
 /**
  * 应用是否已启动（进入 classicy 运行列表，直到菜单 Quit）。

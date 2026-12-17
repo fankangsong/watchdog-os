@@ -36,8 +36,8 @@ import {
   dispatch,
   useClassicyAboutMenu,
   useClassicyContextualMenu,
-} from 'classicy';
-import type { ClassicyMenuItem, ClassicyTableColumn } from 'classicy';
+} from '@classicy/classicy';
+import type { ClassicyMenuItem, ClassicyTableColumn } from '@classicy/classicy';
 import { useViewport } from '../responsive';
 import {
   fetchArchiveCaps,

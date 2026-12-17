@@ -70,8 +70,8 @@ classicy 内置图标是**内联 PNG data URI**，不是 SVG。解析其 PNG IHD
 | 画布 | **16×16**，`viewBox="0 0 16 16"` | design-spec §7.4「工具栏图标 16px 档」 |
 | 渲染 | **1:1** 渲染在 16px（`.sp-tb-icon` 宽高 16px） | 缩放即糊，16 档没有缩小空间 |
 | 尺寸依据 | 按钮 20px 高（`--hig-button-height`）− 边框 2px − 内边距 2px = 16px 内容盒，图标恰好填满并随按钮 flex 行垂直居中；文字 12px，图标 ≤ 文字盒 | §3.2.2 规则 5 |
-| 颜色 | **双色，固定**：`N` = `#1b3d72`（深蓝描边）+ `b` = `#4a86d8`（蓝面），与对话气泡同一支蓝 | 固定色不走 `currentColor`——启用态按钮底是白（`.sp-toolbar .classicyButton:enabled { background: var(--color-white) }`），白面会与底色融成一色；改用蓝面保住「两个颜色」。代价是三态不再自动跟随，由 CSS 补（见下方 filter） |
-| 三态 | 启用原色 / 按下反白 / 禁用压灰 | classicy 按下态按钮底是 `--color-system-05`（#808080），深蓝描边和中灰底几乎同明度 → `brightness(0) invert(1)` 反白成剪影，顺带对齐按下态白字；禁用态 `grayscale(1) opacity(.5)`，避免禁用按钮上还挂着一个亮着的彩色图标 |
+| 颜色 | **双色，固定**：`N` = `#1b3d72`（深蓝描边）+ `b` = `#4a86d8`（蓝面），与对话气泡同一支蓝 | 固定色不走 `currentColor`：图标是独立像素画、与按钮面色解耦，不依赖 classicy 原生按钮的启用态配色；蓝面保证「两个颜色」在任何按钮底色下都成立。代价是三态不再自动跟随，由 CSS filter 补（见下方） |
+| 三态 | 启用原色 / 按下反白 / 禁用压灰 | 仅对自绘图标本身加 filter，不改按钮面色：按下 `brightness(0) invert(1)` 反白成剪影，顺带对齐按下态文字；禁用 `grayscale(1) opacity(.5)` 压灰，避免禁用按钮上还挂着一个亮着的彩色图标 |
 | 元素 | 同 32 档：仅 `<path>`、无 `<text>`、`crispEdges`、≥1px 透明边 | §7.4 / skills/pixelart |
 | 导入 | 同样必须 `?no-inline` | §6.2 |
 

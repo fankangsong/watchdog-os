@@ -1,4 +1,4 @@
-import { ClassicyControlGroup, ClassicyMeter } from 'classicy';
+import { ClassicyControlGroup, ClassicyMeter } from '@classicy/classicy';
 import type { Metrics, Processes } from '../api';
 import { fmtBytes, levelColor, CPU_COLOR, MEM_COLOR } from '../format';
 import { Gauge } from './Gauge';

@@ -16,8 +16,8 @@ import {
   ClassicyWindow,
   useAppManager,
   useClassicyAboutMenu,
-} from 'classicy';
-import type { ClassicyMenuItem } from 'classicy';
+} from '@classicy/classicy';
+import type { ClassicyMenuItem } from '@classicy/classicy';
 import {
   draftsDeleteAll,
   draftsDeleteByPath,

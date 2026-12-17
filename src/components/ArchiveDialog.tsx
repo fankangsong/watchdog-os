@@ -13,7 +13,7 @@ import {
   ClassicyPopUpMenu,
   ClassicyProgressBar,
   ClassicyWindow,
-} from 'classicy';
+} from '@classicy/classicy';
 import { ArchiveError, fsCompress, fsExtract } from '../api';
 import type { ArchiveCaps, ArchiveFormat, ArchivePhase, ArchiveProgress, ArchiveResult, FsEntry } from '../api';
 import { fmtBytes } from '../format';

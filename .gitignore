@@ -24,3 +24,5 @@ login.yaml
 
 # bank-ledger：银行流水原始数据、数据库与报表含个人信息，禁止入库
 bank-ledger
+data
+*.log

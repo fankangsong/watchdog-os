@@ -120,10 +120,10 @@ onBeforeClose={async () => (dirty ? await confirmDiscard() : true)}
 - 有标准文本输入的应用用 `useClassicyEditMenu(idPrefix)`；操作对象不是文本框（CodeMirror、终端、文件选择）才自建 Edit 组。
 - 帮助项（快捷键说明、使用提示）经 `useClassicyHelpMenu(appId, useMemo(items))` 注册，**不自建 Help 菜单**。
 - 快捷键在菜单项上声明；浏览器/终端本地拦截的项标 `nativeShortcut: true` 并按需 `disabled`。
-- **classicy 菜单渲染两条必修项**（Macintosh HD（原 Disk）实战教训，2026-10）：
+- **classicy 菜单渲染必修项**（Macintosh HD（原 Disk）实战教训，2026-10）：
   1. **勾选列一致性**：classicy 仅对 `checked !== undefined` 的项渲染 15px 勾选列——同一菜单内混用会导致标题左起点不齐（无勾选列项左移 21px）。含 `checked` 项的菜单必须给**所有**项显式声明 `checked`（不可用切换项写 `checked: false`）；无任何 checked 项的菜单则全部不声明。
-  2. **菜单不折行**：classicy 菜单项默认 `flex-wrap: wrap`，下拉宽度受顶级项宽度约束（仅 `min-width: 180px` 兜底），长标题/快捷键超出即折行——Mac 菜单从不折行、只应变宽。按菜单项 id 前缀覆盖：`li[id^="<前缀>-"] { flex-wrap: nowrap } li[id^="<前缀>-"] > p { white-space: nowrap }`。
-  3. **快捷键须真实绑定**：classicy 的 `keyboardShortcut` 仅作展示、不自动生效（不同于 TerminalApp 的 `nativeShortcut` 浏览器拦截）。菜单声明了快捷键的应用必须自建 `keydown` 监听执行同一动作，并跳过输入框/编辑器焦点（避免劫持打字）。
+  2. **快捷键须真实绑定**：classicy 的 `keyboardShortcut` 仅作展示、不自动生效（不同于 TerminalApp 的 `nativeShortcut` 浏览器拦截）。菜单声明了快捷键的应用必须自建 `keydown` 监听执行同一动作，并跳过输入框/编辑器焦点（避免劫持打字）。
+- 菜单项折行、勾选列渲染等视觉表现沿用 classicy + appearance-platinum 原生样式，不做 CSS 覆盖。
 
 ---
 
@@ -135,7 +135,7 @@ onBeforeClose={async () => (dirty ? await confirmDiscard() : true)}
 |---|---|---|
 | 命令按钮 | `ClassicyButton` | 裸 `<button>` |
 | 图标工具按钮 | `ClassicyBevelButton bevelWidth="small" square icon=…` 包 `ClassicyBalloonHelp` | 用 emoji/文字模拟图标按钮 |
-| 窗口操作按钮带 | 内容区首部的浅色容器带（`--color-system-01` 底 + 1px 分隔线）+ `ClassicyButton` push 文字按钮（§3.2：白色按钮面、HIG 12px 间距、12px 文字） | 按钮裸露在内容流第一行 / `ClassicyButtonToolbar` 容器 / icon 按钮进按钮带 |
+| 窗口操作按钮带 | 内容区首部的浅色容器带（`--color-system-01` 底 + 1px 分隔线）+ `ClassicyButton` push 文字按钮（§3.2：原生按钮面色、HIG 12px 间距、12px 文字） | 按钮裸露在内容流第一行 / `ClassicyButtonToolbar` 容器 / icon 按钮进按钮带 |
 | 模式切换工具组（调色板） | `ClassicyButtonToolbar` + `ClassicyButtonToolbarGroup size="small"` + `ClassicyBevelButton square`（组内间距 ~4px） | 用 push 按钮表达模式切换 |
 | 单行文本 | `ClassicyInput`（`labelTitle`/`labelPosition`/`placeholder`/`onEnterFunc`） | 裸 `<input>` |
 | 多行文本 | `ClassicyInput` textarea 形态或终端/编辑器用专用组件 | — |
@@ -183,71 +183,38 @@ onBeforeClose={async () => (dirty ? await confirmDiscard() : true)}
 | 1 | 位置 | 内容区首部的**浅色容器带**；按钮不得裸露在内容流第一行（无容器的做法已否决） |
 | 2 | 容器带尺寸 | 高度 ~32px（按钮 20px + 上下 6px padding），全宽，`flex: 0 0 auto` |
 | 3 | 容器带配色 | 背景 `--color-system-01`（浅灰）；底边 1px `--color-system-05` 分隔线；左右 padding ~10px |
-| 4 | 按钮类型 | 一律 push **文字**按钮（`ClassicyButton`），动词短词；范本：`Undo` `Clear` `Resize` `Save…` `Export` |
-| 4b | 按钮面色 | 按钮面 = `--color-white`（**亮于容器带**，形成「亮按钮 / 浅带」层次）；`:active`（按下加深）保留 classicy 默认，**不得覆盖**（选择器写 `:enabled:not(:active)`）；`:disabled` 按规则 10 覆盖 |
+| 4 | 按钮类型 | 一律 push **文字**按钮（`ClassicyButton`），动词短词；范本：`Undo` `Clear` `Resize` `Save…` `Export`。按钮面色、按下态、禁用态一律沿用 classicy + appearance-platinum 原生样式，**不覆盖** |
 | 5 | 按钮尺寸 | **标准按钮**：保留 classicy 默认 58px 最小宽（`--hig-button-min-width`）与 HIG 8px 水平内边距（`--hig-button-text-padding`）；文字 12px（Platinum 经典 appFont 字号）；**禁止** `min-width: 0` 收窄或 `buttonSize="small"`（9.3px 过小） |
 | 6 | 排布 | 单排左对齐，按钮间距 = `var(--hig-button-gap-h)`（12px）；语义分组靠顺序表达，不加分组分隔符；行内同基线同高度。**必须 `margin: 0`**——classicy 按钮默认带 6px 外边距，与 gap 叠加会变成 18px |
 | 7 | default 环 | 仅当带内存在明确主操作时使用（范本 `Export`）；导航等无主操作的不设 |
 | 8 | icon 按钮 | `ClassicyBevelButton square` 等 icon 按钮**禁入按钮带**（仅用于模式/格式切换工具组，见 §3.1） |
-| 8b | 按钮内嵌前置图标 | 允许：push 文字按钮可带 16px 前置小图标（位于文本左侧、垂直居中、间距 ~5px，`.sp-tb-icon`）。图标为**像素画双色、固定配色**：深蓝 `#1b3d72` 描边 + 蓝 `#4a86d8` 面（与气泡同一支蓝；不用白面——启用态按钮底色即白，白面会与底色融合成一色）。固定色不跟随文字三态，故三态由 CSS filter 补：按下 `brightness(0) invert(1)` 反白成剪影（按下态按钮底是 #808080，深蓝描边会糊掉）、禁用 `grayscale(1) opacity(.5)` 压灰。语义与按钮动词一致，图标是文字陪衬，不把按钮变成 icon 按钮。现有用例：Macintosh HD 的 Back / Up / Favorites（制作流程见 icon-pipeline.md §1.2） |
+| 8b | 按钮内嵌前置图标 | 允许：push 文字按钮可带 16px 前置小图标（位于文本左侧、垂直居中、间距 ~5px，`.sp-tb-icon`）。图标为**像素画双色、固定配色**：深蓝 `#1b3d72` 描边 + 蓝 `#4a86d8` 面（与气泡同一支蓝）。固定色不跟随文字三态，故仅对**自绘图标本身**用 CSS filter 补三态：按下 `brightness(0) invert(1)` 反白成剪影、禁用 `grayscale(1) opacity(.5)` 压灰——不碰按钮面色。语义与按钮动词一致，图标是文字陪衬，不把按钮变成 icon 按钮。现有用例：Macintosh HD 的 Back / Up / Favorites（制作流程见 icon-pipeline.md §1.2） |
 | 9 | 右端上下文（可选） | 按信息密度取舍：右对齐、小一号等宽字体（~11px）、超长省略号；不放可交互控件 |
-| 10 | 禁用态 | **Platinum 正宗化，不直接用 classicy 默认**：classicy 的 `:disabled` 会把按钮面退化为 `--color-system-03`（与旧条带同色、糊成一片）+ `--color-system-05` 灰边框；必须覆盖为**黑边框 + 容器带同色面（`--color-system-01`）+ 灰字 + 扁平（无 bevel）**——对齐真实 Mac OS 9 禁用钮（保留框，以扁平和灰字表达禁用） |
 
-#### 3.2.3 标准实现模板（可直接复制）
+#### 3.2.3 标准实现模板（按钮带）
 
 ```tsx
-<ClassicyWindow id={`${prefix}-main`} appId={appId} title="…" scrollable={false} appMenu={appMenu}>
-  {/* contents：flex column；工具栏带为首个元素，不随内容滚动 */}
+<ClassicyWindow id={`${prefix}-main`} appId={appId} title="…" appMenu={appMenu}>
+  {/* 工具栏带为窗口内容区首个元素 */}
   <div className="sp-toolbar">
     <ClassicyButton disabled={!canBack} onClickFunc={goBack}>Back</ClassicyButton>
     <ClassicyButton disabled={!canUp} onClickFunc={goUp}>Up</ClassicyButton>
   </div>
-  {/* 内容区（flex: 1 可滚动）… */}
+  {/* 内容区… */}
 </ClassicyWindow>
 ```
 
-```css
-/* 高度链前提：禁窗口级滚动 + ContentsInner 钉为 flex column（见 §4.1） */
-#<win> > .classicyWindowContents { overflow: hidden; }
-#<win> .classicyWindowContentsInner { display: flex; flex-direction: column; overflow: hidden; }
-/* ① 容器带（共享类 .sp-toolbar，Macintosh HD / WatchDog OS 已在用）：浅灰底 + 1px 分隔线，
-      全宽，高 ~32px，不参与滚动；右端状态可加 .sp-toolbar-status（margin-left:auto） */
-.sp-toolbar {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--hig-button-gap-h);
-  padding: 6px 10px;
-  background: var(--color-system-01);
-  border-bottom: var(--window-border-size) solid var(--color-system-05);
-}
-/* ② 按钮：HIG 12px 间距 + 标准按钮（58px 最小宽）+ 12px 文字；
-      margin:0 清除默认 6px 外边距（否则与 gap 叠加成 18px）；
-      白色按钮面亮于浅灰带 */
-.sp-toolbar .classicyButton { margin: 0; font-size: 12px; }
-.sp-toolbar .classicyButton:enabled:not(:active) { background-color: var(--color-white); }
-/* ③ 禁用态 Platinum 正宗化：黑框 + 带同色面 + 灰字 + 扁平 */
-.sp-toolbar .classicyButton:disabled { background-color: var(--color-system-01); border-color: var(--color-black); color: var(--color-system-05); }
-/* ④ 带内 PopUpMenu（WatchDog OS 刷新间隔即此用法）：classicy 默认 width:100% + flex-grow:2，
-      在 flex 带中会以整带宽为基础尺寸挤爆其他项（标签/按钮文字换行）——必须覆盖为
-      内容定宽 + 不收缩；高度对齐按钮保持带高一致 */
-.sp-toolbar > * { flex: 0 0 auto; }
-.sp-toolbar .classicyPopUpMenuWrapper { width: auto; }
-.sp-toolbar .classicyPopUpMenu { flex-grow: 0; width: 72px; height: var(--hig-button-height); }
-```
-
-> 选择器中的窗口定位 `#<win>` = `#{appId}_{windowId}`（点号转义，如 `#srv-finder\.app_fm-main`）。
+按钮面色 / 按下态 / 禁用态、PopUpMenu 尺寸与外观均为 classicy + appearance-platinum 原生样式。
+⚠️ 第二档清理（2026-12-17）删除了所有 Classicy 内部类选择器：窗口内容高度链、`scrollable={false}` 补偿、按钮 `margin:0` 等覆盖均不再存在。工具栏带的浅灰底 / 分隔线 / 间距（`sp-toolbar` 自身样式）仍保留，但**带不随内容滚动、表格撑满窗口**等高度链行为已失效，需在组件层用原生插槽 / 自绘 `sp-` 容器重构。
 
 #### 3.2.4 检查清单（新应用落地时逐项过）
 
 - [ ] 按钮在内容区首部的**浅色容器带**内，不裸露在内容流第一行
 - [ ] 容器带：`system-01` 浅灰底 + 1px `system-05` 底部分隔线 + 左右 ~10px padding
 - [ ] 按钮为标准 push 文字按钮（58px 最小宽 + 12px 文字），间距 = `--hig-button-gap-h`，`margin: 0`，**不收缩**（`flex: 0 0 auto`，文字不换行）
-- [ ] 带内 PopUpMenu 已覆盖 `width: 100%`/`flex-grow: 2` 默认值（内容定宽，不挤爆其他项）
-- [ ] 按钮面白色（亮于带）；`:active` 不被覆盖
-- [ ] 禁用态为「黑框 + 带同色面 + 灰字 + 扁平」，不与内容糊成一片
+- [ ] 按钮面色 / 按下态 / 禁用态 / PopUpMenu 尺寸均为 classicy + appearance-platinum 原生样式，无 CSS 覆盖
 - [ ] 无 icon 按钮；无 default 环（除非带内有明确主操作）
-- [ ] `scrollable={false}` + ContentsInner flex 钉死，带不随内容滚动、横向滚动条贴窗口底
+- [ ] （第二档清理后失效）`scrollable={false}` + ContentsInner flex 钉死的方案已删除，带不随内容滚动等高度链行为需组件层重构
 
 ### 3.3 默认按钮与对话框按钮行（HIG）
 
@@ -409,16 +376,14 @@ status bar（左：上下文状态；右：全局信息）
 
 | 用途 | 变量/字号 |
 |---|---|
-| UI 正文 / 全局基线 | `var(--ui-font)`，默认 12px；次要/辅助文字最小 11px。`html/body/#root` 以 `--sp-ui`（无衬线 + 中文回落）做基线，杜绝未声明字体的元素继承浏览器默认衬线 |
-| 窗口标题 | `var(--ui-font)`（无衬线，classicy 标题栏）；**不再**用 `--header-font`（AppleGaramond serif）|
+| UI 正文 / 全局基线 | `var(--ui-font)`（classicy / 外观包原生提供，含 Charcoal 等系统字体），默认 12px；次要/辅助文字最小 11px。`html/body/#root` 以 `--sp-ui`（无衬线 + 中文回落）做基线，杜绝未声明字体的元素继承浏览器默认衬线 |
+| 窗口标题 | `var(--ui-font)`（classicy 标题栏原生字体）|
 | 等宽（日志、ID、技术值） | `var(--sp-mono)`（本项目自绘控件统一栈，含中文回落；见 §7.2 变量说明） |
 | 数值/时间强调 | 系统字号加大一档（World Clock 的时间列模式） |
 | 像素字体 Silkscreen | **仅品牌标识**：登录页品牌名 24/16px、窗口标题 16px、移动首页标题 16px（均为 8 的倍数） |
 
-- 不引入**在线** Web 字体（不得依赖 CDN 或外部网络请求）；确需特殊字体时把 woff2 入库到 `src/assets/fonts/`（随附许可证），并用 `sp-` 选择器限定使用范围。
-- **中文回落**：`:root` 定义 `--cjk-font`（PingFang SC / 微软雅黑 / Noto Sans CJK 等系统字体，简体优先），项目自绘 `sp-` 控件统一用它补齐中文，避免各端浏览器默认 fallback 字面不一；`--sp-mono` 是统一等宽栈（拉丁 Menlo/Consolas/Courier + `--cjk-font` + monospace），所有自绘等宽文本一律用它，不再散写字体栈。
-- classicy 的 `--ui-font`/`--mono-font` 等由 Appearance 面板用户可选、以内联样式注入桌面根，其字体栈末尾自带 generic family，中文天然回落到系统字体——**不要**用 `!important` 覆盖它们（会破坏用户的字体选择功能）；只治理本项目自绘的 `sp-` 控件。
-- **统一无衬线**：classicy 的 `--body-font`（Geneva,serif）/ `--header-font`（AppleGaramond,serif）默认是衬线栈，且部分组件（`.classicyTable`、`.classicyIcon p`、About/Apple Guide 等）显式用它们 → 非经典 Mac 平台落到 generic serif，出现衬线。处理方式：① 根基线 `--sp-ui` 让未声明字体的元素走无衬线；② `styles.css` 用与 classicy 同等选择器把上述组件改回 `var(--ui-font)`（用户 Appearance 可选，Charcoal/Chicago/Geneva 均 sans-serif，用户主动选 AppleGaramond 才为衬线）；**不加 `!important`、不改 classicy 变量本身**。
+- **字体来源**：classicy + `@classicy/appearance-platinum` 由 `classicy-platinum.fonts.css` 自带 Charcoal / Geneva 等 Platinum 系统字体，组件字体走外观包原生变量（`--ui-font` 等），由 Appearance 面板用户可选、以内联样式注入桌面根——**不要**用 `!important` 或选择器覆盖它们（会破坏外观包与用户的字体选择）。不引入在线 Web 字体（不得依赖 CDN 或外部网络请求）；确需特殊字体时把 woff2 入库到 `src/assets/fonts/`（随附许可证），并用 `sp-` 选择器限定使用范围。
+- **中文回落**：`:root` 定义 `--cjk-font`（PingFang SC / 微软雅黑 / Noto Sans CJK 等系统字体，简体优先），项目自绘 `sp-` 控件统一用它补齐中文，避免各端浏览器默认 fallback 字面不一；`--sp-mono` 是统一等宽栈（拉丁 Menlo/Consolas/Courier + `--cjk-font` + monospace），所有自绘等宽文本一律用它，不再散写字体栈。这些变量只服务于自绘控件，不覆盖 classicy 的字体变量。
 - 像素字体（Silkscreen，OFL 1.1）字号必须取 **8 的倍数**——非整数倍会让字形落在半像素上被插值糊掉；同时**不加 `text-shadow`**（投影落在像素格之间，会毁掉方块边）。说明性文字（如登录页副标题）用 UI 字体，不占像素字族。
 - **字号下限 11px**：正常文本不得小于 11px（10px 中文/等宽在常见 DPI 下发虚）；像素字体按 8 的倍数例外。
 - **编辑器/终端字体**（用户可选，Phase 4）：`EDITOR_FONTS` / 终端 `FONT_FAMILIES` 的**存储值不变**（白名单精确匹配、服务端 ≤64 字符、既有测试依赖），中文回落只在渲染边界拼接——编辑器 `CodeEditor.tsx` 的 `fontExtension`、终端 `TerminalApp.tsx` 传入 xterm 处，统一用 `src/fontStacks.ts` 的 `withCjkFallback()`。终端必须用**字面字体名**：xterm 以 `ctx.font = '<size>px <fontFamily>'` 量字宽，canvas 不解析 CSS `var()`。双宽已在 headless Chrome 实测：CJK 字宽 < 2×等宽单元格，不越列。
@@ -483,7 +448,7 @@ status bar（左：上下文状态；右：全局信息）
 - [ ] 有标准文本输入 → `useClassicyEditMenu(idPrefix)`；帮助项 → `useClassicyHelpMenu`
 - [ ] 主窗口 `initialSize` 合理 + `minimumSize`；窗口 id 稳定且不含用户内容；多实例 id 派生
 - [ ] 窗口结构 = 工具栏带（内容区首部浅色容器带，§3.2，可选）/ 内容 / 状态栏三段式；数据分区用 `ClassicyControlGroup`；主从用 `ClassicySplitView`
-- [ ] 若用窗口操作按钮带：逐项过 §3.2.4 检查清单（浅色容器带 + 分隔线、白色按钮面、HIG 间距、禁用态正宗化）
+- [ ] 若用窗口操作按钮带：逐项过 §3.2.4 检查清单（浅色容器带 + 分隔线、原生按钮面色、HIG 间距，不覆盖按钮视觉）
 - [ ] 数据视图三态齐全（空/加载/错误保留旧数据）；错误进状态栏不进 alert
 - [ ] 表格列定义 `useMemo`；单选高亮名称标签；行内操作仅选中行出现且 `stopPropagation`；双击/Enter 激活
 - [ ] 对话框 = `modal` + `ClassicyForm layout="dialog"` + `FormButtonRow`；唯一 `isDefault` 在最右；Enter/Escape 生效
@@ -500,7 +465,7 @@ status bar（左：上下文状态；右：全局信息）
 | 禁止 | 原因 / 替代 |
 |---|---|
 | 裸 HTML `<button>/<input>/<select>/<table>` | 用对应 `Classicy*` 组件 |
-| 窗口操作按钮裸露在内容流第一行 / 用 icon 按钮 / 带底色工具栏容器 | §3.2 范本：内容区首部浅色容器带、push 文字按钮、白色按钮面 |
+| 窗口操作按钮裸露在内容流第一行 / 用 icon 按钮 / 带底色工具栏容器 | §3.2 范本：内容区首部浅色容器带、push 文字按钮、原生按钮面色 |
 | 自绘弹窗、`window.confirm/alert` | `ClassicyWindow modal` / `ClassicyAlert` |
 | 组件内写死颜色/字号/间距 | 主题 CSS 变量 + HIG 变量 |
 | 同一区域多个默认按钮 / 无默认按钮 | 每可视区域恰好一个 `isDefault` |

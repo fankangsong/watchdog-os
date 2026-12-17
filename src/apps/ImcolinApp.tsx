@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ClassicyApp, ClassicyButton, ClassicyButtonToolbar, ClassicyButtonToolbarGroup, ClassicyIcons, ClassicyWindow, useClassicyAboutMenu } from 'classicy';
+import { ClassicyApp, ClassicyButton, ClassicyButtonToolbar, ClassicyButtonToolbarGroup, ClassicyIcons, ClassicyWindow, useClassicyAboutMenu } from '@classicy/classicy';
 import { quitMenuItem } from '../quitMenuItem';
 
 const APP_ID = 'srv-imcolin.app';

@@ -24,13 +24,13 @@ import {
   ClassicyFileSystemEntryFileType,
   ClassicyIcons,
   registerClassicyFileSystemAdapter,
-} from 'classicy';
+} from '@classicy/classicy';
 import type {
   ClassicyFileSystemEntry,
   ClassicyFileSystemJournalEntry,
   ClassicyFileSystemReconcileResult,
-} from 'classicy';
-import { dispatch, useClassicyFileSystem, useAppManager } from 'classicy';
+} from '@classicy/classicy';
+import { dispatch, useClassicyFileSystem, useAppManager } from '@classicy/classicy';
 import { useEffect } from 'react';
 import { fsDelete, fsList, fsMkdir, fsWrite } from './api';
 

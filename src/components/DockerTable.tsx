@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ClassicyTable, type ClassicyTableColumn } from 'classicy';
+import { ClassicyTable, type ClassicyTableColumn } from '@classicy/classicy';
 import type { DockerContainer, DockerState } from '../api';
 import { levelColor } from '../format';
 

@@ -1,4 +1,4 @@
-import { dispatch, useAppManager } from 'classicy';
+import { dispatch, useAppManager } from '@classicy/classicy';
 import homeIcon from '../assets/icons/home.svg?no-inline';
 import { closeAllActions, isHomeVisible } from './shellModel';
 
