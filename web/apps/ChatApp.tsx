@@ -1,16 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import {
   ClassicyAlert,
   ClassicyApp,
-  ClassicyBevelButton,
-  ClassicyButton,
-  ClassicyButtonToolbar,
-  ClassicyButtonToolbarGroup,
-  ClassicyDisclosure,
-  ClassicyListBox,
-  ClassicyScrollArea,
-  ClassicyTextEditor,
   ClassicyWindow,
   useClassicyAboutMenu,
   useClassicyContextualMenu,
@@ -43,9 +35,6 @@ import { MarkdownPreview } from '../ui/MarkdownPreview';
 // --classicy-icon-mask: url(...)，而 Vite 内联 SVG 时会把双引号换成单引号，
 // 导致 CSS 无引号 url() 非法、自定义属性被浏览器丢弃，遮罩失效。
 import chatIcon from '../assets/icons/chat.svg?no-inline';
-import sidebarIcon from '../assets/icons/fm-sidebar.svg?no-inline';
-import newChatIcon from '../assets/icons/chat-new.svg?no-inline';
-import deleteIcon from '../assets/icons/chat-delete.svg?no-inline';
 
 const APP_ID = 'srv-chat.app';
 const APP_NAME = 'Chat';
@@ -209,7 +198,7 @@ function sessionLabelUnits(label: string): number {
   return units;
 }
 
-/** 过长会话标题按显示宽度截断并追加省略号，避免 ClassicyListBox 内容溢出出现横向滚动条 */
+/** 过长会话标题按显示宽度截断并追加省略号，避免会话列出现横向滚动条 */
 function truncateSessionLabel(label: string, maxUnits = 30): string {
   if (sessionLabelUnits(label) <= maxUnits) return label;
   let units = 0;
@@ -273,15 +262,12 @@ function reconcileRun(
   return userIdx >= 0 ? bubbles : [...bubbles, run.userBubble, run.aiBubble];
 }
 
-/** 工具调用时间线：折叠列表，每步显示名称+状态+耗时，可展开入参/结果详情 */
+/** 工具调用时间线：Platinum 凹陷白格；每步 12px 状态灯 + 名称 + 状态/耗时，详情可展开 */
 function ToolTimeline({ steps, live }: { steps: ToolStep[]; live: boolean }) {
   const running = steps.some((s) => s.status === 'running');
   return (
-    <ClassicyDisclosure
-      className="wd-chat-disclosure"
-      label={`Tool Calls · ${steps.length}${running && live ? ' · Running' : ''}`}
-      labelSize="small"
-    >
+    <details className="wd-chat-disclosure wd-chat-tools-block">
+      <summary>Tool Calls · {steps.length}{running && live ? ' · Running' : ''}</summary>
       <div className="wd-chat-tools">
         <div className="wd-chat-tools-list">
           {steps.map((s, i) => {
@@ -290,46 +276,45 @@ function ToolTimeline({ steps, live }: { steps: ToolStep[]; live: boolean }) {
                 ? `${Math.max(1, Math.round((s.endedAt - s.startedAt) / 100) / 10)}s`
                 : undefined;
             return (
-              <div key={`${s.key}-${i}`} className={`wd-chat-tools-step ${s.status}`}>
+              <div key={`${s.key}-${i}`} className={`wd-chat-tools-step ${s.status}${i === steps.length - 1 ? ' last' : ''}`}>
+                <span className="wd-chat-tools-mark" aria-hidden="true" />
                 <span className="wd-chat-tools-step-name">{s.name}</span>
                 <span className="wd-chat-tools-step-state">
                   {s.status === 'running' ? 'Running…' : s.status === 'error' ? 'Error' : dur ?? 'Done'}
                 </span>
-                {(s.args || s.result || s.detail) && (
-                  <ClassicyDisclosure
-                    className="wd-chat-tools-detail"
-                    label="Details"
-                    labelSize="small"
-                  >
-                    {s.args && (
-                      <>
-                        <div className="wd-chat-tools-detail-label">Arguments</div>
-                        <pre>{s.args}</pre>
-                      </>
-                    )}
-                    {s.result && (
-                      <>
-                        <div className="wd-chat-tools-detail-label">Result</div>
-                        <pre>{s.result}</pre>
-                      </>
-                    )}
-                    {s.detail && (
-                      <>
-                        <div className="wd-chat-tools-detail-label">Event</div>
-                        <pre>{s.detail}</pre>
-                      </>
-                    )}
-                  </ClassicyDisclosure>
-                )}
               </div>
             );
           })}
+          {steps.map((s, i) =>
+            s.args || s.result || s.detail ? (
+              <details key={`${s.key}-${i}-details`} className="wd-chat-disclosure wd-chat-tools-detail">
+                <summary>Details</summary>
+                {s.args && (
+                  <>
+                    <div className="wd-chat-tools-detail-label">Arguments</div>
+                    <pre>{s.args}</pre>
+                  </>
+                )}
+                {s.result && (
+                  <>
+                    <div className="wd-chat-tools-detail-label">Result</div>
+                    <pre>{s.result}</pre>
+                  </>
+                )}
+                {s.detail && (
+                  <>
+                    <div className="wd-chat-tools-detail-label">Event</div>
+                    <pre>{s.detail}</pre>
+                  </>
+                )}
+              </details>
+            ) : null
+          )}
         </div>
       </div>
-    </ClassicyDisclosure>
+    </details>
   );
 }
-
 
 /** 用量卡片三态：loading / error（含未配置降级）/ ok */
 interface UsageCard<T> {
@@ -402,10 +387,11 @@ function UsageBigmodelCard({ state }: { state: UsageCard<BigmodelBalance> }) {
 }
 
 /**
- * 聊天应用：经后端 /api/chat/* 代理调用 Hermes。
+ * 聊天应用：经后端 /api/chat/* 代理调用 Hermes。UI 结构 1:1 移植 demo/platinum-ui/chat.html
+ * （原生按钮/列表/折叠区/输入域 + 项目自有 wd-* 样式，主题色字号全部走 Classicy token）；
+ * 顶部只保留桌面系统菜单栏，窗口内不再绘制应用菜单条。
  * 发送走 OpenAI 兼容 /api/chat/completions（无状态协议，前端全量重传 messages）；
- * 会话列表/历史以 hermes 服务端 Sessions API 为准（/api/chat/sessions* 代理），
- * 本地不做持久化——currentId=null 表示尚未关联服务端会话的新会话。
+ * 会话列表/历史以 hermes 服务端 Sessions API 为准，本地不做持久化。
  */
 export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
@@ -500,14 +486,13 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   const { showContextMenu } = useClassicyContextualMenu();
 
   // 自动滚动：用户上滚（离底超过阈值）时暂停拉底，回到底部附近自动恢复
-  const listRef = useRef<HTMLElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const modelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const effortBtnRef = useRef<HTMLButtonElement | null>(null);
   const stickRef = useRef(true);
 
   // 聊天内容支持选中复制（classicy 桌面容器全局 user-select:none，消息区经 wd-selectable 放开）：
-  // - 键盘 ⌘C 为 nativeShortcut，浏览器原生复制选区，无需拦截；
-  // - Edit 菜单 Copy 与右键 Copy 共用 chatSelectionText——消息区内有选区时直接复制，
-  //   **不抢焦点**（classicy 默认实现会先把焦点移回最后操作的文本框，破坏消息区选区）；
-  // - 无选区时 Edit 菜单 Copy 回落 classicy 默认行为（聚焦输入框复制）。
   /** 取消息区内的文本选区（无选区或选区不全在消息区时返回 null） */
   const chatSelectionText = useCallback((): string | null => {
     const sel = window.getSelection();
@@ -543,7 +528,6 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
 
   // 消息区右键 Copy：classicy 窗口 onContextMenu 会 preventDefault 吞掉浏览器原生菜单，
   // 且本窗口未传 contextMenu（窗口级菜单为空）——自建单项菜单补上复制入口。
-  // preventDefault 同时经 classicy 的 defaultPrevented 早退抑制窗口级菜单，互不干扰。
   const listContextMenu = useMemo<ClassicyMenuItem[]>(
     () => [
       {
@@ -622,6 +606,14 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     if (el && stickRef.current) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
+  // 自增高输入域：跟 demo 一样按内容长高，超过 120px 后自身滚动（border-box 补 2px）
+  useEffect(() => {
+    const ta = inputRef.current;
+    if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = `${Math.min(ta.scrollHeight + 2, 120)}px`;
+  }, [input, state]);
+
   // 等待态秒表：每秒刷新「已用 Ns」；等待态结束或组件卸载时清理定时器
   useEffect(() => {
     if (thinkStart === null) return;
@@ -654,9 +646,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     }
   }, [handleLogout]);
 
-  // 就绪后自动拉取一次会话列表：sessions 窗口常驻渲染树，app 打开时 classicy 会把所有
-  // 已注册窗口置为可见（见 AGENTS.md 注意事项 11），首屏即能看到列表窗——若不主动加载，
-  // 窗口会一直停在「No sessions」空态，直到用户从菜单重开才触发 loadSessions。
+  // 就绪后自动拉取一次会话列表
   useEffect(() => {
     if (state === 'ready') void loadSessions();
   }, [state, loadSessions]);
@@ -920,6 +910,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     setSlashOpen(false);
     setSlashQuery('');
     stickRef.current = true;
+    requestAnimationFrame(() => inputRef.current?.focus());
   }, [applyCurrentId, applyViewRunKey]);
 
   /** 用量 Dashboard：并发拉取各家平台，卡片互不影响；Unauthorized 冒泡走统一登出 */
@@ -947,8 +938,6 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     setUsageOpen(true);
     void loadUsage();
   }, [loadUsage]);
-
-
 
   /** 确认后删除服务端会话；该会话有运行中的流则一并中止；删除当前会话时回到空会话 */
   const doDelete = useCallback(
@@ -982,7 +971,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     [applyCurrentId, bumpRuns, handleLogout]
   );
 
-  /** 行内删除图标：弹确认框（确认后 doDelete） */
+  /** 删除图标：弹确认框（确认后 doDelete） */
   const requestDelete = useCallback(
     (s: HermesSession) => {
       setAlert({
@@ -1020,13 +1009,10 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     setSlashQuery('');
     setSlashIndex(0);
     // 点击列表项后把焦点还给输入框，便于继续输入参数
-    requestAnimationFrame(() => {
-      const ta = document.getElementById('chat-composer-input') as HTMLTextAreaElement | null;
-      ta?.focus();
-    });
+    requestAnimationFrame(() => inputRef.current?.focus());
   };
 
-  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).tagName !== 'TEXTAREA') return;
     // 补全面板打开时：↑↓ 选中，Enter/Tab 采纳（不发送），Esc 关闭
     if (slashOpen) {
@@ -1153,10 +1139,24 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     [reasoningEffort]
   );
 
+  const openPopup = useCallback(
+    (items: ClassicyMenuItem[], btn: HTMLButtonElement | null) => {
+      const r = btn?.getBoundingClientRect();
+      showContextMenu(items, [r?.left ?? 0, r ? r.bottom + 2 : 0]);
+    },
+    [showContextMenu]
+  );
+
+  // 除正在查看的会话外，还有后台流在跑 → 工具条右端呼吸点
+  const backgroundRunning = useMemo(
+    () => [...runsRef.current.values()].some((r) => r.running && r.sessionId !== currentId),
+    // runsVersion 变化驱动重算
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [runsVersion, currentId]
+  );
+
   return (
     <ClassicyApp id={APP_ID} name={APP_NAME} icon={ICON} defaultWindow="chat-main">
-      {/* 会话列表与对话合并进同一窗口：左侧会话侧栏 + 右侧对话区（classicy 0.79 的
-          「app 打开即显示所有已注册窗口」机制不再涉及第二个窗口，无抢焦点问题）。 */}
       <ClassicyWindow
         id="chat-main"
         title={APP_NAME}
@@ -1172,249 +1172,284 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         minimumSize={[600, 380]}
         appMenu={appMenu}
       >
-        {state !== 'ready' ? (
-          // 未启用 / 不可达：窗口内提示，不渲染会话与输入区（对齐 TerminalApp 处理模式）
-          <div className="wd-chat-disabled">
-            {state === 'loading' ? 'Connecting To Hermes…' : 'Hermes Is Disabled Or Unreachable'}
-            {state === 'unavailable' && (
-              <>
-                <div className="wd-chat-disabled-tip">
-                  {detail}
-                  <br />
-                  Make Sure The Server .env Enables The Chat Proxy (HERMES_ENABLED=true), Then Retry.
-                </div>
-                <ClassicyButton buttonSize="small" onClickFunc={loadStatus}>
-                  Retry
-                </ClassicyButton>
-              </>
-            )}
-          </div>
-        ) : (
-          <div className="wd-chat">
-            {/* Platinum 会话列（160px）：列表 + 列表下方 New/Delete 按钮行；显隐由对话区工具条图标切换。 */}
-            {sidebarOpen && (
-              <aside className="wd-chat-side">
-                <div className="wd-chat-side-header">
-                  <span className="wd-chat-side-title">Sessions</span>
-                  {!sessionsLoading && !sessionsError && serverSessions.length > 0 && (
-                    <span className="wd-chat-side-count">{serverSessions.length}</span>
-                  )}
-                </div>
-                <div className="wd-chat-sessions">
-                  {sessionsLoading ? (
-                    <div className="wd-chat-sess-empty">Loading…</div>
-                  ) : sessionsError ? (
-                    <div className="wd-chat-sess-empty">
-                      {sessionsError}
-                      <br />
-                      <ClassicyButton buttonSize="small" onClickFunc={() => void loadSessions()}>
-                        Retry
-                      </ClassicyButton>
-                    </div>
-                  ) : serverSessions.length === 0 ? (
-                    <div className="wd-chat-sess-empty">No Sessions Yet.</div>
-                  ) : (
-                    <ClassicyListBox
-                      id="chat-session-list"
-                      className="wd-chat-session-list"
-                      options={sessionOptions}
-                      selectionMode="single"
-                      selected={currentId ? [currentId] : []}
-                      onChangeFunc={(vals) => {
-                        if (vals[0]) void switchSession(vals[0]);
-                      }}
-                      onActivateFunc={(id) => void switchSession(id)}
-                      visibleRows={20}
-                    />
-                  )}
-                </div>
-                {/* Platinum 会话列：列表下方的独立按钮行，New 与 Delete 各 58px、间隔 12px。 */}
-                <div className="wd-chat-side-buttons">
-                  <ClassicyButton onClickFunc={newSession}>New</ClassicyButton>
-                  <ClassicyButton
-                    disabled={!selectedSession}
-                    title={
-                      selectedSession
-                        ? `Delete “${selectedSession.title || selectedSession.id}”`
-                        : 'Select A Session To Delete'
-                    }
-                    onClickFunc={() => {
-                      if (selectedSession) requestDelete(selectedSession);
+        <div className="wd-chat-ui">
+          {state !== 'ready' ? (
+            // 未启用 / 不可达：窗口内提示，不渲染会话与输入区
+            <div className="chat-disabled">
+              <svg className="chat-big-ico" width="32" height="32" viewBox="0 0 32 32" shapeRendering="crispEdges" aria-hidden="true">
+                <path fill="#000" d="M3 4h26v19H14l-6 5v-5H3z" />
+                <path fill="#fff" d="M4 5h24v17H13l-5 4v-4H4z" />
+                <path fill="#ccf" d="M5 6h22v15H12l-4 3v-3H5z" />
+                <path fill="#333399" d="M8 10h16v2H8zM8 14h13v2H8z" />
+              </svg>
+              <div className="chat-disabled-lead">
+                {state === 'loading' ? 'Connecting To Hermes…' : 'Hermes Is Disabled Or Unreachable'}
+              </div>
+              {state === 'unavailable' && (
+                <>
+                  <div className="chat-disabled-tip">
+                    {detail}
+                    <br />
+                    Make Sure The Server .env Enables The Chat Proxy (HERMES_ENABLED=true), Then Retry.
+                  </div>
+                  <button className="ghost" type="button" onClick={() => void loadStatus()}>Retry</button>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="wd-chat">
+              {/* Platinum 会话列（160px）：列表 + 列表下方 New/Delete 按钮行；显隐由对话区工具条图标切换。 */}
+              {sidebarOpen && (
+                <aside className="wd-chat-side" id="chat-side">
+                  <div className="wd-chat-side-header">
+                    <span className="wd-chat-side-title">Sessions</span>
+                    {!sessionsLoading && !sessionsError && serverSessions.length > 0 && (
+                      <span className="wd-chat-side-count">{serverSessions.length}</span>
+                    )}
+                  </div>
+                  <div
+                    className="wd-chat-sessions"
+                    onKeyDown={(e) => {
+                      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+                      e.preventDefault();
+                      const ids = sessionOptions.map((o) => o.value);
+                      const i = ids.indexOf(currentId ?? '');
+                      const next = ids[i + (e.key === 'ArrowDown' ? 1 : -1)];
+                      if (next) void switchSession(next);
                     }}
                   >
-                    Delete
-                  </ClassicyButton>
-                </div>
-              </aside>
-            )}
-            <div className="wd-chat-body">
-              {/* Platinum 终端窗口：Model/Thinking 弹出按钮独占一行工具条；侧栏隐藏时把
-                  New/Delete 暂放此处，保证列收起后功能仍可达。token 统计下移到状态栏。 */}
-              <div className="wd-chat-toolbar">
-                <ClassicyButtonToolbar size="small">
-                  <ClassicyButtonToolbarGroup>
-                    <ClassicyBevelButton
-                      icon={sidebarIcon}
-                      iconAlt={sidebarOpen ? 'Hide Sessions Sidebar' : 'Show Sessions Sidebar'}
-                      title={sidebarOpen ? 'Hide Sessions Sidebar' : 'Show Sessions Sidebar'}
-                      onClickFunc={toggleSidebar}
-                    />
-                  </ClassicyButtonToolbarGroup>
-                  {!sidebarOpen && (
-                    <ClassicyButtonToolbarGroup>
-                      <ClassicyBevelButton
-                        icon={newChatIcon}
-                        iconAlt="New Chat"
-                        title="New Chat"
-                        onClickFunc={newSession}
-                      />
-                      <ClassicyBevelButton
-                        icon={deleteIcon}
-                        iconAlt="Delete Session…"
-                        title={selectedSession ? `Delete “${selectedSession.title}”` : 'Select A Session To Delete'}
-                        disabled={!selectedSession}
-                        onClickFunc={() => selectedSession && requestDelete(selectedSession)}
-                      />
-                    </ClassicyButtonToolbarGroup>
-                  )}
-                  <ClassicyButtonToolbarGroup className="wd-chat-toolbar-models">
-                    <ClassicyBevelButton mode="popup" popupArrow="small" menuItems={modelMenuItems}>
-                      Model: {selectedModel?.model || modelOptions.model || '—'}
-                    </ClassicyBevelButton>
-                    <ClassicyBevelButton mode="popup" popupArrow="small" menuItems={effortMenuItems}>
-                      Thinking: {reasoningEffort || 'Default'}
-                    </ClassicyBevelButton>
-                  </ClassicyButtonToolbarGroup>
-                </ClassicyButtonToolbar>
-              </div>
-              <div
-                className="wd-chat-list-wrap wd-selectable"
-                onContextMenu={onListContextMenu}
-              >
-                <ClassicyScrollArea
-                  className="wd-chat-scroll"
-                  viewportRef={listRef}
-                  viewportClassName="wd-chat-list"
-                  onScroll={onListScroll}
-                >
-                  {historyLoading ? (
-                    <div className="wd-chat-empty">Loading Conversation…</div>
-                  ) : (
-                    messages.length === 0 && <div className="wd-chat-empty">Start A Conversation With Hermes.</div>
-                  )}
-                  {messages.map((b) => (
-                    <div key={b.id} className={`wd-chat-row ${b.role}`}>
-                      {b.at ? <div className="wd-chat-time">{fmtChatTime(b.at)}</div> : null}
-                      {b.tool && <div className="wd-chat-tool">{b.tool}</div>}
-                      {b.reasoning && (
-                        <ClassicyDisclosure
-                          className="wd-chat-disclosure"
-                          label="Reasoning"
-                          labelSize="small"
-                        >
-                          <div className="wd-chat-reasoning-body wd-selectable">{b.reasoning}</div>
-                        </ClassicyDisclosure>
-                      )}
-                      {b.tools && b.tools.length > 0 && (
-                        <ToolTimeline steps={b.tools} live={streaming && b.id === activeAiId} />
-                      )}
-                      {b.error ? (
-                        <div className="wd-chat-err">Failed To Send: {b.error}</div>
-                      ) : b.role === 'user' ? (
-                        <div className="wd-chat-user-text">{b.content}</div>
-                      ) : b.content ? (
-                        <MarkdownPreview source={b.content} />
-                      ) : b.id === activeAiId && thinkStart !== null ? (
-                        // 等待状态块：请求已发出但尚无可见正文
-                        <div className="wd-chat-thinking">
-                          <div className="wd-chat-thinking-title">
-                            Thinking · {thinkSec}s Elapsed
-                            <span className="wd-chat-thinking-caret">▌</span>
+                    {sessionsLoading ? (
+                      <div className="wd-chat-sess-empty">Loading…</div>
+                    ) : sessionsError ? (
+                      <div className="wd-chat-sess-empty">
+                        {sessionsError}
+                        <br />
+                        <button className="ghost" type="button" onClick={() => void loadSessions()}>Retry</button>
+                      </div>
+                    ) : serverSessions.length === 0 ? (
+                      <div className="wd-chat-sess-empty">No Sessions Yet.</div>
+                    ) : (
+                      <div className="listbox wd-chat-session-list" role="listbox" aria-label="Sessions" tabIndex={0}>
+                        {serverSessions.map((s) => (
+                          <div
+                            key={s.id}
+                            className={`sitem${currentId === s.id ? ' sel' : ''}`}
+                            role="option"
+                            aria-selected={currentId === s.id}
+                            title={s.title || s.id}
+                            onClick={() => void switchSession(s.id)}
+                          >
+                            {truncateSessionLabel(runningIds.has(s.id) ? `● ${s.title || s.id}` : s.title || s.id)}
                           </div>
-                          {thinkTool && <div className="wd-chat-thinking-tool">{thinkTool}</div>}
-                        </div>
-                      ) : (
-                        // 流式光标仅属于当前运行中的 AI 消息：历史中断轮次留下的空消息不显示
-                        streaming && b.id === activeAiId && <span className="wd-chat-cursor">▌</span>
-                      )}
-                    </div>
-                  ))}
-                </ClassicyScrollArea>
-              </div>
-              <div className="wd-chat-input">
-                <div className="wd-chat-composer" onKeyDown={onKeyDown}>
-                  {slashOpen && (
-                    <div className="wd-chat-slash">
-                      {slashMatches.length === 0 ? (
-                        <div className="wd-chat-slash-empty">No Skills Available</div>
-                      ) : (
-                        <>
-                          <ClassicyListBox
-                            id="chat-slash-skills"
-                            className="wd-chat-slash-list"
-                            options={slashMatches.map((s) => ({
-                              value: s.name,
-                              label: `${s.category} · /${s.name} — ${s.description}`,
-                            }))}
-                            selected={slashMatches[slashIndex] ? [slashMatches[slashIndex].name] : []}
-                            selectionMode="single"
-                            onChangeFunc={(vals) => {
-                              const picked = slashMatches.find((s) => s.name === vals[0]);
-                              if (picked) acceptSkill(picked);
-                            }}
-                            visibleRows={6}
-                          />
-                          <div className="wd-chat-slash-hint">↑↓ Select · Enter Insert · Esc Close</div>
-                        </>
-                      )}
-                    </div>
-                  )}
-                  <div className="wd-chat-editor-wrap">
-                    <ClassicyTextEditor
-                      id="chat-composer-input"
-                      className="wd-chat-editor"
-                      autoHeight
-                      border
-                      prefillValue={input}
-                      disabled={streaming || historyLoading}
-                      onChangeFunc={(e) => onInputChange(e.target.value)}
-                    />
-                    {!input && (
-                      <div className="wd-chat-placeholder" aria-hidden="true">
-                        {streaming
-                          ? 'Replying…'
-                          : 'Message Hermes… Enter to send · Shift+Enter newline · / for skills'}
+                        ))}
                       </div>
                     )}
                   </div>
-                  {streaming ? (
-                    <ClassicyButton buttonSize="small" onClickFunc={stop}>
-                      Stop
-                    </ClassicyButton>
-                  ) : (
-                    <ClassicyButton buttonSize="small" isDefault disabled={!input.trim() || historyLoading} onClickFunc={send}>
-                      Send
-                    </ClassicyButton>
+                  <div className="wd-chat-side-buttons">
+                    <button className="ghost" type="button" onClick={newSession}>New</button>
+                    <button
+                      className="ghost"
+                      type="button"
+                      disabled={!selectedSession}
+                      title={selectedSession ? `Delete “${selectedSession.title || selectedSession.id}”` : 'Select A Session To Delete'}
+                      onClick={() => { if (selectedSession) requestDelete(selectedSession); }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </aside>
+              )}
+              <div className="wd-chat-body">
+                {/* Platinum 工具条：侧栏开关 + New/Delete（侧栏隐藏时）+ Model/Thinking 弹出按钮 + 后台运行灯。 */}
+                <div className="wd-chat-toolbar">
+                  <button
+                    className={`chat-icon-btn${sidebarOpen ? '' : ' open'}`}
+                    type="button"
+                    aria-label={sidebarOpen ? 'Hide Sessions Sidebar' : 'Show Sessions Sidebar'}
+                    title={sidebarOpen ? 'Hide Sessions Sidebar' : 'Show Sessions Sidebar'}
+                    onClick={toggleSidebar}
+                  >
+                    <svg viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true">
+                      <path fill="currentColor" d="M1 1h10v1H1zM1 2h1v8H1zM3 2h1v8H3zM10 2h1v8h-1zM1 10h10v1H1z" />
+                      <path fill="currentColor" d="M5 4h5v1H5zM5 6h5v1H5z" />
+                    </svg>
+                  </button>
+                  {!sidebarOpen && (
+                    <span className="wd-chat-toolbar-newdel">
+                      <button className="ghost" type="button" title="New Chat" onClick={newSession}>New</button>
+                      <button
+                        className="ghost"
+                        type="button"
+                        disabled={!selectedSession}
+                        title={selectedSession ? `Delete “${selectedSession.title || selectedSession.id}”` : 'Select A Session To Delete'}
+                        onClick={() => { if (selectedSession) requestDelete(selectedSession); }}
+                      >
+                        Delete
+                      </button>
+                    </span>
+                  )}
+                  <span className="wd-chat-toolbar-sep" aria-hidden="true" />
+                  <button
+                    className="ghost chat-popup-btn"
+                    type="button"
+                    ref={modelBtnRef}
+                    aria-haspopup="menu"
+                    onClick={() => openPopup(modelMenuItems, modelBtnRef.current)}
+                  >
+                    Model: {selectedModel?.model || modelOptions.model || '—'}
+                    <i className="pop-tri" aria-hidden="true" />
+                  </button>
+                  <button
+                    className="ghost chat-popup-btn"
+                    type="button"
+                    ref={effortBtnRef}
+                    aria-haspopup="menu"
+                    onClick={() => openPopup(effortMenuItems, effortBtnRef.current)}
+                  >
+                    Thinking: {reasoningEffort || 'Default'}
+                    <i className="pop-tri" aria-hidden="true" />
+                  </button>
+                  <span className="sp" />
+                  {backgroundRunning && (
+                    <span className="wd-chat-run-dot" title="A conversation is running in the background" aria-label="Background run" />
                   )}
                 </div>
-              </div>
-              {/* Platinum 状态栏：15px、纯文本、只显示有值的 token 统计，按钮不落在状态行上。 */}
-              <div className="wd-chat-status">
-                {tokenStats
-                  .filter((s): s is { label: string; value: number; title: string } => s.value !== undefined)
-                  .map((s) => (
-                    <span key={s.label} className="wd-chat-status-stat" title={s.title}>
-                      <span className="wd-chat-status-label">{s.label}</span>
-                      <span className="wd-chat-status-value">{s.value}</span>
-                    </span>
-                  ))}
+
+                {/* 消息。只有这一块允许选中文本，复制不会抢走输入框焦点。 */}
+                <div className="wd-chat-list-wrap wd-selectable" onContextMenu={onListContextMenu}>
+                  <div className="wd-chat-scroll" ref={listRef} tabIndex={0} onScroll={onListScroll}>
+                    <div className="wd-chat-list">
+                      {historyLoading ? (
+                        <div className="wd-chat-empty">Loading Conversation…</div>
+                      ) : (
+                        messages.length === 0 && <div className="wd-chat-empty">Start A Conversation With Hermes.</div>
+                      )}
+                      {messages.map((b) => (
+                        <div key={b.id} className={`wd-chat-row ${b.role}`}>
+                          {b.at ? <div className="wd-chat-time">{fmtChatTime(b.at)}</div> : null}
+                          {b.tool && <div className="wd-chat-tool">{b.tool}</div>}
+                          {b.reasoning && (
+                            <details className="wd-chat-disclosure wd-chat-reasoning">
+                              <summary>Reasoning</summary>
+                              <div className="wd-chat-reasoning-body">{b.reasoning}</div>
+                            </details>
+                          )}
+                          {b.tools && b.tools.length > 0 && (
+                            <ToolTimeline steps={b.tools} live={streaming && b.id === activeAiId} />
+                          )}
+                          {b.error ? (
+                            <div className="wd-chat-err">Failed To Send: {b.error}</div>
+                          ) : b.role === 'user' ? (
+                            <div className="wd-chat-user-text">{b.content}</div>
+                          ) : b.content ? (
+                            <MarkdownPreview source={b.content} />
+                          ) : b.id === activeAiId && thinkStart !== null ? (
+                            // 等待状态块：请求已发出但尚无可见正文（理发店条纹 + 秒表 + 工具进度）
+                            <div className="wd-chat-thinking">
+                              <div className="wd-chat-barber" />
+                              <div className="wd-chat-thinking-line">
+                                <span className="wd-chat-live-dot" />
+                                <span className="wd-chat-thinking-title">Thinking · {thinkSec}s Elapsed</span>
+                                <span className="wd-chat-cursor" />
+                              </div>
+                              {thinkTool && <div className="wd-chat-thinking-tool">{thinkTool}</div>}
+                            </div>
+                          ) : (
+                            // 流式光标仅属于当前运行中的 AI 消息：历史中断轮次留下的空消息不显示
+                            streaming && b.id === activeAiId && <span className="wd-chat-cursor" />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="wd-chat-input">
+                  <div className="wd-chat-composer" onKeyDown={onKeyDown}>
+                    {slashOpen && (
+                      <div className="wd-chat-slash">
+                        {slashMatches.length === 0 ? (
+                          <div className="listbox wd-chat-slash-list" role="listbox">
+                            <div className="sitem wd-chat-slash-empty">No Skills Available</div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="listbox wd-chat-slash-list" role="listbox" tabIndex={-1}>
+                              {slashMatches.map((s, i) => (
+                                <div
+                                  key={s.name}
+                                  className={`sitem${i === slashIndex ? ' sel' : ''}`}
+                                  role="option"
+                                  aria-selected={i === slashIndex}
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => acceptSkill(s)}
+                                >
+                                  <span className="cat">{s.category}</span>
+                                  <span className="name">/{s.name}</span>
+                                  <span className="desc">{s.description}</span>
+                                </div>
+                              ))}
+                            </div>
+                            <div className="wd-chat-slash-hint">↑↓ Select · Enter Insert · Esc Close</div>
+                          </>
+                        )}
+                      </div>
+                    )}
+                    <div className="wd-chat-editor-wrap">
+                      <textarea
+                        id="chat-composer-input"
+                        ref={inputRef}
+                        className="wd-chat-editor"
+                        rows={1}
+                        value={input}
+                        disabled={streaming || historyLoading || state !== 'ready'}
+                        onChange={(e) => onInputChange(e.target.value)}
+                        aria-label="Message Hermes"
+                        spellCheck={false}
+                        autoComplete="off"
+                      />
+                      {!input && (
+                        <div className="wd-chat-placeholder" aria-hidden="true">
+                          {streaming
+                            ? 'Replying…'
+                            : 'Message Hermes… Enter to send · Shift+Enter newline · / for skills'}
+                        </div>
+                      )}
+                    </div>
+                    {streaming ? (
+                      <button className="ghost" type="button" onClick={stop}>Stop</button>
+                    ) : (
+                      <button
+                        className="ghost default"
+                        type="button"
+                        disabled={!input.trim() || historyLoading}
+                        onClick={() => void send()}
+                      >
+                        Send
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Platinum 状态栏：15px、纯文本、只显示有值的 token 统计。 */}
+                <div className="statusbar" id="chat-status">
+                  {tokenStats
+                    .filter((s): s is { label: string; value: number; title: string } => s.value !== undefined)
+                    .map((s) => (
+                      <span key={s.label} className="wd-chat-status-stat" title={s.title}>
+                        <span className="wd-chat-status-label">{s.label}</span>
+                        <span className="wd-chat-status-value">{s.value}</span>
+                      </span>
+                    ))}
+                  <span className="sp" />
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </ClassicyWindow>
       {usageOpen && (
-        // 用量 Dashboard：条件渲染（AGENTS.md 注意事项 11——挂载自动注册并聚焦）
+        // 用量 Dashboard：条件渲染（挂载自动注册并聚焦）
         <ClassicyWindow
           id="chat-usage"
           title="Usage"
@@ -1429,28 +1464,30 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
           appMenu={appMenu}
           onCloseFunc={() => setUsageOpen(false)}
         >
-          <ClassicyScrollArea className="wd-usage-scroll">
-            <div className="wd-usage">
-              <div className="wd-usage-toolbar">
-                <ClassicyButtonToolbar size="small">
-                  <ClassicyButtonToolbarGroup>
-                    <ClassicyBevelButton mode="push" onClickFunc={() => void loadUsage()}>
-                      Refresh
-                    </ClassicyBevelButton>
-                  </ClassicyButtonToolbarGroup>
-                </ClassicyButtonToolbar>
-                {usageAt > 0 && <span className="wd-usage-updated">Updated {new Date(usageAt).toLocaleTimeString()}</span>}
-              </div>
-              <div className="wd-usage-card">
-                <div className="wd-usage-provider">DeepSeek</div>
-                <UsageDeepseekCard state={dsUsage} />
-              </div>
-              <div className="wd-usage-card">
-                <div className="wd-usage-provider">BigModel</div>
-                <UsageBigmodelCard state={bmUsage} />
+          <div className="wd-chat-ui wd-usage-ui">
+            <div className="wd-usage-toolbar">
+              <button className="ghost" type="button" onClick={() => void loadUsage()}>Refresh</button>
+              <span className="sp" />
+              <span className="wd-usage-updated">{usageAt > 0 ? `Updated ${new Date(usageAt).toLocaleTimeString()}` : ''}</span>
+            </div>
+            <div className="wd-usage-scroll" tabIndex={0}>
+              <div className="wd-usage">
+                <div className="wd-usage-card">
+                  <div className="wd-usage-provider">DeepSeek</div>
+                  <UsageDeepseekCard state={dsUsage} />
+                </div>
+                <div className="wd-usage-card">
+                  <div className="wd-usage-provider">BigModel</div>
+                  <UsageBigmodelCard state={bmUsage} />
+                </div>
               </div>
             </div>
-          </ClassicyScrollArea>
+            <div className="statusbar">
+              <span>Balances from the server's usage APIs</span>
+              <span className="sp" />
+              <span>View → Dashboard…</span>
+            </div>
+          </div>
         </ClassicyWindow>
       )}
       {alert && (
