@@ -6,7 +6,9 @@
 // 原生 <img src> 由浏览器自行发请求、无法 abort，关窗后仍占着同源连接，
 // 会挤掉文件列表等控制面接口；这里改为 data-fs-src 占位 + 受控加载，
 // 视口外图片不发起请求，卸载/切文档时整 scope 取消。
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ClassicyButton } from '@classicy/classicy';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { fsRawUrl } from '../api';
@@ -64,6 +66,40 @@ function rewriteImages(html: string, docPath: string): string {
   return doc.body.innerHTML;
 }
 
+function MarkdownCopyButton({ getCode }: { getCode: () => string }) {
+  const [label, setLabel] = useState('Copy');
+  return (
+    <ClassicyButton
+      buttonSize="small"
+      aria-label="Copy Code"
+      onClickFunc={() => {
+        void copyText(getCode()).then((ok) => {
+          setLabel(ok ? 'Copied' : 'Copy Failed');
+          window.setTimeout(() => setLabel('Copy'), 1500);
+        });
+      }}
+    >
+      {label}
+    </ClassicyButton>
+  );
+}
+
+/** 给每个代码块先包一层定位容器并留出复制按钮的 React 挂载槽 */
+function wrapCodeBlocks(html: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  for (const pre of Array.from(doc.querySelectorAll('pre'))) {
+    const wrap = doc.createElement('div');
+    wrap.className = 'wd-md-code-wrap';
+    pre.replaceWith(wrap);
+    wrap.appendChild(pre);
+    const slot = doc.createElement('span');
+    slot.className = 'wd-md-copy-host';
+    slot.setAttribute('data-wd-copy-slot', '');
+    wrap.appendChild(slot);
+  }
+  return doc.body.innerHTML;
+}
+
 export function MarkdownPreview({
   source,
   docPath,
@@ -77,32 +113,20 @@ export function MarkdownPreview({
   const html = useMemo(() => {
     const sanitized = DOMPurify.sanitize(marked.parse(source, { async: false }) as string);
     // docPath 缺省（如聊天气泡）无文件上下文，保持原行为
-    return docPath ? rewriteImages(sanitized, docPath) : sanitized;
+    const withImages = docPath ? rewriteImages(sanitized, docPath) : sanitized;
+    return wrapCodeBlocks(withImages);
   }, [source, docPath]);
   const rootRef = useRef<HTMLDivElement>(null);
   const scopeRef = useRef(scope || `md:${docPath || 'anon'}:${++uidSeq}`);
   if (scope) scopeRef.current = scope;
+  const [copySlots, setCopySlots] = useState<HTMLElement[]>([]);
 
-  // 每次渲染后给所有 pre 挂复制按钮（流式输出会反复重渲染，按标记去重）
+  // 每次 html 更新后收集最新代码块的按钮挂载槽，由 React Portal 渲染 ClassicyButton
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    root.querySelectorAll('pre').forEach((pre) => {
-      if (pre.dataset.copyBtn === '1') return;
-      pre.dataset.copyBtn = '1';
-      // 按钮挂在 pre 外层的 relative wrapper 上：pre 自身是滚动容器，
-      // 绝对定位在 pre 内会跟随内容滚动
-      const wrap = document.createElement('div');
-      wrap.className = 'sp-md-code-wrap';
-      pre.replaceWith(wrap);
-      wrap.appendChild(pre);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'sp-md-copy';
-      btn.textContent = 'Copy';
-      btn.setAttribute('aria-label', 'Copy code');
-      wrap.appendChild(btn);
-    });
+    const slots = Array.from(root.querySelectorAll<HTMLElement>('[data-wd-copy-slot]'));
+    setCopySlots((prev) => (prev.length === slots.length && prev.every((el, i) => el === slots[i]) ? prev : slots));
   }, [html]);
 
   // 受控加载内嵌图片：先取消上一次（含已完成的 blob URL），再对占位 img 建观察器
@@ -150,26 +174,24 @@ export function MarkdownPreview({
     };
   }, [html]);
 
-  const handleClick = (e: React.MouseEvent) => {
-    const target = e.target as HTMLElement;
-    const btn = target.closest('button.sp-md-copy') as HTMLButtonElement | null;
-    if (!btn) return;
-    const pre = btn.parentElement?.querySelector('pre');
-    const code = pre?.querySelector('code')?.textContent ?? pre?.textContent ?? '';
-    void copyText(code).then((ok) => {
-      btn.textContent = ok ? 'Copied' : 'Copy failed';
-      setTimeout(() => {
-        btn.textContent = 'Copy';
-      }, 1500);
-    });
-  };
-
   return (
-    <div
-      ref={rootRef}
-      className="sp-md-preview"
-      onClick={handleClick}
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    <>
+      <div
+        ref={rootRef}
+        className="wd-md-preview"
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+      {copySlots.map((slot, index) =>
+        createPortal(
+          <MarkdownCopyButton
+            getCode={() =>
+              slot.closest('.wd-md-code-wrap')?.querySelector('pre')?.textContent ?? ''
+            }
+          />,
+          slot,
+          index
+        )
+      )}
+    </>
   );
 }

@@ -3,7 +3,14 @@ import type { MouseEvent as ReactMouseEvent } from 'react';
 import {
   ClassicyAlert,
   ClassicyApp,
+  ClassicyBevelButton,
   ClassicyButton,
+  ClassicyButtonToolbar,
+  ClassicyButtonToolbarGroup,
+  ClassicyDisclosure,
+  ClassicyListBox,
+  ClassicyScrollArea,
+  ClassicyTextEditor,
   ClassicyWindow,
   useClassicyAboutMenu,
   useClassicyContextualMenu,
@@ -12,25 +19,33 @@ import {
 import type { ClassicyMenuItem } from '@classicy/classicy';
 import {
   deleteChatSession,
+  fetchChatModelOptions,
   fetchChatSessionMessages,
   fetchChatSessions,
+  fetchChatSkills,
   fetchChatStatus,
   fetchBigmodelUsage,
   fetchDeepseekUsage,
+  HERMES_REASONING_EFFORTS,
   streamChat,
   Unauthorized,
   type BigmodelBalance,
   type ChatMessage,
+  type ChatUsage,
   type DeepseekBalance,
+  type HermesModelOptions,
   type HermesSession,
+  type HermesSkill,
 } from '../api';
 import { MarkdownPreview } from '../ui/MarkdownPreview';
-import { quitMenuItem } from '../utils/quitMenuItem';
 // ⚠️ 必须用 ?no-inline（仅 ?url 不够）让 Vite 输出独立文件 URL。
 // 原因同 TerminalApp：classicy 桌面图标把图标地址写进 CSS 的
 // --classicy-icon-mask: url(...)，而 Vite 内联 SVG 时会把双引号换成单引号，
 // 导致 CSS 无引号 url() 非法、自定义属性被浏览器丢弃，遮罩失效。
 import chatIcon from '../assets/icons/chat.svg?no-inline';
+import sidebarIcon from '../assets/icons/fm-sidebar.svg?no-inline';
+import newChatIcon from '../assets/icons/chat-new.svg?no-inline';
+import deleteIcon from '../assets/icons/chat-delete.svg?no-inline';
 
 const APP_ID = 'srv-chat.app';
 const APP_NAME = 'Chat';
@@ -61,6 +76,7 @@ interface ChatAlert {
   alertType: 'caution' | 'stop';
   label: string;
   message?: string;
+  defaultButtonId?: string | null;
   buttons: Array<{ id: string; label: string; role?: 'default' | 'cancel' | 'normal'; onClick?: () => void }>;
 }
 
@@ -94,13 +110,13 @@ function toolName(d: Record<string, unknown>): string {
   ) as string | undefined;
   const emoji = typeof d.emoji === 'string' && d.emoji ? d.emoji : undefined;
   const label = typeof d.label === 'string' && d.label ? `· ${d.label}` : undefined;
-  return [emoji, tool ?? '工具', label].filter(Boolean).join(' ');
+  return [emoji, tool ?? 'Tool', label].filter(Boolean).join(' ');
 }
 
 /** hermes.tool.progress 自定义事件的字段容错提取，拼成状态行文案 */
 function toolLabel(d: Record<string, unknown>): string {
   const n = toolName(d);
-  return n === '工具' ? '正在执行工具…' : `正在执行工具：${n}…`;
+  return n === 'Tool' ? 'Running Tool…' : `Running Tool: ${n}…`;
 }
 
 /** 详情文本截断上限（防止巨型入参/结果撑爆 localStorage 与渲染） */
@@ -186,6 +202,35 @@ function fmtChatTime(at: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${hm}`;
 }
 
+/** 会话标题显示宽度估算：CJK/全角字符占 2 单元，其它占 1 单元 */
+function sessionLabelUnits(label: string): number {
+  let units = 0;
+  for (const ch of label) units += (ch.codePointAt(0) ?? 0) >= 0x2e80 ? 2 : 1;
+  return units;
+}
+
+/** 过长会话标题按显示宽度截断并追加省略号，避免 ClassicyListBox 内容溢出出现横向滚动条 */
+function truncateSessionLabel(label: string, maxUnits = 30): string {
+  if (sessionLabelUnits(label) <= maxUnits) return label;
+  let units = 0;
+  let out = '';
+  for (const ch of label) {
+    const w = (ch.codePointAt(0) ?? 0) >= 0x2e80 ? 2 : 1;
+    if (units + w > maxUnits - 2) break;
+    units += w;
+    out += ch;
+  }
+  return `${out.trimEnd()}…`;
+}
+
+/** `/` 补全过滤：按 name / description 匹配（大小写不敏感），返回全部匹配项不截断 */
+function filterSlashSkills(skills: HermesSkill[], query: string): HermesSkill[] {
+  const q = query.trim().toLowerCase();
+  return q
+    ? skills.filter((s) => s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q))
+    : skills;
+}
+
 /** 一次后台流式运行的完整记录（runsRef 注册表的一项） */
 interface ChatRun {
   /** 注册表键：sessionId；新会话未关联服务端前为 `tmp:<bubbleId>` 临时键 */
@@ -232,51 +277,56 @@ function reconcileRun(
 function ToolTimeline({ steps, live }: { steps: ToolStep[]; live: boolean }) {
   const running = steps.some((s) => s.status === 'running');
   return (
-    <details className="sp-chat-tools">
-      <summary>
-        工具调用 · {steps.length}
-        {running && live && <span className="sp-chat-tools-live">●</span>}
-      </summary>
-      <div className="sp-chat-tools-list">
-        {steps.map((s, i) => {
-          const dur =
-            s.status !== 'running' && s.endedAt
-              ? `${Math.max(1, Math.round((s.endedAt - s.startedAt) / 100) / 10)}s`
-              : undefined;
-          return (
-            <div key={`${s.key}-${i}`} className={`sp-chat-tools-step ${s.status}`}>
-              <span className="sp-chat-tools-step-name">{s.name}</span>
-              <span className="sp-chat-tools-step-state">
-                {s.status === 'running' ? '运行中…' : s.status === 'error' ? '出错' : dur ?? '完成'}
-              </span>
-              {(s.args || s.result || s.detail) && (
-                <details className="sp-chat-tools-detail">
-                  <summary>详情</summary>
-                  {s.args && (
-                    <>
-                      <div className="sp-chat-tools-detail-label">入参</div>
-                      <pre>{s.args}</pre>
-                    </>
-                  )}
-                  {s.result && (
-                    <>
-                      <div className="sp-chat-tools-detail-label">结果</div>
-                      <pre>{s.result}</pre>
-                    </>
-                  )}
-                  {s.detail && (
-                    <>
-                      <div className="sp-chat-tools-detail-label">事件</div>
-                      <pre>{s.detail}</pre>
-                    </>
-                  )}
-                </details>
-              )}
-            </div>
-          );
-        })}
+    <ClassicyDisclosure
+      className="wd-chat-disclosure"
+      label={`Tool Calls · ${steps.length}${running && live ? ' · Running' : ''}`}
+      labelSize="small"
+    >
+      <div className="wd-chat-tools">
+        <div className="wd-chat-tools-list">
+          {steps.map((s, i) => {
+            const dur =
+              s.status !== 'running' && s.endedAt
+                ? `${Math.max(1, Math.round((s.endedAt - s.startedAt) / 100) / 10)}s`
+                : undefined;
+            return (
+              <div key={`${s.key}-${i}`} className={`wd-chat-tools-step ${s.status}`}>
+                <span className="wd-chat-tools-step-name">{s.name}</span>
+                <span className="wd-chat-tools-step-state">
+                  {s.status === 'running' ? 'Running…' : s.status === 'error' ? 'Error' : dur ?? 'Done'}
+                </span>
+                {(s.args || s.result || s.detail) && (
+                  <ClassicyDisclosure
+                    className="wd-chat-tools-detail"
+                    label="Details"
+                    labelSize="small"
+                  >
+                    {s.args && (
+                      <>
+                        <div className="wd-chat-tools-detail-label">Arguments</div>
+                        <pre>{s.args}</pre>
+                      </>
+                    )}
+                    {s.result && (
+                      <>
+                        <div className="wd-chat-tools-detail-label">Result</div>
+                        <pre>{s.result}</pre>
+                      </>
+                    )}
+                    {s.detail && (
+                      <>
+                        <div className="wd-chat-tools-detail-label">Event</div>
+                        <pre>{s.detail}</pre>
+                      </>
+                    )}
+                  </ClassicyDisclosure>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
-    </details>
+    </ClassicyDisclosure>
   );
 }
 
@@ -291,9 +341,9 @@ interface UsageCard<T> {
 
 /** 用量卡片通用状态行（loading / error 态；ok 态返回 null 由各卡片自渲染） */
 function UsageState({ state }: { state: UsageCard<unknown> }) {
-  if (state.status === 'loading') return <div className="sp-usage-state">Loading…</div>;
+  if (state.status === 'loading') return <div className="wd-usage-state">Loading…</div>;
   if (state.status === 'error') {
-    return <div className="sp-usage-state err">{state.disabled ? 'Not configured' : state.error}</div>;
+    return <div className="wd-usage-state err">{state.disabled ? 'Not configured' : state.error}</div>;
   }
   return null;
 }
@@ -306,16 +356,16 @@ function UsageDeepseekCard({ state }: { state: UsageCard<DeepseekBalance> }) {
   if (!d) return null;
   return (
     <>
-      <div className={`sp-usage-avail ${d.is_available ? 'ok' : 'bad'}`}>
+      <div className={`wd-usage-avail ${d.is_available ? 'ok' : 'bad'}`}>
         {d.is_available ? 'Available' : 'Insufficient balance'}
       </div>
       {(d.balance_infos ?? []).map((b) => (
-        <div key={b.currency} className="sp-usage-balance">
-          <div className="sp-usage-balance-line">
-            <span className="sp-usage-currency">{b.currency}</span>
-            <span className="sp-usage-total">{b.total_balance}</span>
+        <div key={b.currency} className="wd-usage-balance">
+          <div className="wd-usage-balance-line">
+            <span className="wd-usage-currency">{b.currency}</span>
+            <span className="wd-usage-total">{b.total_balance}</span>
           </div>
-          <div className="sp-usage-sub">
+          <div className="wd-usage-sub">
             Granted {b.granted_balance} · Topped up {b.topped_up_balance}
           </div>
         </div>
@@ -328,24 +378,24 @@ function UsageDeepseekCard({ state }: { state: UsageCard<DeepseekBalance> }) {
 function UsageBigmodelCard({ state }: { state: UsageCard<BigmodelBalance> }) {
   if (state.status !== 'ok') return <UsageState state={state} />;
   const b = state.data;
-  if (b && b.success === false) return <div className="sp-usage-state err">{b.msg || 'Upstream error'}</div>;
+  if (b && b.success === false) return <div className="wd-usage-state err">{b.msg || 'Upstream error'}</div>;
   const a = b?.data;
-  if (!a) return <div className="sp-usage-state">No balance data</div>;
+  if (!a) return <div className="wd-usage-state">No balance data</div>;
   const fmt = (n?: number | null) => (typeof n === 'number' ? n.toFixed(2) : '—');
   return (
     <>
-      <div className="sp-usage-balance">
-        <div className="sp-usage-balance-line">
-          <span className="sp-usage-currency">CNY</span>
-          <span className="sp-usage-total">{fmt(a.availableBalance ?? a.balance)}</span>
+      <div className="wd-usage-balance">
+        <div className="wd-usage-balance-line">
+          <span className="wd-usage-currency">CNY</span>
+          <span className="wd-usage-total">{fmt(a.availableBalance ?? a.balance)}</span>
         </div>
-        <div className="sp-usage-sub">Available · Balance {fmt(a.balance)}</div>
+        <div className="wd-usage-sub">Available · Balance {fmt(a.balance)}</div>
       </div>
-      <div className="sp-usage-sub">
+      <div className="wd-usage-sub">
         Recharged {fmt(a.rechargeAmount)} · Granted {fmt(a.giveAmount)} · Spent {fmt(a.totalSpendAmount)}
       </div>
       {typeof a.frozenBalance === 'number' && a.frozenBalance > 0 && (
-        <div className="sp-usage-sub">Frozen {fmt(a.frozenBalance)}</div>
+        <div className="wd-usage-sub">Frozen {fmt(a.frozenBalance)}</div>
       )}
     </>
   );
@@ -371,6 +421,37 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [alert, setAlert] = useState<ChatAlert | null>(null);
   const [input, setInput] = useState('');
+  // 会话侧栏显隐：持久化到 localStorage，重启应用后保持用户上次的选择。
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    try {
+      return localStorage.getItem('watchdog-chat-sidebar') !== 'hidden';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('watchdog-chat-sidebar', sidebarOpen ? 'open' : 'hidden');
+    } catch {
+      // localStorage 不可用时（如隐私模式）忽略，仅影响持久化，不影响本次会话
+    }
+  }, [sidebarOpen]);
+  const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
+  // 各会话最近一轮 SSE usage（promptTokens ≈ 当前上下文大小）。仅本次应用运行内有效。
+  const usageBySessionRef = useRef(new Map<string, ChatUsage>());
+  const [usageVersion, setUsageVersion] = useState(0);
+  const bumpUsage = useCallback(() => setUsageVersion((v) => v + 1), []);
+  // `/` 命令补全：skills 来自 Hermes 自动生成的快照；仅在输入以 `/` 开头且无空格时展示。
+  // skillsLoadedAtRef 做 5 分钟 TTL，避免每次敲 `/` 都读盘/发请求。
+  const [skills, setSkills] = useState<HermesSkill[]>([]);
+  const [slashOpen, setSlashOpen] = useState(false);
+  const [slashQuery, setSlashQuery] = useState('');
+  const [slashIndex, setSlashIndex] = useState(0);
+  const skillsLoadedAtRef = useRef(0);
+  // 模型 / 思考级别选择：默认跟随服务端当前配置；空字符串表示「不覆盖，沿用服务端配置」
+  const [modelOptions, setModelOptions] = useState<HermesModelOptions>({ model: '', provider: '', providers: [] });
+  const [selectedModel, setSelectedModel] = useState<{ model: string; provider: string } | null>(null);
+  const [reasoningEffort, setReasoningEffort] = useState('');
   // 后台流式运行注册表：key 为 sessionId（新会话未关联前为 `tmp:<bubbleId>` 临时键）。
   // 流式增量永远写入 run 快照；仅当该会话正被查看时才同步写 messages 视图——
   // 切换会话因此不中断流（不再 abort），切回时由 reconcileRun 合并恢复。
@@ -419,10 +500,10 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   const { showContextMenu } = useClassicyContextualMenu();
 
   // 自动滚动：用户上滚（离底超过阈值）时暂停拉底，回到底部附近自动恢复
-  const listRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLElement | null>(null);
   const stickRef = useRef(true);
 
-  // 聊天内容支持选中复制（classicy 桌面容器全局 user-select:none，消息区经 styles.css 放开）：
+  // 聊天内容支持选中复制（classicy 桌面容器全局 user-select:none，消息区经 wd-selectable 放开）：
   // - 键盘 ⌘C 为 nativeShortcut，浏览器原生复制选区，无需拦截；
   // - Edit 菜单 Copy 与右键 Copy 共用 chatSelectionText——消息区内有选区时直接复制，
   //   **不抢焦点**（classicy 默认实现会先把焦点移回最后操作的文本框，破坏消息区选区）；
@@ -503,7 +584,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         setDetail('');
       } else {
         setState('unavailable');
-        setDetail('服务端未启用 hermes 聊天代理');
+        setDetail('Hermes Chat Proxy Is Not Enabled On The Server');
       }
     } catch (e) {
       if (e instanceof Unauthorized) {
@@ -580,6 +661,45 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     if (state === 'ready') void loadSessions();
   }, [state, loadSessions]);
 
+  // `/` 命令：当前过滤结果（服务端已按 category/name 排序）
+  const slashMatches = useMemo(
+    () => (slashOpen ? filterSlashSkills(skills, slashQuery) : []),
+    [slashOpen, skills, slashQuery]
+  );
+  // 过滤词变化后选中项回到第一条
+  useEffect(() => {
+    setSlashIndex(0);
+  }, [slashQuery, slashOpen]);
+
+  const loadSkills = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && skillsLoadedAtRef.current && now - skillsLoadedAtRef.current < 5 * 60 * 1000) return;
+    skillsLoadedAtRef.current = now;
+    try {
+      setSkills(await fetchChatSkills());
+    } catch {
+      // 快照缺失/接口异常：保持空列表，面板显示「No Skills Available」，不影响普通输入
+      setSkills([]);
+    }
+  }, []);
+
+  // 模型目录：就绪后拉一次；默认选中服务端当前模型（用户改过则不覆盖）
+  const loadModelOptions = useCallback(async () => {
+    try {
+      const opts = await fetchChatModelOptions();
+      setModelOptions(opts);
+      setSelectedModel((prev) =>
+        prev ?? (opts.model ? { model: opts.model, provider: opts.provider } : null)
+      );
+    } catch {
+      // 目录不可用时按钮仍可点开（显示空态），不影响发送
+    }
+  }, []);
+
+  useEffect(() => {
+    if (state === 'ready') void loadModelOptions();
+  }, [state, loadModelOptions]);
+
   const send = useCallback(async () => {
     const text = input.trim();
     // 仅「当前查看会话已有运行中的流」时禁止重复发送；其他会话的后台流不受影响（并行收发）
@@ -600,6 +720,8 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
 
     setMessages((prev) => [...prev, userBubble, aiBubble]);
     setInput('');
+    setSlashOpen(false);
+    setSlashQuery('');
 
     // 注册后台运行：新会话（未关联）用临时键，onSessionId 到达后重映射到真实 sessionId
     const ac = new AbortController();
@@ -636,6 +758,10 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       signal: ac.signal,
       // 已关联服务端会话则带上会话头，让 hermes 记入同一 transcript
       sessionId: run.sessionId ?? undefined,
+      // 模型/思考级别：与 provider 同时传才会覆盖服务端默认路由；空值表示沿用服务端配置
+      model: selectedModel?.model || undefined,
+      provider: selectedModel?.provider || undefined,
+      reasoningEffort: reasoningEffort || undefined,
       // 首次发送：从响应头关联服务端会话；重映射注册表键。用户仍停留在发起视图
       // 时才认领 currentId 并刷新列表，否则只静默重映射（不劫持已切换的会话）
       onSessionId: (sid) => {
@@ -687,7 +813,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
           tools = upsertStep(tools, {
             key: `call:${c.index}`,
             kind: 'call',
-            name: c.name ?? c.id ?? `调用 #${c.index}`,
+            name: c.name ?? c.id ?? `Call #${c.index}`,
             status: 'running',
             startedAt: now,
             args: c.arguments || undefined,
@@ -714,6 +840,11 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         });
         commit({ tools: [...tools] });
       },
+      onUsage: (u) => {
+        // 会话关联头在流开始前到达，onSessionId 已回填 run.sessionId；新会话临时态回退到注册表键
+        usageBySessionRef.current.set(run.sessionId ?? run.key, u);
+        bumpUsage();
+      },
       onDone: () => {
         tools = closeRunning(tools, 'done');
         commit({ tool: undefined, tools: [...tools] });
@@ -732,7 +863,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         void loadSessions(true);
       },
     });
-  }, [input, messages, historyLoading, currentId, viewRunKey, state, loadSessions, applyCurrentId, applyViewRunKey, bumpRuns]);
+  }, [input, messages, historyLoading, currentId, viewRunKey, state, loadSessions, applyCurrentId, applyViewRunKey, bumpRuns, bumpUsage, selectedModel, reasoningEffort]);
 
   /** 停止按钮：只中止当前查看会话的运行；其他会话的后台流不受影响 */
   const stop = useCallback(() => {
@@ -786,6 +917,8 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     applyViewRunKey(null);
     setMessages([]);
     setInput('');
+    setSlashOpen(false);
+    setSlashQuery('');
     stickRef.current = true;
   }, [applyCurrentId, applyViewRunKey]);
 
@@ -855,21 +988,78 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       setAlert({
         alertType: 'caution',
         label: `Delete “${s.title}”?`,
-        message: 'The conversation history on the server will be permanently deleted. This cannot be undone.',
+        message: 'The Conversation History On The Server Will Be Permanently Deleted. This Cannot Be Undone.',
+        defaultButtonId: 'cancel',
         buttons: [
           { id: 'cancel', label: 'Cancel', role: 'cancel' },
-          { id: 'ok', label: 'Delete', role: 'default', onClick: () => void doDelete(s) },
+          { id: 'ok', label: 'Delete', role: 'normal', onClick: () => void doDelete(s) },
         ],
       });
     },
     [doDelete]
   );
 
-  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+  // 输入变化：以 `/` 开头且无空格时打开补全（IME 组合中不拦截，仅记录文本）
+  const onInputChange = (v: string) => {
+    setInput(v);
+    const m = /^\/(\S*)$/.exec(v);
+    if (m) {
+      setSlashOpen(true);
+      setSlashQuery(m[1]);
+      void loadSkills();
+    } else {
+      setSlashOpen(false);
+      setSlashQuery('');
+    }
+  };
+
+  // 采纳补全：把 `/name ` 填入输入框（留空格便于继续写参数），不自动发送
+  const acceptSkill = (skill: HermesSkill) => {
+    setInput(`/${skill.name} `);
+    setSlashOpen(false);
+    setSlashQuery('');
+    setSlashIndex(0);
+    // 点击列表项后把焦点还给输入框，便于继续输入参数
+    requestAnimationFrame(() => {
+      const ta = document.getElementById('chat-composer-input') as HTMLTextAreaElement | null;
+      ta?.focus();
+    });
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if ((e.target as HTMLElement).tagName !== 'TEXTAREA') return;
+    // 补全面板打开时：↑↓ 选中，Enter/Tab 采纳（不发送），Esc 关闭
+    if (slashOpen) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSlashOpen(false);
+        return;
+      }
+      if (slashMatches.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setSlashIndex((i) => (i + 1) % slashMatches.length);
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setSlashIndex((i) => (i - 1 + slashMatches.length) % slashMatches.length);
+          return;
+        }
+        if ((e.key === 'Enter' || e.key === 'Tab') && !e.nativeEvent.isComposing) {
+          const pick = slashMatches[slashIndex] ?? slashMatches[0];
+          if (pick) {
+            e.preventDefault();
+            acceptSkill(pick);
+            return;
+          }
+        }
+      }
+    }
     // Enter 发送、Shift+Enter 换行；IME 组合中的 Enter（候选确认）不触发发送
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      send();
+      void send();
     }
   };
 
@@ -882,22 +1072,85 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     return s;
   }, [runsVersion]);
 
+  const selectedSession = useMemo(
+    () => serverSessions.find((s) => s.id === currentId) ?? null,
+    [serverSessions, currentId]
+  );
+
   const appMenu = useMemo(
     () => [
       {
         id: 'chat-menu',
         title: APP_NAME,
-        menuChildren: [
-          aboutMenuItem,
-          { id: 'spacer' },
-          { id: 'chat-m-usage', title: 'Dashboard…', onClickFunc: openUsage },
-          { id: 'spacer' },
-          quitMenuItem(APP_ID, APP_NAME, ICON),
-        ],
+        menuChildren: [aboutMenuItem],
       },
       editMenu,
+      {
+        id: 'chat-view',
+        title: 'View',
+        menuChildren: [{ id: 'chat-m-usage', title: 'Dashboard…', onClickFunc: openUsage }],
+      },
     ],
     [aboutMenuItem, editMenu, openUsage]
+  );
+
+  const sessionOptions = useMemo(
+    () =>
+      serverSessions.map((s) => {
+        const title = s.title || s.id;
+        return {
+          value: s.id,
+          label: truncateSessionLabel(runningIds.has(s.id) ? `● ${title}` : title),
+        };
+      }),
+    [serverSessions, runningIds]
+  );
+
+  // 工具条右侧统计：当前会话累计 token（服务端会话接口） + 最近一轮上下文大小（SSE usage）
+  const currentSession = useMemo(
+    () => serverSessions.find((s) => s.id === currentId) ?? null,
+    [serverSessions, currentId]
+  );
+  const contextTokens = useMemo(
+    () => (currentId ? usageBySessionRef.current.get(currentId)?.promptTokens : undefined),
+    // usageVersion 变化触发重算（Map 是 ref，状态不变时不会自动重渲染）
+    [currentId, usageVersion]
+  );
+  const tokenStats: Array<{ label: string; value?: number; title: string }> = [
+    { label: 'input_tokens', value: currentSession?.inputTokens, title: 'Hermes /api/sessions — cumulative input tokens' },
+    { label: 'output_tokens', value: currentSession?.outputTokens, title: 'Hermes /api/sessions — cumulative output tokens' },
+    { label: 'prompt_tokens', value: contextTokens, title: 'SSE usage of the latest turn — prompt tokens (current context size)' },
+  ];
+
+  const modelMenuItems = useMemo<ClassicyMenuItem[]>(() => {
+    const currentModel = selectedModel?.model || modelOptions.model;
+    const currentProvider = selectedModel?.provider || modelOptions.provider;
+    if (modelOptions.providers.length === 0) {
+      return [{ id: 'chat-m-model-empty', title: 'No Models Available', checked: false, disabled: true }];
+    }
+    const items: ClassicyMenuItem[] = [];
+    for (const p of modelOptions.providers) {
+      for (const m of p.models) {
+        items.push({
+          id: `chat-m-model-${p.slug}-${m}`,
+          title: `${p.name} · ${m}${p.capabilities?.[m]?.reasoning ? ' (R)' : ''}`,
+          checked: currentModel === m && currentProvider === p.slug,
+          onClickFunc: () => setSelectedModel({ model: m, provider: p.slug }),
+        });
+      }
+    }
+    return items;
+  }, [modelOptions, selectedModel]);
+
+  const effortMenuItems = useMemo<ClassicyMenuItem[]>(
+    () =>
+      ['', ...HERMES_REASONING_EFFORTS].map((v) => ({
+        id: `chat-m-effort-${v || 'default'}`,
+        title: v || 'Default (Server)',
+        checked: reasoningEffort === v,
+        onClickFunc: () => setReasoningEffort(v),
+      })),
+    [reasoningEffort]
   );
 
   return (
@@ -909,6 +1162,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         title={APP_NAME}
         icon={ICON}
         appId={APP_ID}
+        scrollable={false}
         resizable
         zoomable
         collapsable
@@ -920,137 +1174,240 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       >
         {state !== 'ready' ? (
           // 未启用 / 不可达：窗口内提示，不渲染会话与输入区（对齐 TerminalApp 处理模式）
-          <div className="sp-chat-disabled">
-            {state === 'loading' ? '正在连接 Hermes…' : 'Hermes 未启用或不可达'}
+          <div className="wd-chat-disabled">
+            {state === 'loading' ? 'Connecting To Hermes…' : 'Hermes Is Disabled Or Unreachable'}
             {state === 'unavailable' && (
               <>
-                <div className="sp-chat-disabled-tip">
+                <div className="wd-chat-disabled-tip">
                   {detail}
                   <br />
-                  请确认服务端 .env 已启用聊天代理（HERMES_ENABLED=true）后重试。
+                  Make Sure The Server .env Enables The Chat Proxy (HERMES_ENABLED=true), Then Retry.
                 </div>
                 <ClassicyButton buttonSize="small" onClickFunc={loadStatus}>
-                  重试
+                  Retry
                 </ClassicyButton>
               </>
             )}
           </div>
         ) : (
-          <div className="sp-chat">
-            {/* 会话侧栏：顶部 New Chat 按钮 + 无表头标题列表，行悬停显示删除按钮 */}
-            <aside className="sp-chat-side">
-              <div className="sp-chat-new">
-                <ClassicyButton buttonSize="small" isDefault onClickFunc={newSession}>
-                  + New Chat
-                </ClassicyButton>
-              </div>
-              <div className="sp-chat-sess">
-                {sessionsLoading ? (
-                  <div className="sp-chat-sess-empty">Loading…</div>
-                ) : sessionsError ? (
-                  <div className="sp-chat-sess-empty">
-                    {sessionsError}
-                    <br />
-                    <ClassicyButton buttonSize="small" onClickFunc={() => void loadSessions()}>
-                      Retry
-                    </ClassicyButton>
-                  </div>
-                ) : serverSessions.length === 0 ? (
-                  <div className="sp-chat-sess-empty">No sessions yet.</div>
-                ) : (
-                  serverSessions.map((s) => (
-                    <div
-                      key={s.id}
-                      className={`sp-chat-sess-row${s.id === currentId ? ' on' : ''}`}
-                      onClick={() => void switchSession(s.id)}
-                    >
-                      <span className="sp-chat-sess-title">
-                        {runningIds.has(s.id) && <span className="sp-chat-run-dot" />}
-                        {s.title}
-                      </span>
-                      <button
-                        type="button"
-                        className="sp-chat-sess-del"
-                        title="Delete session"
-                        onClick={(e) => {
-                          e.stopPropagation(); // 不触发行选中/切换
-                          requestDelete(s);
-                        }}
-                      >
-                        <span aria-hidden="true">✕</span>
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </aside>
-            <div className="sp-chat-body">
-            <div
-              className="sp-chat-list"
-              ref={listRef}
-              onScroll={onListScroll}
-              onContextMenu={onListContextMenu}
-            >
-              {historyLoading ? (
-                <div className="sp-chat-empty">Loading conversation…</div>
-              ) : (
-                messages.length === 0 && <div className="sp-chat-empty">开始与 Hermes 对话吧。</div>
-              )}
-              {messages.map((b) => (
-                <div key={b.id} className={`sp-chat-row ${b.role}`}>
-                  {b.at ? <div className="sp-chat-time">{fmtChatTime(b.at)}</div> : null}
-                  <div className={`sp-chat-bubble ${b.role}${b.error ? ' error' : ''}`}>
-                    {b.tool && <div className="sp-chat-tool">{b.tool}</div>}
-                    {b.reasoning && (
-                      <details className="sp-chat-reasoning">
-                        <summary>推理过程</summary>
-                        <div className="sp-chat-reasoning-body">{b.reasoning}</div>
-                      </details>
-                    )}
-                    {b.tools && b.tools.length > 0 && (
-                      <ToolTimeline steps={b.tools} live={streaming && b.id === activeAiId} />
-                    )}
-                    {b.error ? (
-                      <div className="sp-chat-err">发送失败：{b.error}</div>
-                    ) : b.role === 'user' ? (
-                      <div className="sp-chat-user-text">{b.content}</div>
-                    ) : b.content ? (
-                      <MarkdownPreview source={b.content} />
-                    ) : b.id === activeAiId && thinkStart !== null ? (
-                      // 等待状态块：请求已发出但尚无可见正文
-                      <div className="sp-chat-thinking">
-                        <div className="sp-chat-thinking-title">
-                          思考中 · 已用 {thinkSec}s
-                          <span className="sp-chat-thinking-caret">▌</span>
-                        </div>
-                        {thinkTool && <div className="sp-chat-thinking-tool">{thinkTool}</div>}
-                      </div>
-                    ) : (
-                      // 流式光标仅属于当前运行中的 AI 气泡：历史中断轮次留下的空气泡不显示
-                      streaming && b.id === activeAiId && <span className="sp-chat-cursor">▌</span>
-                    )}
-                  </div>
+          <div className="wd-chat">
+            {/* Platinum 会话列（160px）：列表 + 列表下方 New/Delete 按钮行；显隐由对话区工具条图标切换。 */}
+            {sidebarOpen && (
+              <aside className="wd-chat-side">
+                <div className="wd-chat-side-header">
+                  <span className="wd-chat-side-title">Sessions</span>
+                  {!sessionsLoading && !sessionsError && serverSessions.length > 0 && (
+                    <span className="wd-chat-side-count">{serverSessions.length}</span>
+                  )}
                 </div>
-              ))}
-            </div>
-            <div className="sp-chat-input">
-              <textarea
-                className="sp-chat-textarea"
-                value={input}
-                placeholder={streaming ? '回复中…' : '输入消息，Enter 发送，Shift+Enter 换行'}
-                disabled={streaming || historyLoading}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={onKeyDown}
-              />
-              {streaming ? (
-                <ClassicyButton buttonSize="small" onClickFunc={stop}>
-                  ■ 停止
-                </ClassicyButton>
-              ) : (
-                <ClassicyButton buttonSize="small" isDefault disabled={!input.trim() || historyLoading} onClickFunc={send}>
-                  发送
-                </ClassicyButton>
-              )}
+                <div className="wd-chat-sessions">
+                  {sessionsLoading ? (
+                    <div className="wd-chat-sess-empty">Loading…</div>
+                  ) : sessionsError ? (
+                    <div className="wd-chat-sess-empty">
+                      {sessionsError}
+                      <br />
+                      <ClassicyButton buttonSize="small" onClickFunc={() => void loadSessions()}>
+                        Retry
+                      </ClassicyButton>
+                    </div>
+                  ) : serverSessions.length === 0 ? (
+                    <div className="wd-chat-sess-empty">No Sessions Yet.</div>
+                  ) : (
+                    <ClassicyListBox
+                      id="chat-session-list"
+                      className="wd-chat-session-list"
+                      options={sessionOptions}
+                      selectionMode="single"
+                      selected={currentId ? [currentId] : []}
+                      onChangeFunc={(vals) => {
+                        if (vals[0]) void switchSession(vals[0]);
+                      }}
+                      onActivateFunc={(id) => void switchSession(id)}
+                      visibleRows={20}
+                    />
+                  )}
+                </div>
+                {/* Platinum 会话列：列表下方的独立按钮行，New 与 Delete 各 58px、间隔 12px。 */}
+                <div className="wd-chat-side-buttons">
+                  <ClassicyButton onClickFunc={newSession}>New</ClassicyButton>
+                  <ClassicyButton
+                    disabled={!selectedSession}
+                    title={
+                      selectedSession
+                        ? `Delete “${selectedSession.title || selectedSession.id}”`
+                        : 'Select A Session To Delete'
+                    }
+                    onClickFunc={() => {
+                      if (selectedSession) requestDelete(selectedSession);
+                    }}
+                  >
+                    Delete
+                  </ClassicyButton>
+                </div>
+              </aside>
+            )}
+            <div className="wd-chat-body">
+              {/* Platinum 终端窗口：Model/Thinking 弹出按钮独占一行工具条；侧栏隐藏时把
+                  New/Delete 暂放此处，保证列收起后功能仍可达。token 统计下移到状态栏。 */}
+              <div className="wd-chat-toolbar">
+                <ClassicyButtonToolbar size="small">
+                  <ClassicyButtonToolbarGroup>
+                    <ClassicyBevelButton
+                      icon={sidebarIcon}
+                      iconAlt={sidebarOpen ? 'Hide Sessions Sidebar' : 'Show Sessions Sidebar'}
+                      title={sidebarOpen ? 'Hide Sessions Sidebar' : 'Show Sessions Sidebar'}
+                      onClickFunc={toggleSidebar}
+                    />
+                  </ClassicyButtonToolbarGroup>
+                  {!sidebarOpen && (
+                    <ClassicyButtonToolbarGroup>
+                      <ClassicyBevelButton
+                        icon={newChatIcon}
+                        iconAlt="New Chat"
+                        title="New Chat"
+                        onClickFunc={newSession}
+                      />
+                      <ClassicyBevelButton
+                        icon={deleteIcon}
+                        iconAlt="Delete Session…"
+                        title={selectedSession ? `Delete “${selectedSession.title}”` : 'Select A Session To Delete'}
+                        disabled={!selectedSession}
+                        onClickFunc={() => selectedSession && requestDelete(selectedSession)}
+                      />
+                    </ClassicyButtonToolbarGroup>
+                  )}
+                  <ClassicyButtonToolbarGroup className="wd-chat-toolbar-models">
+                    <ClassicyBevelButton mode="popup" popupArrow="small" menuItems={modelMenuItems}>
+                      Model: {selectedModel?.model || modelOptions.model || '—'}
+                    </ClassicyBevelButton>
+                    <ClassicyBevelButton mode="popup" popupArrow="small" menuItems={effortMenuItems}>
+                      Thinking: {reasoningEffort || 'Default'}
+                    </ClassicyBevelButton>
+                  </ClassicyButtonToolbarGroup>
+                </ClassicyButtonToolbar>
+              </div>
+              <div
+                className="wd-chat-list-wrap wd-selectable"
+                onContextMenu={onListContextMenu}
+              >
+                <ClassicyScrollArea
+                  className="wd-chat-scroll"
+                  viewportRef={listRef}
+                  viewportClassName="wd-chat-list"
+                  onScroll={onListScroll}
+                >
+                  {historyLoading ? (
+                    <div className="wd-chat-empty">Loading Conversation…</div>
+                  ) : (
+                    messages.length === 0 && <div className="wd-chat-empty">Start A Conversation With Hermes.</div>
+                  )}
+                  {messages.map((b) => (
+                    <div key={b.id} className={`wd-chat-row ${b.role}`}>
+                      {b.at ? <div className="wd-chat-time">{fmtChatTime(b.at)}</div> : null}
+                      {b.tool && <div className="wd-chat-tool">{b.tool}</div>}
+                      {b.reasoning && (
+                        <ClassicyDisclosure
+                          className="wd-chat-disclosure"
+                          label="Reasoning"
+                          labelSize="small"
+                        >
+                          <div className="wd-chat-reasoning-body wd-selectable">{b.reasoning}</div>
+                        </ClassicyDisclosure>
+                      )}
+                      {b.tools && b.tools.length > 0 && (
+                        <ToolTimeline steps={b.tools} live={streaming && b.id === activeAiId} />
+                      )}
+                      {b.error ? (
+                        <div className="wd-chat-err">Failed To Send: {b.error}</div>
+                      ) : b.role === 'user' ? (
+                        <div className="wd-chat-user-text">{b.content}</div>
+                      ) : b.content ? (
+                        <MarkdownPreview source={b.content} />
+                      ) : b.id === activeAiId && thinkStart !== null ? (
+                        // 等待状态块：请求已发出但尚无可见正文
+                        <div className="wd-chat-thinking">
+                          <div className="wd-chat-thinking-title">
+                            Thinking · {thinkSec}s Elapsed
+                            <span className="wd-chat-thinking-caret">▌</span>
+                          </div>
+                          {thinkTool && <div className="wd-chat-thinking-tool">{thinkTool}</div>}
+                        </div>
+                      ) : (
+                        // 流式光标仅属于当前运行中的 AI 消息：历史中断轮次留下的空消息不显示
+                        streaming && b.id === activeAiId && <span className="wd-chat-cursor">▌</span>
+                      )}
+                    </div>
+                  ))}
+                </ClassicyScrollArea>
+              </div>
+              <div className="wd-chat-input">
+                <div className="wd-chat-composer" onKeyDown={onKeyDown}>
+                  {slashOpen && (
+                    <div className="wd-chat-slash">
+                      {slashMatches.length === 0 ? (
+                        <div className="wd-chat-slash-empty">No Skills Available</div>
+                      ) : (
+                        <>
+                          <ClassicyListBox
+                            id="chat-slash-skills"
+                            className="wd-chat-slash-list"
+                            options={slashMatches.map((s) => ({
+                              value: s.name,
+                              label: `${s.category} · /${s.name} — ${s.description}`,
+                            }))}
+                            selected={slashMatches[slashIndex] ? [slashMatches[slashIndex].name] : []}
+                            selectionMode="single"
+                            onChangeFunc={(vals) => {
+                              const picked = slashMatches.find((s) => s.name === vals[0]);
+                              if (picked) acceptSkill(picked);
+                            }}
+                            visibleRows={6}
+                          />
+                          <div className="wd-chat-slash-hint">↑↓ Select · Enter Insert · Esc Close</div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  <div className="wd-chat-editor-wrap">
+                    <ClassicyTextEditor
+                      id="chat-composer-input"
+                      className="wd-chat-editor"
+                      autoHeight
+                      border
+                      prefillValue={input}
+                      disabled={streaming || historyLoading}
+                      onChangeFunc={(e) => onInputChange(e.target.value)}
+                    />
+                    {!input && (
+                      <div className="wd-chat-placeholder" aria-hidden="true">
+                        {streaming
+                          ? 'Replying…'
+                          : 'Message Hermes… Enter to send · Shift+Enter newline · / for skills'}
+                      </div>
+                    )}
+                  </div>
+                  {streaming ? (
+                    <ClassicyButton buttonSize="small" onClickFunc={stop}>
+                      Stop
+                    </ClassicyButton>
+                  ) : (
+                    <ClassicyButton buttonSize="small" isDefault disabled={!input.trim() || historyLoading} onClickFunc={send}>
+                      Send
+                    </ClassicyButton>
+                  )}
+                </div>
+              </div>
+              {/* Platinum 状态栏：15px、纯文本、只显示有值的 token 统计，按钮不落在状态行上。 */}
+              <div className="wd-chat-status">
+                {tokenStats
+                  .filter((s): s is { label: string; value: number; title: string } => s.value !== undefined)
+                  .map((s) => (
+                    <span key={s.label} className="wd-chat-status-stat" title={s.title}>
+                      <span className="wd-chat-status-label">{s.label}</span>
+                      <span className="wd-chat-status-value">{s.value}</span>
+                    </span>
+                  ))}
               </div>
             </div>
           </div>
@@ -1063,6 +1420,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
           title="Usage"
           icon={ICON}
           appId={APP_ID}
+          scrollable={false}
           resizable
           closable
           initialSize={[360, 360]}
@@ -1071,22 +1429,28 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
           appMenu={appMenu}
           onCloseFunc={() => setUsageOpen(false)}
         >
-          <div className="sp-usage">
-            <div className="sp-usage-toolbar">
-              <ClassicyButton buttonSize="small" onClickFunc={() => void loadUsage()}>
-                Refresh
-              </ClassicyButton>
-              {usageAt > 0 && <span className="sp-usage-updated">Updated {new Date(usageAt).toLocaleTimeString()}</span>}
+          <ClassicyScrollArea className="wd-usage-scroll">
+            <div className="wd-usage">
+              <div className="wd-usage-toolbar">
+                <ClassicyButtonToolbar size="small">
+                  <ClassicyButtonToolbarGroup>
+                    <ClassicyBevelButton mode="push" onClickFunc={() => void loadUsage()}>
+                      Refresh
+                    </ClassicyBevelButton>
+                  </ClassicyButtonToolbarGroup>
+                </ClassicyButtonToolbar>
+                {usageAt > 0 && <span className="wd-usage-updated">Updated {new Date(usageAt).toLocaleTimeString()}</span>}
+              </div>
+              <div className="wd-usage-card">
+                <div className="wd-usage-provider">DeepSeek</div>
+                <UsageDeepseekCard state={dsUsage} />
+              </div>
+              <div className="wd-usage-card">
+                <div className="wd-usage-provider">BigModel</div>
+                <UsageBigmodelCard state={bmUsage} />
+              </div>
             </div>
-            <div className="sp-usage-card">
-              <div className="sp-usage-provider">DeepSeek</div>
-              <UsageDeepseekCard state={dsUsage} />
-            </div>
-            <div className="sp-usage-card">
-              <div className="sp-usage-provider">BigModel</div>
-              <UsageBigmodelCard state={bmUsage} />
-            </div>
-          </div>
+          </ClassicyScrollArea>
         </ClassicyWindow>
       )}
       {alert && (
@@ -1095,6 +1459,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
           alertType={alert.alertType}
           label={alert.label}
           message={alert.message}
+          defaultButtonId={alert.defaultButtonId}
           buttons={alert.buttons}
           onClose={() => setAlert(null)}
         />

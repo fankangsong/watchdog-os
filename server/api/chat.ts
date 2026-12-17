@@ -6,8 +6,9 @@
 
 import * as http from 'http';
 import * as https from 'https';
+import * as fs from 'fs';
 import type { IncomingMessage } from 'http';
-import { cfg } from '../config';
+import { cfg, HERMES_SKILLS_SNAPSHOT_PATH } from '../config';
 import { send } from '../lib/http';
 import type { Req, Res, JsonObject } from '../types';
 
@@ -224,4 +225,135 @@ function proxyHermesSessions(req: Req, res: Res, kind: SessionKind, id: string |
   upReq.end();
 }
 
-export { proxyHermesChat, proxyHermesSessions };
+/**
+ * Chat 输入框 `/` 命令的数据源：读取 Hermes 自动生成的 skills 快照（只读）。
+ * 文件缺失/损坏 → 200 + 空列表，前端显示「无可用 skills」。
+ */
+function getChatSkills(_req: Req, res: Res): void {
+  let snapshot: unknown;
+  try {
+    snapshot = JSON.parse(fs.readFileSync(HERMES_SKILLS_SNAPSHOT_PATH, 'utf8'));
+  } catch {
+    send(res, 200, { object: 'list', data: [], warning: 'skills snapshot unavailable' });
+    return;
+  }
+  const skillsField = snapshot && typeof snapshot === 'object' ? (snapshot as { skills?: unknown }).skills : undefined;
+  const rows: unknown[] = Array.isArray(skillsField) ? skillsField : [];
+  const data: Array<{ name: string; description: string; category: string }> = [];
+  const seen = new Set<string>();
+  for (const raw of rows) {
+    if (!raw || typeof raw !== 'object') continue;
+    const s = raw as Record<string, unknown>;
+    const name =
+      typeof s.frontmatter_name === 'string' && s.frontmatter_name
+        ? s.frontmatter_name
+        : typeof s.skill_name === 'string'
+          ? s.skill_name
+          : '';
+    if (!name || seen.has(name)) continue;
+    const platforms = Array.isArray(s.platforms)
+      ? s.platforms.filter((p): p is string => typeof p === 'string' && p.length > 0)
+      : [];
+    if (platforms.length && !platforms.includes('linux')) continue;
+    seen.add(name);
+    data.push({
+      name,
+      description: typeof s.description === 'string' ? s.description : '',
+      category: typeof s.category === 'string' && s.category ? s.category : 'general',
+    });
+  }
+  data.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+  send(res, 200, { object: 'list', data });
+}
+
+/**
+ * Chat 模型选择器的数据源：转发 Hermes GET /api/model/options。
+ * 上游 401/403 → 502（绝不透传 401，防前端误登出）。
+ */
+function getChatModelOptions(_req: Req, res: Res): void {
+  const h = cfg.hermes;
+  let upstreamUrl: URL;
+  try {
+    upstreamUrl = new URL('/api/model/options', h.baseUrl);
+  } catch {
+    return send(res, 503, { error: 'Hermes unavailable', detail: 'hermes.baseUrl 配置非法' });
+  }
+  const isHttps = upstreamUrl.protocol === 'https:';
+  const lib = isHttps ? https : http;
+  const headers: Record<string, string> = {};
+  const authKey = hermesAuthKey();
+  if (authKey) headers.Authorization = `Bearer ${authKey}`;
+
+  const upReq = lib.request(
+    {
+      protocol: upstreamUrl.protocol,
+      hostname: upstreamUrl.hostname,
+      port: upstreamUrl.port || (isHttps ? 443 : 80),
+      path: upstreamUrl.pathname + upstreamUrl.search,
+      method: 'GET',
+      headers,
+      timeout: SESSIONS_TIMEOUT_MS,
+    },
+    (upRes: IncomingMessage) => {
+      const status = upRes.statusCode || 502;
+      const chunks: Buffer[] = [];
+      upRes.on('data', (c: Buffer) => chunks.push(c));
+      upRes.on('end', () => {
+        const body = Buffer.concat(chunks);
+        if (status === 401 || status === 403) {
+          return send(res, 502, {
+            error: 'Hermes auth failed',
+            detail: '请检查服务端 hermes.apiServerKey / apiKey 配置',
+          });
+        }
+        if (status >= 400) {
+          return send(res, status, body, {
+            'Content-Type': upRes.headers['content-type'] || 'application/json; charset=utf-8',
+          });
+        }
+        let raw: { model?: unknown; provider?: unknown; providers?: unknown };
+        try {
+          raw = JSON.parse(body.toString('utf8')) as typeof raw;
+        } catch {
+          return send(res, 502, { error: 'Hermes model options invalid' });
+        }
+        const providers = Array.isArray(raw?.providers)
+          ? (raw.providers as unknown[])
+              .filter(
+                (p): p is Record<string, unknown> =>
+                  !!p && typeof p === 'object' && Array.isArray((p as Record<string, unknown>).models) && ((p as Record<string, unknown>).models as unknown[]).length > 0
+              )
+              .map((p) => ({
+                slug: typeof p.slug === 'string' ? p.slug : '',
+                name: typeof p.name === 'string' && p.name ? p.name : String(p.slug || ''),
+                isCurrent: p.is_current === true,
+                models: (p.models as unknown[]).map((m) => String(m)).filter(Boolean),
+                capabilities: p.capabilities && typeof p.capabilities === 'object' ? p.capabilities : {},
+              }))
+          : [];
+        return send(res, 200, {
+          object: 'list',
+          model: typeof raw.model === 'string' ? raw.model : '',
+          provider: typeof raw.provider === 'string' ? raw.provider : '',
+          providers,
+        });
+      });
+      upRes.on('error', () => res.destroy());
+    }
+  );
+  upReq.on('timeout', () => {
+    upReq.destroy();
+    if (!res.headersSent) send(res, 504, { error: 'Hermes timeout' });
+    else res.destroy();
+  });
+  upReq.on('error', (e: Error) => {
+    if (res.headersSent || res.writableEnded) {
+      res.destroy();
+      return;
+    }
+    send(res, 503, { error: 'Hermes unavailable', detail: e.message });
+  });
+  upReq.end();
+}
+
+export { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOptions };

@@ -1,0 +1,502 @@
+/* Chat — a static demo of the Chat app's behaviour, in one Platinum window.
+   Loads after the shared blocks. The look follows docs/platinum-ui/platinum.md:
+   20px controls, a 15px status line, one 1px line at every seam, three greys
+   for secondary words, #7a1010 for failures, and the night window ramp.
+   The buttons, menus, dialogs and scroll bars are the shared blocks, not copies. */
+
+body.chat-page {
+  margin: 0; min-height: 100vh; padding: 24px 12px 32px;
+  font: 12px/1.45 var(--font); color: var(--black); cursor: default;
+  background: #ccf url("../img/mac-os-default.png") repeat;
+  -webkit-user-select: none; user-select: none;
+}
+
+.window.app-window {
+  position: relative; left: auto; top: auto; margin: 0 auto;
+  width: min(940px, 100%); max-width: 100%;
+}
+.window.app-window.zoomed { width: 100%; }
+.app-window .win-frame { background: var(--g300); }
+[hidden] { display: none !important; }
+
+/* ---------- the app's menu strip ---------- */
+.app-menubar {
+  display: flex; align-items: stretch; flex: none; height: 20px;
+  padding-left: 2px; background: var(--g300);
+  border-bottom: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 var(--g600);
+}
+.menu-title {
+  appearance: none; -webkit-appearance: none; flex: none;
+  padding: 0 10px; border: 0; background: transparent; color: var(--black);
+  font: bold 12px/18px var(--font); cursor: default;
+}
+.menu-title:active, .menu-title.open { background: var(--hl); color: #fff; }
+.menu-title:focus-visible { outline: 2px solid #9999fe; outline-offset: -2px; }
+
+/* ---------- connecting / disabled ---------- */
+.chat-disabled {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; min-height: 380px; padding: 24px; box-sizing: border-box;
+  background: var(--g200); text-align: center;
+}
+.chat-big-ico { display: block; }
+.chat-disabled-lead { font-weight: bold; }
+.chat-disabled-tip { max-width: 420px; font-size: 11px; line-height: 16px; color: #555; }
+
+/* ---------- two panes ---------- */
+.wd-chat { display: flex; height: 480px; min-height: 320px; background: var(--g200); }
+.app-window.zoomed .wd-chat { height: calc(100vh - 162px); }
+
+.wd-chat-side {
+  display: flex; flex-direction: column; flex: none; width: 160px; min-width: 160px;
+  background: var(--g300); border-right: 1px solid var(--black);
+}
+.wd-chat-side-header {
+  display: flex; align-items: center; justify-content: space-between; flex: none;
+  height: 20px; padding: 0 8px; background: var(--g300);
+  border-bottom: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 var(--g500);
+}
+.wd-chat-side-title { font-weight: bold; font-size: 11px; }
+.wd-chat-side-count { font-size: 10px; color: #777; }
+.wd-chat-sessions { flex: 1; min-height: 0; overflow: hidden; background: #fff; }
+.wd-chat-sess-empty { padding: 8px; font-size: 11px; line-height: 16px; color: #777; }
+.wd-chat-sess-empty .ghost { margin-top: 6px; }
+.wd-chat-session-list.listbox {
+  height: 100%; border: 0; box-shadow: none; background: #fff;
+}
+.wd-chat-session-list .sitem {
+  padding: 2px 6px; height: 18px; line-height: 14px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; cursor: default;
+}
+.wd-chat-session-list .sitem.sel { background: var(--hl); color: #fff; }
+.wd-chat-side-buttons {
+  display: flex; gap: 12px; flex: none; padding: 12px;
+  background: var(--g300); border-top: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.6);
+}
+.wd-chat-side-buttons .ghost { width: 58px; padding-left: 6px; padding-right: 6px; }
+
+.wd-chat-body { display: flex; flex-direction: column; flex: 1; min-width: 0; background: var(--g200); }
+
+/* ---------- tool row ---------- */
+.wd-chat-toolbar {
+  display: flex; align-items: center; gap: 8px; flex: none;
+  height: 28px; padding: 0 8px; box-sizing: border-box;
+  background: var(--g300); border-bottom: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 #fff, inset -1px 0 0 var(--g500);
+}
+.wd-chat-toolbar .sp { flex: 1; }
+/* The replacement New/Delete buttons are block-level flex boxes; in a plain
+   span they would stack into a second row when the sidebar is hidden. */
+.wd-chat-toolbar-newdel { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.chat-icon-btn {
+  box-sizing: border-box; flex: none; display: flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; padding: 3px; border: 1px solid var(--black); border-radius: 3px;
+  background: var(--g300); color: var(--black); cursor: default;
+  box-shadow: inset 1px 1px 0 var(--g300), inset -1px -1px 0 #777,
+    inset 2px 2px 0 #fff, inset -2px -2px 0 #aaa;
+}
+.chat-icon-btn svg { display: block; width: 12px; height: 12px; }
+.chat-icon-btn:active, .chat-icon-btn.open {
+  background: var(--g800); color: #fff;
+  box-shadow: inset 1px 1px 0 #444, inset -1px -1px 0 #888,
+    inset 2px 2px 0 #555, inset -2px -2px 0 #777;
+}
+.chat-icon-btn:disabled { background: var(--g300); color: #777; border-color: #888; box-shadow: none; }
+.chat-icon-btn:focus-visible, .chat-popup-btn:focus-visible { outline: 2px solid #9999fe; outline-offset: 1px; }
+.chat-popup-btn { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.pop-tri {
+  display: block; width: 0; height: 0; border-left: 4px solid transparent;
+  border-right: 4px solid transparent; border-top: 4px solid currentColor;
+}
+.wd-chat-toolbar-sep { flex: none; width: 1px; height: 20px; background: var(--g600); box-shadow: 1px 0 0 #fff; }
+.wd-chat-run-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: wd-breathe 1.2s ease-in-out infinite; }
+@keyframes wd-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+/* ---------- messages ---------- */
+.wd-chat-list-wrap { flex: 1; min-height: 0; overflow: hidden; }
+.wd-chat-scroll { height: 100%; overflow-y: auto; overflow-x: hidden; padding: 10px 12px; box-sizing: border-box; background: var(--g200); }
+.wd-chat-scroll:focus { outline: none; }
+.wd-selectable, .wd-selectable * { -webkit-user-select: text; user-select: text; }
+.wd-chat-row { margin: 0 0 14px; word-break: break-word; }
+.wd-chat-time { font-size: 10px; line-height: 14px; color: #777; margin-bottom: 2px; }
+.wd-chat-user-text {
+  background: #fff; border: 1px solid var(--g500); padding: 4px 7px;
+  box-shadow: inset 1px 1px 0 #fff, 1px 1px 0 #fff; white-space: pre-wrap;
+}
+/* A tool still running keeps a working lamp in front of its status line;
+   green means live here, as it does in the session column. */
+.wd-chat-tool {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; line-height: 16px; color: #555; margin: 2px 0;
+}
+.wd-chat-tool::before {
+  content: ""; flex: none; box-sizing: border-box;
+  width: 6px; height: 6px; border-radius: 50%; background: var(--green);
+  animation: wd-breathe 1.2s ease-in-out infinite;
+}
+.wd-chat-err { color: #7a1010; font-size: 12px; }
+.wd-chat-empty { font-size: 11px; color: #777; padding: 8px 0; }
+/* Drawn, not a glyph: every face has its own ▌, and a missing one has none. */
+.wd-chat-cursor {
+  display: inline-block; width: 6px; height: 12px; margin-left: 1px;
+  vertical-align: -1px; background: currentColor;
+  animation: wd-blink 1s steps(1) infinite;
+}
+@keyframes wd-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+/* The waiting block: a barber pole sunk into the window, as Apple → Software
+   Update draws it. A 16px tile steps its own width in eight steps a second;
+   the well keeps one dark line above and below, never two. */
+.wd-chat-thinking {
+  border: 1px solid var(--black); background: #fff; overflow: hidden;
+  box-shadow: inset 1px 1px 0 var(--g600), inset -1px -1px 0 #fff;
+}
+.wd-chat-barber {
+  height: 12px; border-bottom: 1px solid var(--black);
+  background-image: repeating-linear-gradient(-45deg, #ccccff 0 8px, #6666cc 8px 16px);
+  background-size: 16px 16px;
+  animation: wd-barber 1s steps(8) infinite;
+}
+@keyframes wd-barber { from { background-position: 0 0; } to { background-position: 16px 0; } }
+.wd-chat-thinking-line { display: flex; align-items: center; gap: 6px; padding: 6px 8px 2px; }
+.wd-chat-live-dot {
+  flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--green);
+  animation: wd-breathe 1.2s ease-in-out infinite;
+}
+.wd-chat-thinking-title { font-size: 11px; font-weight: bold; line-height: 16px; color: var(--black); }
+.wd-chat-thinking-tool { padding: 0 8px 6px 20px; font-size: 10px; line-height: 14px; color: #777; }
+
+/* A disclosure is a label you may pass over, so it is 10px #777; the triangle
+   is a stepped CSS border, one pixel at every scale. */
+.wd-chat-disclosure { margin: 3px 0; }
+.wd-chat-disclosure > summary {
+  list-style: none; cursor: default; position: relative;
+  padding: 1px 4px 1px 15px; min-height: 18px;
+  font-size: 10px; line-height: 16px; color: #777;
+}
+.wd-chat-disclosure > summary::-webkit-details-marker { display: none; }
+.wd-chat-disclosure > summary::before {
+  content: ""; position: absolute; left: 4px; top: 6px; width: 0; height: 0;
+  border-top: 4px solid transparent; border-bottom: 4px solid transparent;
+  border-left: 5px solid var(--g700);
+}
+.wd-chat-disclosure[open] > summary::before {
+  left: 3px; top: 7px; border: 0; width: 0; height: 0;
+  border-left: 4px solid transparent; border-right: 4px solid transparent;
+  border-top: 5px solid var(--g700);
+}
+.wd-chat-disclosure > summary:focus-visible { outline: 2px solid #9999fe; outline-offset: -1px; }
+.wd-chat-reasoning > summary { color: #555; }
+/* Reasoning is a draft: grey paper with an ink-coloured rule at its left. */
+.wd-chat-reasoning-body {
+  margin: 2px 0 4px; padding: 6px 8px; max-height: 160px; overflow: auto;
+  background: var(--g200); border: 1px solid var(--g500); border-left: 2px solid var(--g600);
+  font-size: 11px; line-height: 16px; color: #555; white-space: pre-wrap;
+}
+
+/* Tool steps stand in a sunken white well: one 1px rule between rows, a
+   12px slot for a lamp / pixel check / cross, and 10px tabular figures. */
+.wd-chat-tools { margin-top: 2px; }
+.wd-chat-tools-list {
+  background: #fff; border: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 var(--g700), inset -1px -1px 0 #fff;
+}
+.wd-chat-tools-step {
+  display: flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 8px;
+  font-size: 11px; line-height: 16px; border-bottom: 1px solid var(--g300);
+}
+.wd-chat-tools-step.last { border-bottom: 0; }
+.wd-chat-tools-mark {
+  flex: none; box-sizing: border-box; position: relative; width: 12px; height: 16px;
+}
+.wd-chat-tools-mark::before {
+  content: ""; position: absolute; left: 3px; top: 5px; box-sizing: border-box;
+  width: 6px; height: 6px; border-radius: 50%; background: var(--g600);
+}
+.wd-chat-tools-step.running .wd-chat-tools-mark::before {
+  background: var(--green); animation: wd-breathe 1.2s ease-in-out infinite;
+}
+.wd-chat-tools-step.done .wd-chat-tools-mark::before {
+  left: 1px; top: 4px; width: 10px; height: 8px; border-radius: 0;
+  background: transparent center / 10px 8px no-repeat;
+  background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="8" shape-rendering="crispEdges"><path fill="%231f9e33" d="M9 0h1v2H9zM8 1h1v2H8zM7 2h1v2H7zM6 3h1v2H6zM5 4h1v2H5zM4 5h1v2H4zM3 6h1v2H3zM0 3h1v2H0zM1 4h1v2H1zM2 5h1v2H2z"/></svg>');
+}
+.wd-chat-tools-step.error .wd-chat-tools-mark::before {
+  content: "×"; left: 1px; top: 0; width: 10px; height: 16px; border-radius: 0; background: none;
+  color: #7a1010; font: bold 12px/16px var(--font); text-align: center;
+}
+.wd-chat-tools-step-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-chat-tools-step.error .wd-chat-tools-step-name { color: #7a1010; }
+.wd-chat-tools-step-state {
+  flex: none; font-size: 10px; color: #777; font-variant-numeric: tabular-nums;
+}
+.wd-chat-tools-step.running .wd-chat-tools-step-state { color: var(--hl); }
+.wd-chat-tools-detail { margin: 0; padding: 2px 8px 4px 20px; }
+.wd-chat-tools-detail-label { font-size: 10px; color: #777; margin-top: 3px; }
+.wd-chat-tools-detail pre {
+  margin: 1px 0 4px; padding: 4px 6px; max-height: 120px; overflow: auto;
+  background: var(--g200); border: 1px solid var(--g300);
+  font: 10px/14px var(--mono); white-space: pre-wrap; word-break: break-all;
+}
+
+/* Markdown in the reply: the page's own type, never pixel glyphs. There is
+   one text size; a heading is bold, never 14 or 16px, and a code block is a
+   sunken well lit from the top left like the Control Strip's display. */
+.md { font-size: 12px; line-height: 18px; }
+.md > :last-child { margin-bottom: 0; }
+.md p { margin: 0 0 8px; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 {
+  margin: 10px 0 4px; font-size: 12px; line-height: 18px;
+  font-weight: bold; color: var(--black);
+}
+.md h1 { padding-bottom: 2px; border-bottom: 1px solid var(--g400); }
+.md ul, .md ol { margin: 0 0 8px; padding-left: 20px; }
+.md li { margin: 2px 0; }
+.md li::marker { color: #777; }
+.md a { color: #202a87; text-decoration: underline; }
+.md code {
+  font: 11px var(--mono); padding: 0 3px;
+  background: #fff; border: 1px solid var(--g500);
+}
+.md pre {
+  margin: 0 0 8px; padding: 6px 8px; overflow: auto;
+  background: #fff; border: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 var(--g700), inset -1px -1px 0 #fff;
+}
+.md pre code { background: none; border: 0; padding: 0; }
+.md blockquote {
+  margin: 0 0 8px; padding: 4px 8px;
+  background: var(--g200); border-left: 2px solid var(--g600); color: #555;
+}
+.md blockquote p:last-child { margin-bottom: 0; }
+.md hr { border: 0; border-top: 1px solid var(--g500); margin: 8px 0; }
+
+/* ---------- composer ---------- */
+.wd-chat-input {
+  flex: none; padding: 6px 8px; background: var(--g300);
+  border-top: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.6);
+}
+.wd-chat-composer { display: flex; align-items: flex-end; gap: 8px; position: relative; }
+.wd-chat-editor-wrap { position: relative; flex: 1; min-width: 0; }
+.wd-chat-editor {
+  box-sizing: border-box; display: block; width: 100%; min-height: 20px; max-height: 120px;
+  padding: 2px 5px; border: 1px solid var(--black); border-radius: 0; background: #fff;
+  font: 12px/1.45 var(--font); color: var(--black); resize: none; overflow-y: auto;
+  box-shadow: -1px -1px 0 var(--g600), -1px 0 0 var(--g600), 0 -1px 0 var(--g600),
+    1px 1px 0 #fff, 1px 0 0 #fff, 0 1px 0 #fff;
+  -webkit-user-select: text; user-select: text;
+}
+.wd-chat-editor:focus { outline: 2px solid #9999fe; outline-offset: 0; }
+.wd-chat-editor:disabled { background: var(--g200); color: #888; }
+.wd-chat-placeholder {
+  position: absolute; left: 6px; right: 6px; top: 3px; overflow: hidden;
+  white-space: nowrap; text-overflow: ellipsis; color: #777; pointer-events: none;
+}
+.wd-chat-slash {
+  position: absolute; left: 0; bottom: calc(100% + 5px); z-index: 20;
+  width: min(420px, calc(100vw - 56px)); box-sizing: border-box;
+  border: 1px solid var(--black); background: var(--g300); box-shadow: 2px 2px 0 rgba(38,38,38,.4);
+}
+.wd-chat-slash-list.listbox { height: auto; max-height: 132px; border: 0; box-shadow: none; }
+.wd-chat-slash-list .sitem { padding: 2px 8px; height: 20px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-chat-slash-list .sitem.sel { background: var(--hl); color: #fff; }
+.wd-chat-slash-list .cat { color: #777; font-size: 10px; margin-right: 6px; }
+.wd-chat-slash-list .sitem.sel .cat { color: #ccf; }
+.wd-chat-slash-list .name { font: 11px var(--mono); font-weight: bold; margin-right: 6px; }
+.wd-chat-slash-list .desc { color: #555; font-size: 11px; }
+.wd-chat-slash-list .sitem.sel .desc { color: #fff; }
+.wd-chat-slash-hint { padding: 3px 8px; border-top: 1px solid var(--g500); background: var(--g200); font-size: 10px; color: #777; }
+
+/* ---------- status line ---------- */
+.app-window .statusbar { gap: 10px; padding-right: 20px; }
+.wd-chat-status-stat { display: inline-flex; gap: 4px; white-space: nowrap; }
+.wd-chat-status-label { color: #555; }
+.wd-chat-status-value { font-variant-numeric: tabular-nums; }
+.app-window .statusbar a { color: #202a87; }
+
+/* ---------- usage dashboard ---------- */
+.usage-window { width: 360px; }
+.usage-window.zoomed { width: 100%; }
+.wd-usage-toolbar {
+  display: flex; align-items: center; gap: 8px; flex: none; padding: 5px 8px;
+  background: var(--g300); border-bottom: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 #fff, inset -1px 0 0 var(--g500);
+}
+.wd-usage-toolbar .sp { flex: 1; }
+.wd-usage-updated { font-size: 10px; color: #777; }
+.wd-usage-scroll { height: 300px; overflow: auto; background: var(--g200); }
+.usage-window.zoomed .wd-usage-scroll { height: calc(100vh - 160px); }
+.wd-usage { padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.wd-usage-card { padding: 8px; background: #fff; border: 1px solid var(--g500); }
+.wd-usage-provider { font-weight: bold; margin-bottom: 4px; }
+.wd-usage-state { font-size: 11px; color: #777; }
+.wd-usage-state.err { color: #7a1010; }
+.wd-usage-avail { font-size: 11px; font-weight: bold; margin-bottom: 6px; }
+.wd-usage-avail.ok { color: #0f6b20; }
+.wd-usage-avail.bad { color: #7a1010; }
+.wd-usage-balance { margin-bottom: 6px; }
+.wd-usage-balance-line { display: flex; justify-content: space-between; align-items: baseline; }
+.wd-usage-currency { font-size: 10px; color: #777; }
+.wd-usage-total { font-size: 12px; font-weight: bold; font-variant-numeric: tabular-nums; }
+.wd-usage-sub { font-size: 10px; line-height: 15px; color: #777; }
+
+/* ---------- dialogs ---------- */
+.dlg-alert, .dlg-about { width: 380px; }
+.wd-alert-head, .wd-about-head { display: flex; align-items: center; gap: 12px; }
+.dlg h2 { margin: 0; }
+.dlg-alert p, .dlg-about p { margin: 8px 0 0; line-height: 16px; }
+#alert-msg { -webkit-user-select: text; user-select: text; }
+
+/* ---------- narrow windows ---------- */
+@media (max-width: 720px) {
+  .wd-chat { height: min(74vh, 520px); }
+  .app-window.zoomed .wd-chat { height: calc(100vh - 162px); }
+  .wd-chat-side { width: 132px; min-width: 132px; }
+  .wd-chat-side-buttons { padding: 8px; gap: 8px; }
+  .chat-popup-btn { padding-left: 8px; padding-right: 8px; }
+  .wd-chat-scroll { padding: 8px; }
+}
+@media (max-width: 480px) {
+  body.chat-page { padding: 10px 6px 20px; }
+  .wd-chat-side { width: 112px; min-width: 112px; }
+  .wd-chat-side-buttons { flex-direction: column; }
+  .wd-chat-side-buttons .ghost { width: 100%; }
+  .wd-chat-toolbar, .wd-chat-toolbar-newdel { gap: 5px; }
+  .wd-chat-toolbar { padding: 0 5px; }
+  .wd-chat-toolbar-sep { display: none; }
+  #btn-tool-new, #btn-tool-del { min-width: 0; padding-left: 7px; padding-right: 7px; }
+  #btn-model, #btn-effort { font-size: 11px; padding-left: 6px; padding-right: 6px; }
+}
+
+/* ---------- night (docs/platinum.md, "Appearance: day and night") ---------- */
+html.night body.chat-page {
+  color: #e2e2e2; background-color: #ccf;
+  background-image: linear-gradient(rgba(18,18,18,.78), rgba(18,18,18,.78)), url("../img/mac-os-default.png");
+  background-repeat: repeat;
+}
+html.night .window.app-window { background: #3b3b3b; border-color: #000; box-shadow: 2px 2px 0 #000; }
+html.night .window.app-window::before {
+  box-shadow: inset 1px 1px 0 #6c6c6c, inset -1px -1px 0 #1c1c1c, inset 1px 1px 0 #2b2b2b;
+}
+html.night .app-window .titlebar { background: #3b3b3b; }
+html.night .app-window .titlebar .title { background: #3b3b3b; color: #e2e2e2; }
+html.night .app-window .titlebar .stripe { background-color: #4a4a4a;
+  background-image: linear-gradient(#6c6c6c, #6c6c6c 50%, #2b2b2b 50%, #2b2b2b); }
+html.night .app-window .titlebar .stripe::before {
+  background-image: linear-gradient(#6c6c6c, #6c6c6c 50%, #4a4a4a 50%, #4a4a4a); border-bottom-color: #4a4a4a; }
+html.night .app-window .titlebar .stripe::after {
+  background-image: linear-gradient(#4a4a4a, #4a4a4a 50%, #2b2b2b 50%, #2b2b2b); }
+html.night .app-window .tbox { background: linear-gradient(135deg, #3a3a3a 0%, #6c6c6c 100%) 50% / 9px 9px no-repeat;
+  box-shadow: inset 1px 1px 0 #2b2b2b, inset -1px -1px 0 #6c6c6c, inset 0 0 0 2px #000,
+    inset 3px 3px 0 #6c6c6c, inset -3px -3px 0 #2b2b2b; }
+html.night .app-window .grow-box rect { fill: #4a4a4a; }
+html.night .app-window .win-frame { background: #3b3b3b; border-color: #000;
+  box-shadow: -1px -1px 0 #1c1c1c, -1px 0 0 #1c1c1c, 0 -1px 0 #1c1c1c,
+    1px 1px 0 #6c6c6c, 1px 0 0 #6c6c6c, 0 1px 0 #6c6c6c; }
+
+html.night .app-menubar, html.night .wd-chat-side, html.night .wd-chat-toolbar,
+html.night .wd-chat-input, html.night .wd-chat-side-buttons, html.night .wd-usage-toolbar {
+  background: #4a4a4a; border-color: #000; color: #e2e2e2;
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.2), inset -1px -1px 0 #2a2a2a;
+}
+html.night .menu-title { color: #e2e2e2; }
+html.night .menu-title:active, html.night .menu-title.open { background: #3d3dad; color: #fff; }
+html.night .wd-chat-side-header { background: #4a4a4a; border-bottom-color: #000; color: #e2e2e2;
+  box-shadow: inset 1px 1px 0 #6c6c6c, inset -1px -1px 0 #2a2a2a; }
+html.night .wd-chat-side-count { color: #b0b0b0; }
+html.night .wd-chat-sessions, html.night .wd-chat-session-list.listbox,
+html.night .wd-chat-slash-list.listbox { background: #1c1c1c; }
+html.night .wd-chat-session-list .sitem.sel,
+html.night .wd-chat-slash-list .sitem.sel { background: #3d3dad; color: #fff; }
+html.night .wd-chat-session-list .sitem.sel .cat, html.night .wd-chat-slash-list .sitem.sel .cat { color: #ccf; }
+html.night .wd-chat-toolbar-sep, html.night .bar-sep { background: #2a2a2a; box-shadow: 1px 0 0 #6c6c6c; }
+
+html.night .app-window button.ghost {
+  background: #4a4a4a; color: #e2e2e2; border-color: #000;
+  box-shadow: inset 1px 1px 0 #4a4a4a, inset -1px -1px 0 #2a2a2a,
+    inset 2px 2px 0 #6c6c6c, inset -2px -2px 0 #3a3a3a;
+}
+html.night .app-window button.ghost:active, html.night .app-window button.ghost.open {
+  background: #2f2f2f; color: #fff;
+  box-shadow: inset 1px 1px 0 #1f1f1f, inset -1px -1px 0 #3a3a3a,
+    inset 2px 2px 0 #262626, inset -2px -2px 0 #333;
+}
+html.night .app-window button.ghost.default { outline-color: #e2e2e2; }
+html.night .chat-icon-btn {
+  background: #4a4a4a; color: #e2e2e2; border-color: #000;
+  box-shadow: inset 1px 1px 0 #4a4a4a, inset -1px -1px 0 #2a2a2a,
+    inset 2px 2px 0 #6c6c6c, inset -2px -2px 0 #3a3a3a;
+}
+html.night .chat-icon-btn:active { background: #2f2f2f; color: #fff; }
+html.night .chat-icon-btn:disabled { background: #4a4a4a; color: #777; border-color: #2a2a2a; box-shadow: none; }
+
+html.night .wd-chat-body, html.night .wd-chat-scroll, html.night .wd-usage-scroll { background: #1c1c1c; }
+html.night .wd-chat-user-text, html.night .wd-chat-thinking, html.night .md pre,
+html.night .wd-chat-tools-list, html.night .wd-chat-tools-detail pre, html.night .wd-usage-card {
+  background: #1c1c1c; border-color: #000;
+  box-shadow: inset 1px 1px 0 #0c0c0c, inset -1px -1px 0 #4a4a4a;
+}
+/* The barber pole and the draft paper follow the chrome, not the picture:
+   graphite steps and the menu's grey for the reasoning rule. */
+html.night .wd-chat-barber {
+  background-image: repeating-linear-gradient(-45deg, #7a7a7a 0 8px, #3c3c3c 8px 16px);
+  border-bottom-color: #000;
+}
+html.night .wd-chat-reasoning-body { background: #2b2b2b; border-color: #000; border-left-color: #6c6c6c; }
+html.night .wd-chat-user-text { color: #e2e2e2; }
+html.night .wd-chat-time, html.night .wd-chat-tool, html.night .wd-chat-empty,
+html.night .wd-chat-thinking-tool, html.night .wd-chat-tools-step-state,
+html.night .wd-chat-disclosure > summary,
+html.night .wd-chat-slash-hint, html.night .wd-usage-state, html.night .wd-usage-sub,
+html.night .wd-usage-currency, html.night .wd-usage-updated { color: #b0b0b0; }
+html.night .wd-chat-reasoning > summary, html.night .wd-chat-reasoning-body { color: #c8c8c8; }
+html.night .wd-chat-thinking-title { color: #e2e2e2; }
+html.night .wd-chat-err, html.night .wd-chat-tools-step.error .wd-chat-tools-step-name,
+html.night .wd-chat-tools-step.error .wd-chat-tools-mark::before,
+html.night .wd-usage-state.err, html.night .wd-usage-avail.bad { color: #ff9d9d; }
+html.night .wd-chat-tools-step.running .wd-chat-tools-step-state { color: #a9a9ff; }
+html.night .wd-chat-tools-step.done .wd-chat-tools-mark::before {
+  background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="8" shape-rendering="crispEdges"><path fill="%238fd694" d="M9 0h1v2H9zM8 1h1v2H8zM7 2h1v2H7zM6 3h1v2H6zM5 4h1v2H5zM4 5h1v2H4zM3 6h1v2H3zM0 3h1v2H0zM1 4h1v2H1zM2 5h1v2H2z"/></svg>');
+}
+html.night .wd-usage-avail.ok { color: #8fd694; }
+html.night .md a, html.night .app-window .statusbar a { color: #a9a9ff; }
+html.night .md h1 { border-bottom-color: #000; }
+html.night .md li::marker { color: #b0b0b0; }
+html.night .md code { background: #2b2b2b; border-color: #000; }
+html.night .md blockquote { background: #2b2b2b; border-left-color: #6c6c6c; color: #c8c8c8; }
+html.night .wd-chat-editor {
+  background: #1c1c1c; color: #e2e2e2; border-color: #000;
+  box-shadow: -1px -1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000,
+    1px 1px 0 #6c6c6c, 1px 0 0 #6c6c6c, 0 1px 0 #6c6c6c;
+}
+html.night .wd-chat-editor:disabled { background: #2b2b2b; color: #888; }
+html.night .wd-chat-placeholder { color: #888; }
+html.night .wd-chat-slash { background: #4a4a4a; border-color: #000; }
+html.night .wd-chat-slash-list .desc { color: #c8c8c8; }
+
+html.night .app-window .statusbar { background: #4a4a4a; border-top-color: #000; color: #e2e2e2;
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.2), inset -1px -1px 0 #2a2a2a; }
+html.night .wd-chat-status-label { color: #c8c8c8; }
+html.night .chat-disabled { background: #2b2b2b; }
+html.night .chat-disabled-tip { color: #c8c8c8; }
+html.night .dlg { background: #4a4a4a; border-color: #000; color: #e2e2e2;
+  box-shadow: inset 1px 1px 0 #6c6c6c, inset -1px -1px 0 #2a2a2a, 2px 2px 0 rgba(0,0,0,.5); }
+html.night .dropdown { background: #2b2b2b; color: #e2e2e2; border-color: #000; }
+html.night .dropdown .dd-item.dis { color: #888; }
+html.night .dropdown .dd-sep { border-color: #000; box-shadow: 0 1px 0 #6c6c6c; }
+
+/* The same steps as the shared block, but for this page's own scrollers. */
+html.night .wd-chat-scroll::-webkit-scrollbar-track:vertical { background: #2b2b2b; }
+html.night .wd-chat-scroll::-webkit-scrollbar-thumb:vertical {
+  background: linear-gradient(to right, #7a7a7a 0 1px, #5c5c5c 1px 14px, #3c3c3c 14px 15px); border-color: #000; }
+html.night .wd-chat-scroll::-webkit-scrollbar-button:vertical { background-color: #4a4a4a; border-color: #000; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wd-chat-run-dot, .wd-chat-live-dot, .wd-chat-tool::before,
+  .wd-chat-tools-step.running .wd-chat-tools-mark::before,
+  .wd-chat-barber, .wd-chat-cursor { animation: none; }
+}

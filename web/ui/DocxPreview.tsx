@@ -44,10 +44,10 @@ export function DocxPreview({ path, scope }: { path: string; scope?: string }) {
   }, [path, docScope]);
 
   return (
-    <div className="sp-fm-docx">
-      {phase.kind === 'loading' && <div className="sp-fm-docx-note">Loading…</div>}
-      {phase.kind === 'error' && <div className="sp-fm-docx-note sp-fm-docx-error">{phase.message}</div>}
-      <div ref={containerRef} className="sp-fm-docx-body" />
+    <div className="wd-fm-docx">
+      {phase.kind === 'loading' && <div className="wd-fm-docx-note">Loading…</div>}
+      {phase.kind === 'error' && <div className="wd-fm-docx-note wd-fm-docx-error">{phase.message}</div>}
+      <div ref={containerRef} className="wd-fm-docx-body" />
     </div>
   );
 }

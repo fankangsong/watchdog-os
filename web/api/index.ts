@@ -863,6 +863,59 @@ export interface ChatMessage {
 
 export const fetchChatStatus = () => request<ChatStatus>('./api/chat/status');
 
+/** Chat 输入框 `/` 命令：来自 Hermes 自动生成的 skills 快照（只读，不经上游 HTTP） */
+export interface HermesSkill {
+  /** 与 Hermes skill_view(name) 一致的可加载名 */
+  name: string;
+  description: string;
+  category: string;
+}
+
+/** 获取可用于 `/` 补全的 Hermes skills。快照缺失/损坏时服务端返回空列表。 */
+export async function fetchChatSkills(): Promise<HermesSkill[]> {
+  const data = await request<{ object?: string; data?: HermesSkill[]; warning?: string }>('./api/chat/skills');
+  return Array.isArray(data?.data) ? data.data : [];
+}
+
+/** Hermes 模型选择器目录（GET /api/chat/model-options，经 watchdog 代理） */
+export interface HermesModelProvider {
+  slug: string;
+  name: string;
+  isCurrent: boolean;
+  models: string[];
+  /** model -> { reasoning?: boolean; fast?: boolean } */
+  capabilities: Record<string, { reasoning?: boolean; fast?: boolean }>;
+}
+
+export interface HermesModelOptions {
+  /** 服务端当前模型名（如 glm-5.3-flash） */
+  model: string;
+  /** 服务端当前 provider（如 zai） */
+  provider: string;
+  providers: HermesModelProvider[];
+}
+
+export async function fetchChatModelOptions(): Promise<HermesModelOptions> {
+  const data = await request<HermesModelOptions>('./api/chat/model-options');
+  return {
+    model: typeof data?.model === 'string' ? data.model : '',
+    provider: typeof data?.provider === 'string' ? data.provider : '',
+    providers: Array.isArray(data?.providers) ? data.providers : [],
+  };
+}
+
+/** Hermes 支持的思考级别（agent/reasoning_effort 词汇表） */
+export const HERMES_REASONING_EFFORTS = [
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra',
+] as const;
+
 /** 从错误响应中提取可读信息（兼容 OpenAI 风格 error.message 与后端 { error } / { detail }） */
 async function chatHttpError(r: Response): Promise<string> {
   const data = (await r.json().catch(() => null)) as
@@ -904,11 +957,24 @@ export interface StreamToolCall {
   arguments: string;
 }
 
+/** SSE 结束帧 usage（OpenAI 命名）。prompt_tokens 约等于本轮请求送入的上下文大小。 */
+export interface ChatUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
+
 export interface ChatStreamHandlers {
   messages: ChatMessage[];
   signal?: AbortSignal;
   /** 服务端会话 ID（有则随 X-Hermes-Session-Id 请求头带上，让 hermes 记入同一 transcript） */
   sessionId?: string;
+  /** 本次请求使用的模型名（与 provider 同时传才会覆盖服务端默认路由） */
+  model?: string;
+  /** 本次请求使用的 provider（Hermes 原生端点恒生效） */
+  provider?: string;
+  /** 思考级别；'none' 关闭推理，不传则沿用服务端配置 */
+  reasoningEffort?: string;
   /** 正文增量（choices[0].delta.content） */
   onDelta?: (text: string) => void;
   /** 推理内容增量（choices[0].delta.reasoning_content） */
@@ -923,6 +989,8 @@ export interface ChatStreamHandlers {
   onEvent?: (data: Record<string, unknown>, evName?: string) => void;
   /** delta.tool_calls 分片累积后的当前快照（按 index 升序全量回调） */
   onToolCall?: (calls: StreamToolCall[]) => void;
+  /** 流结束前最后一帧的 usage（OpenAI 命名，prompt_tokens 为本轮上下文大小） */
+  onUsage?: (usage: ChatUsage) => void;
   /** 流结束（收到 [DONE] 或连接关闭；用户 abort 也归入正常结束） */
   onDone?: () => void;
   /** 请求/流错误 */
@@ -941,11 +1009,15 @@ export async function streamChat({
   messages,
   signal,
   sessionId,
+  model,
+  provider,
+  reasoningEffort,
   onDelta,
   onReasoning,
   onToolProgress,
   onEvent,
   onToolCall,
+  onUsage,
   onDone,
   onError,
   onSessionId,
@@ -957,7 +1029,22 @@ export async function streamChat({
         'Content-Type': 'application/json',
         ...(sessionId ? { 'X-Hermes-Session-Id': sessionId } : {}),
       },
-      body: JSON.stringify({ messages, stream: true }),
+      body: JSON.stringify({
+        messages,
+        stream: true,
+        ...(model ? { model } : {}),
+        ...(provider ? { provider } : {}),
+        ...(reasoningEffort
+          ? {
+              model_options: {
+                reasoning:
+                  reasoningEffort === 'none'
+                    ? { enabled: false }
+                    : { enabled: true, effort: reasoningEffort },
+              },
+            }
+          : {}),
+      }),
       signal,
     });
     if (r.status === 401) throw unauthorized();
@@ -1016,6 +1103,19 @@ export async function streamChat({
       if (typeof delta?.reasoning_content === 'string' && delta.reasoning_content) {
         onReasoning?.(delta.reasoning_content);
       }
+      // 结束帧 usage（finish_reason 那一帧）：OpenAI 命名，兼容输入命名兜底
+      const u = data.usage;
+      if (u && typeof u === 'object') {
+        const o = u as Record<string, unknown>;
+        const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+        const prompt = num(o.prompt_tokens ?? o.input_tokens);
+        const completion = num(o.completion_tokens ?? o.output_tokens);
+        onUsage?.({
+          promptTokens: prompt,
+          completionTokens: completion,
+          totalTokens: num(o.total_tokens) || prompt + completion,
+        });
+      }
       eventName = undefined; // data 行处理完毕，event: 类型不向后泄漏
     };
 
@@ -1056,6 +1156,15 @@ export interface HermesSession {
   /** ms 时间戳，解析失败为 0 */
   updatedAt: number;
   messageCount?: number;
+  /** 会话累计 token（服务端统计；与 SSE 单轮 usage 不同，此处为整段会话求和） */
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  reasoningTokens?: number;
+  apiCallCount?: number;
+  toolCallCount?: number;
+  model?: string;
 }
 
 /** 服务端历史消息适配后的最小气泡模型（ChatApp 再补 id 映射为 ChatBubble） */
@@ -1167,6 +1276,14 @@ function adaptSessions(raw: unknown): HermesSession[] {
       title: pickStr(s, ['title', 'name', 'summary', 'label', 'preview']) || 'Untitled',
       updatedAt: pickTime(s, SESSION_UPDATED_KEYS),
       messageCount: count,
+      inputTokens: pickNum(s, ['input_tokens', 'inputTokens']),
+      outputTokens: pickNum(s, ['output_tokens', 'outputTokens']),
+      cacheReadTokens: pickNum(s, ['cache_read_tokens', 'cacheReadTokens']),
+      cacheWriteTokens: pickNum(s, ['cache_write_tokens', 'cacheWriteTokens']),
+      reasoningTokens: pickNum(s, ['reasoning_tokens', 'reasoningTokens']),
+      apiCallCount: pickNum(s, ['api_call_count', 'apiCallCount']),
+      toolCallCount: pickNum(s, ['tool_call_count', 'toolCallCount']),
+      model: pickStr(s, ['model']) || undefined,
     });
   }
   return out;

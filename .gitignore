@@ -32,3 +32,6 @@ data
 tmp/
 
 *.pid
+# 参考仓库（本地调研用浅克隆）
+.ref/
+.screenshots

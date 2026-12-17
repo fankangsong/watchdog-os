@@ -10,10 +10,16 @@ import {
   ClassicyAlert,
   ClassicyApp,
   ClassicyButton,
+  ClassicyFileSystemEntryFileType,
+  ClassicyForm,
+  ClassicyFormButtonRow,
   ClassicyInput,
+  ClassicyListBox,
   ClassicyPopUpMenu,
+  ClassicyScrollArea,
   ClassicySplitView,
   ClassicyWindow,
+  registerClassicyAppQuitGuard,
   useAppManager,
   useClassicyAboutMenu,
 } from '@classicy/classicy';
@@ -47,7 +53,7 @@ import { MarkdownPreview } from '../ui/MarkdownPreview';
 import { fmtBytes } from '../utils/format';
 import { useViewport } from '../utils/responsive';
 import { EDITOR_APP_ID, EDITOR_APP_NAME, EDITOR_ICON, EDITOR_OPEN_EVENT, EDITOR_WIN_ID, takePendingEditorPath } from '../common/bridges/editorBridge';
-import { quitMenuItem } from '../utils/quitMenuItem';
+import { classicyToHost } from '../common/bridges/hostFsAdapter';
 import { cancelByPrefix } from '../utils/imageLoader';
 
 const PREFS_KEY = 'srv-editor-prefs';
@@ -75,6 +81,11 @@ function loadRecent(): string[] {
 }
 
 const isMdPath = (p: string) => /\.(md|markdown|mdx)$/i.test(p);
+
+/** CodeMirror 统一使用 LF；打开 / 恢复时也把基线归一为 LF，避免 CRLF 文件一打开就被判成未保存 */
+function normalizeText(s: string): string {
+  return s.replace(/\r\n?/g, '\n');
+}
 
 function baseName(p: string): string {
   const norm = p.replace(/[\\/]+$/, '');
@@ -145,6 +156,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
 
   const viewRef = useRef<EditorView | null>(null);
   const closeResolveRef = useRef<((ok: boolean) => void) | null>(null);
+  const pendingConfirmRef = useRef<Promise<boolean> | null>(null);
   /* 偏好同步状态：pushed=最近一次已知的服务端快照（推送去重）；
      mutated=用户亲自改过的字段集合（hydration 只跳过这些字段，不再整轮放弃） */
   const prefsPushedRef = useRef<EditorServerPrefs>({});
@@ -156,6 +168,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   const promptedRef = useRef(false);
 
   const dirty = path !== '' && content !== baseline;
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
 
   const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(EDITOR_APP_ID, EDITOR_APP_NAME, EDITOR_ICON);
 
@@ -233,8 +247,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   const openDoc = useCallback(
     (nextPath: string, nextContent: string, mtime: number | null, nextBaseline: string = nextContent) => {
       setPath(nextPath);
-      setContent(nextContent);
-      setBaseline(nextBaseline);
+      setContent(normalizeText(nextContent));
+      setBaseline(normalizeText(nextBaseline));
       setBaseMtime(mtime);
       setSavedAt(null);
       setRestored(null);
@@ -254,11 +268,11 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
         await autosaveRef.current?.flush();
         const r = await fsRead(target);
         if (r.tooLarge) {
-          setError(`文件过大（${fmtBytes(r.size)}），仅支持编辑 2MB 以内文本`);
+          setError(`File Is Too Large (${fmtBytes(r.size)}); Only Text Files Up To 2 MB Can Be Edited`);
           return;
         }
         if (r.binary) {
-          setError('二进制文件，无法以文本方式编辑');
+          setError('Binary Files Cannot Be Edited As Text');
           return;
         }
         openDoc(r.path, r.content ?? '', r.mtime);
@@ -274,7 +288,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
         });
       } catch (e) {
         if (e instanceof Unauthorized) return handleLogout();
-        setError(`打开失败：${(e as Error).message}`);
+        setError(`Open Failed: ${(e as Error).message}`);
       } finally {
         setLoading(false);
       }
@@ -305,7 +319,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
         handleLogout();
         return false;
       }
-      setError(`保存失败：${(e as Error).message}`);
+      setError(`Save Failed: ${(e as Error).message}`);
       return false;
     }
   }, [path, content, baseline, handleLogout]);
@@ -334,6 +348,27 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
     return () => window.removeEventListener(EDITOR_OPEN_EVENT, onOpen);
   }, [loadFile]);
 
+  // 内置 Finder（Macintosh HD）双击联动：注册了 text_file/markdown 处理器后，classicy 的
+  // 通用兜底会把路径（classicy 冒号路径）写入本应用 data.openFiles 并打开窗口；
+  // 这里监视新增项，还原宿主机路径后加载。首次快照只记为已处理（可能是上个会话残留），
+  // 只响应本会话内的新增双击，避免启动即自动打开旧文件。
+  const openFiles = useAppManager(
+    (s) => s.System.Manager.Applications.apps[EDITOR_APP_ID]?.data?.openFiles
+  ) as string[] | undefined;
+  const seenOpenFilesRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!Array.isArray(openFiles)) return;
+    if (seenOpenFilesRef.current === null) {
+      seenOpenFilesRef.current = new Set(openFiles);
+      return;
+    }
+    for (const p of openFiles) {
+      if (seenOpenFilesRef.current.has(p)) continue;
+      seenOpenFilesRef.current.add(p);
+      void loadFile(classicyToHost(p) ?? p);
+    }
+  }, [openFiles, loadFile]);
+
   /* ---------- 恢复草稿 ---------- */
 
   const fetchDrafts = useCallback(async (): Promise<DraftEntry[]> => {
@@ -349,7 +384,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
     fetchDrafts()
       .catch((e) => {
         if (e instanceof Unauthorized) handleLogout();
-        else setError(`读取草稿失败：${(e as Error).message}`);
+        else setError(`Could Not Load Drafts: ${(e as Error).message}`);
       })
       .finally(() => setDraftBusy(false));
   }, [fetchDrafts, handleLogout]);
@@ -408,7 +443,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
         let diskChanged = false;
         try {
           const r = await fsRead(entry.path);
-          if (r.tooLarge || r.binary) throw new Error('源文件不可编辑');
+          if (r.tooLarge || r.binary) throw new Error('Source File Is Not Editable');
           diskContent = r.content ?? '';
           diskMtime = r.mtime;
           diskChanged = full.baseMtime != null && r.mtime !== full.baseMtime;
@@ -420,7 +455,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           unreadable = true;
         }
         // 草稿与磁盘完全一致：没有任何可恢复的内容，顺手清掉这条草稿
-        if (!unreadable && full.content === diskContent) {
+        if (!unreadable && normalizeText(full.content) === normalizeText(diskContent)) {
           draftPathRef.current = null;
           void draftsDeleteByPath(entry.path).catch(() => {});
           openDoc(entry.path, diskContent, diskMtime);
@@ -434,7 +469,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
         draftPathRef.current = entry.path;
       } catch (e) {
         if (e instanceof Unauthorized) handleLogout();
-        else setError(`恢复失败：${(e as Error).message}`);
+        else setError(`Restore Failed: ${(e as Error).message}`);
       } finally {
         setDraftBusy(false);
       }
@@ -533,21 +568,32 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
 
   /* ---------- 关闭 / 菜单 ---------- */
 
-  // 关闭拦截：未保存时弹确认（Promise veto）
-  const beforeClose = useCallback(() => {
-    if (!dirty) return true;
-    return new Promise<boolean>((resolve) => {
+  // 关闭拦截与整应用退出守卫共用同一套未保存确认；并发触发复用同一个 Promise
+  const askUnsaved = useCallback(() => {
+    if (!dirtyRef.current) return Promise.resolve(true);
+    if (pendingConfirmRef.current) return pendingConfirmRef.current;
+    const promise = new Promise<boolean>((resolve) => {
       closeResolveRef.current = resolve;
       setConfirmClose(true);
     });
-  }, [dirty]);
+    pendingConfirmRef.current = promise;
+    return promise;
+  }, []);
+
+  const beforeClose = useCallback(() => askUnsaved(), [askUnsaved]);
+
+  useEffect(() => registerClassicyAppQuitGuard(EDITOR_APP_ID, askUnsaved), [askUnsaved]);
 
   const settleClose = useCallback((ok: boolean) => {
     const r = closeResolveRef.current;
     closeResolveRef.current = null;
+    pendingConfirmRef.current = null;
     setConfirmClose(false);
     r?.(ok);
   }, []);
+
+  const saveRef = useRef(save);
+  saveRef.current = save;
 
   const doOpen = useCallback(() => {
     setOpenDialog(false);
@@ -561,13 +607,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
       {
         id: 'ed-app',
         title: EDITOR_APP_NAME,
-        menuChildren: [
-          aboutMenuItem,
-          { id: 'spacer' },
-          { id: 'ed-m-prefs', title: 'Editor Settings…', onClickFunc: () => setSettingsOpen(true) },
-          { id: 'spacer' },
-          quitMenuItem(EDITOR_APP_ID, EDITOR_APP_NAME, EDITOR_ICON),
-        ],
+        menuChildren: [aboutMenuItem],
       },
       {
         id: 'ed-file',
@@ -582,7 +622,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
               setOpenDialog(true);
             },
           },
-          { id: 'ed-m-save', title: 'Save', keyboardShortcut: '⌘S', onClickFunc: () => void save() },
+          { id: 'ed-m-save', title: 'Save', keyboardShortcut: '⌘S', onClickFunc: () => void saveRef.current() },
           { id: 'spacer' },
           { id: 'ed-m-restore', title: 'Restore Draft…', onClickFunc: openRecovery },
         ],
@@ -594,6 +634,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
         menuChildren: [
           { id: 'ed-m-undo', title: 'Undo', keyboardShortcut: '⌘Z', onClickFunc: () => viewRef.current && undo(viewRef.current) },
           { id: 'ed-m-redo', title: 'Redo', keyboardShortcut: '⇧⌘Z', onClickFunc: () => viewRef.current && redo(viewRef.current) },
+          { id: 'spacer' },
+          { id: 'ed-m-prefs', title: 'Editor Settings…', onClickFunc: () => setSettingsOpen(true) },
         ],
       },
       {
@@ -605,7 +647,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
         ],
       },
     ],
-    [aboutMenuItem, path, save, updatePrefs, prefs.wordWrap, prefs.showPreview, openRecovery]
+    [aboutMenuItem, path, updatePrefs, prefs.wordWrap, prefs.showPreview, openRecovery]
   );
 
   const editorNode = (
@@ -620,7 +662,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
       wordWrap={prefs.wordWrap}
       onReady={(v) => (viewRef.current = v)}
       onStats={setStats}
-      className="sp-editor-code"
+      className="wd-editor-code"
     />
   );
 
@@ -632,6 +674,11 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
       name={EDITOR_APP_NAME}
       icon={EDITOR_ICON}
       defaultWindow={EDITOR_WIN_ID}
+      // 注册为文本类文件的处理器：内置 Finder（Macintosh HD）双击文本/markdown 时路由到本应用
+      handlesFileTypes={[
+        ClassicyFileSystemEntryFileType.TextFile,
+        ClassicyFileSystemEntryFileType.Markdown,
+      ]}
     >
       <ClassicyWindow
         id={EDITOR_WIN_ID}
@@ -649,27 +696,27 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
         appMenu={appMenu}
         onBeforeClose={beforeClose}
       >
-        <div className="sp-editor">
+        <div className="wd-editor">
           {restored && path && (
-            <div className={`sp-editor-banner${restored.diskChanged || restored.unreadable ? ' sp-editor-banner-warn' : ''}`}>
-              <span className="sp-editor-banner-text" title={path}>
-                {`已从缓存恢复（${fmtDateTime(restored.at)}）`}
+            <div className={`wd-editor-banner${restored.diskChanged || restored.unreadable ? ' wd-editor-banner-warn' : ''}`}>
+              <span className="wd-editor-banner-text" title={path}>
+                {`Recovered From Draft Cache (${fmtDateTime(restored.at)})`}
                 {restored.unreadable
-                  ? ' · 源文件不可读或已删除，保存将直接写入该路径'
+                  ? ' · Source File Is Unreadable Or Was Deleted; Saving Will Write Directly To That Path'
                   : restored.diskChanged
-                    ? ' · 源文件在缓存后已被修改，保存将覆盖磁盘上的新版本'
-                    : ' · 磁盘文件未改动'}
+                    ? ' · Source File Changed Since The Draft Was Cached; Saving Will Overwrite The Newer Disk Version'
+                    : ' · Disk File Is Unchanged'}
               </span>
-              <span className="sp-editor-banner-actions">
-                <ClassicyButton onClickFunc={() => void save()}>保存到文件</ClassicyButton>
-                <ClassicyButton onClickFunc={discardRestored}>丢弃草稿</ClassicyButton>
+              <span className="wd-editor-banner-actions">
+                <ClassicyButton buttonSize="small" onClickFunc={() => void save()}>Save To File</ClassicyButton>
+                <ClassicyButton buttonSize="small" onClickFunc={discardRestored}>Discard Draft</ClassicyButton>
               </span>
             </div>
           )}
 
           {!path && !loading ? (
-            <div className="sp-editor-empty">
-              <span>{error ? <span className="sp-pulse">{error}</span> : '未打开文件'}</span>
+            <div className="wd-editor-empty">
+              <span>{error ? <span className="wd-error wd-small">{error}</span> : 'No File Open'}</span>
               <ClassicyButton
                 isDefault
                 onClickFunc={() => {
@@ -677,247 +724,298 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
                   setOpenDialog(true);
                 }}
               >
-                打开文件…
+                Open File…
               </ClassicyButton>
             </div>
           ) : prefs.showPreview ? (
-            <ClassicySplitView direction={splitDirection} defaultSizes={[55, 45]} minPaneSize={200} className="sp-editor-body">
+            <ClassicySplitView direction={splitDirection} defaultSizes={[55, 45]} minPaneSize={200} className="wd-editor-body">
               {editorNode}
-              <div className="sp-editor-preview">
-                {isMd ? (
-                  <MarkdownPreview source={content} docPath={path || undefined} scope={`editor:${path || 'none'}`} />
-                ) : (
-                  <pre className="sp-editor-plain">{content}</pre>
-                )}
+              <div className="wd-editor-preview">
+                <ClassicyScrollArea className="wd-editor-preview-scroll">
+                  {isMd ? (
+                    <MarkdownPreview source={content} docPath={path || undefined} scope={`editor:${path || 'none'}`} />
+                  ) : (
+                    <pre className="wd-editor-plain">{content}</pre>
+                  )}
+                </ClassicyScrollArea>
               </div>
             </ClassicySplitView>
           ) : (
-            <div className="sp-editor-body">{editorNode}</div>
+            <div className="wd-editor-body">{editorNode}</div>
           )}
 
-          <div className="sp-editor-status">
+          <div className="wd-editor-status">
             <span title={path}>
               {dirty ? '● ' : ''}
-              {path || '未打开文件'}
+              {path || 'No File Open'}
             </span>
             <span>
               {loading
-                ? '加载中…'
+                ? 'Loading…'
                 : path
-                  ? `${stats.line}:${stats.col} · ${fmtBytes(stats.size)}${savedAt ? ` · 已保存 ${fmtTime(savedAt)}` : ''}${
-                      draftError ? ' · 草稿未缓存' : ''
+                  ? `${stats.line}:${stats.col} · ${fmtBytes(stats.size)}${savedAt ? ` · Saved ${fmtTime(savedAt)}` : ''}${
+                      draftError ? ' · Draft Not Cached' : ''
                     }${error ? ` · ${error}` : ''}`
                   : ''}
             </span>
           </div>
         </div>
+      </ClassicyWindow>
 
-        {confirmClose && (
-          <ClassicyAlert
-            appId={EDITOR_APP_ID}
-            alertType="caution"
-            label="未保存的更改"
-            message="文档包含未保存的修改，关闭前是否保存？选择「不保存」会保留一份草稿，可从 File > Restore Draft… 取回。"
-            buttons={[
-              { id: 'ed-save-close', label: '保存并关闭', role: 'default', onClick: () => void (async () => { const ok = await save(); settleClose(ok); })() },
-              {
-                id: 'ed-discard',
-                label: '不保存',
-                role: 'normal',
-                // 关窗不卸载组件，但先把草稿落盘再放行，避免"最后 2 秒"的输入丢失
-                onClick: () => void (async () => { await autosaveRef.current?.flush(); settleClose(true); })(),
-              },
-              { id: 'ed-cancel', label: '取消', role: 'cancel', onClick: () => settleClose(false) },
-            ]}
-            onClose={() => settleClose(false)}
-          />
-        )}
+      {confirmClose && (
+        <ClassicyAlert
+          id="ed-close-alert"
+          appId={EDITOR_APP_ID}
+          alertType="caution"
+          label="Unsaved Changes"
+          message="This Document Has Unsaved Changes. Save Before Closing? Choosing Don't Save Keeps A Draft That You Can Restore From File > Restore Draft…."
+          defaultButtonId="ed-save-close"
+          buttons={[
+            {
+              id: 'ed-save-close',
+              label: 'Save & Close',
+              role: 'default',
+              onClick: () => void (async () => { const ok = await saveRef.current(); settleClose(ok); })(),
+            },
+            {
+              id: 'ed-discard',
+              label: "Don't Save",
+              role: 'normal',
+              // 关窗不卸载组件，但先把草稿落盘再放行，避免"最后 2 秒"的输入丢失
+              onClick: () => void (async () => { await autosaveRef.current?.flush(); settleClose(true); })(),
+            },
+            { id: 'ed-cancel', label: 'Cancel', role: 'cancel', onClick: () => settleClose(false) },
+          ]}
+        />
+      )}
 
-        {openDialog && (
-          <div
-            className="sp-dialog-mask"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setOpenDialog(false);
+      {openDialog && (
+        <ClassicyWindow
+          id="ed-open-win"
+          appId={EDITOR_APP_ID}
+          title="Open File"
+          icon={EDITOR_ICON}
+          modal
+          closable
+          zoomable={false}
+          collapsable={false}
+          resizable={false}
+          scrollable={false}
+          initialSize={[460, 330]}
+          initialPosition={['center', 'center']}
+          onCloseFunc={() => setOpenDialog(false)}
+        >
+          <ClassicyForm
+            layout="dialog"
+            onSubmitFunc={(e) => {
+              e.preventDefault();
+              doOpen();
             }}
           >
-            <div className="sp-dialog">
-              <div className="sp-dialog-title">打开文件</div>
-              <div className="sp-dialog-body">
-                <ClassicyInput
-                  id="ed-open-path"
-                  placeholder="/etc/nginx/nginx.conf"
-                  prefillValue={openInput}
-                  onChangeFunc={(e) => setOpenInput(e.target.value)}
-                  onEnterFunc={doOpen}
+            <ClassicyInput
+              id="ed-open-path"
+              labelTitle="File Path"
+              labelSize="small"
+              labelPosition="above"
+              placeholder="/etc/nginx/nginx.conf"
+              prefillValue={openInput}
+              onChangeFunc={(e) => setOpenInput(e.target.value)}
+            />
+            {recent.length > 0 && (
+              <ClassicyListBox
+                id="ed-open-recent"
+                label="Recent Files"
+                labelSize="small"
+                options={recent.map((r) => ({ value: r, label: r }))}
+                visibleRows={5}
+                onChangeFunc={(vals) => {
+                  if (vals[0]) setOpenInput(vals[0]);
+                }}
+                onActivateFunc={(p) => {
+                  setOpenInput(p);
+                  void loadFile(p);
+                }}
+              />
+            )}
+            <ClassicyFormButtonRow>
+              <ClassicyButton onClickFunc={() => setOpenDialog(false)}>Cancel</ClassicyButton>
+              <ClassicyButton isDefault buttonType="submit">Open</ClassicyButton>
+            </ClassicyFormButtonRow>
+          </ClassicyForm>
+        </ClassicyWindow>
+      )}
+
+      {recoverOpen && (
+        <ClassicyWindow
+          id="ed-recover-win"
+          appId={EDITOR_APP_ID}
+          title="Restore Draft"
+          icon={EDITOR_ICON}
+          modal
+          closable
+          zoomable={false}
+          collapsable={false}
+          resizable={false}
+          scrollable={false}
+          initialSize={[560, 420]}
+          initialPosition={['center', 'center']}
+          onCloseFunc={() => setRecoverOpen(false)}
+        >
+          <ClassicyForm
+            layout="dialog"
+            onSubmitFunc={(e) => {
+              e.preventDefault();
+              if (selectedDraft) void restoreDraft(selectedDraft);
+            }}
+          >
+            {draftBusy && draftList.length === 0 ? (
+              <p className="wd-form-message">Loading Drafts…</p>
+            ) : draftList.length === 0 ? (
+              <p className="wd-form-message">No Unsaved Drafts.</p>
+            ) : (
+              <>
+                <p className="wd-form-message">The Following Content Has Not Been Written To A File. Select A Draft To Restore:</p>
+                <ClassicyListBox
+                  id="ed-recover-list"
+                  label="Drafts"
+                  labelSize="small"
+                  options={draftList.map((d) => ({
+                    value: d.id,
+                    label: `${d.name} — ${fmtDateTime(d.updatedAt)} · ${fmtBytes(d.size)}`,
+                  }))}
+                  selected={draftSel ? [draftSel] : []}
+                  onChangeFunc={(vals) => setDraftSel(vals[0] ?? null)}
+                  onActivateFunc={(id) => {
+                    const d = draftList.find((x) => x.id === id);
+                    if (d) void restoreDraft(d);
+                  }}
+                  visibleRows={6}
                 />
-                {recent.length > 0 && (
-                  <div className="sp-dialog-recent">
-                    <div className="sp-fm-side-title">最近打开</div>
-                    {recent.map((r) => (
-                      <button key={r} type="button" className="sp-fm-fav-btn" title={r} onClick={() => void loadFile(r)}>
-                        <img src={EDITOR_ICON} alt="" />
-                        <span>{r}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <div className="sp-dialog-actions">
-                  <ClassicyButton onClickFunc={() => setOpenDialog(false)}>取消</ClassicyButton>
-                  <ClassicyButton isDefault onClickFunc={doOpen}>
-                    打开
-                  </ClassicyButton>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {recoverOpen && (
-          <div
-            className="sp-dialog-mask"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setRecoverOpen(false);
-            }}
-          >
-            <div className="sp-dialog sp-dialog-wide">
-              <div className="sp-dialog-title">恢复草稿</div>
-              <div className="sp-dialog-body">
-                {draftBusy && draftList.length === 0 ? (
-                  <div className="sp-draft-empty">正在读取草稿…</div>
-                ) : draftList.length === 0 ? (
-                  <div className="sp-draft-empty">没有未保存的草稿。</div>
-                ) : (
+                {selectedDraft && (
                   <>
-                    <div className="sp-draft-hint">以下内容尚未写入文件，选择一份恢复到编辑器：</div>
-                    <div className="sp-draft-list">
-                      {draftList.map((d) => (
-                        <button
-                          key={d.id}
-                          type="button"
-                          className={`sp-draft-row${draftSel === d.id ? ' on' : ''}`}
-                          onClick={() => setDraftSel(d.id)}
-                          onDoubleClick={() => void restoreDraft(d)}
-                        >
-                          <span className="sp-draft-name">{d.name}</span>
-                          <span className="sp-draft-meta">
-                            {fmtDateTime(d.updatedAt)} · {fmtBytes(d.size)}
-                          </span>
-                          <span className="sp-draft-path" title={d.path}>
-                            {d.path}
-                          </span>
-                          {!d.disk.exists ? (
-                            <span className="sp-draft-warn">源文件已删除</span>
-                          ) : d.baseMtime != null && d.disk.mtime !== d.baseMtime ? (
-                            <span className="sp-draft-warn">源文件已变更</span>
-                          ) : null}
-                        </button>
-                      ))}
-                    </div>
+                    <div className="wd-draft-meta wd-break">{selectedDraft.path}</div>
+                    {!selectedDraft.disk.exists ? (
+                      <div className="wd-error wd-small">Source File Was Deleted</div>
+                    ) : selectedDraft.baseMtime != null && selectedDraft.disk.mtime !== selectedDraft.baseMtime ? (
+                      <div className="wd-error wd-small">Source File Changed Since The Draft Was Saved</div>
+                    ) : null}
                   </>
                 )}
-                <div className="sp-dialog-actions">
-                  <ClassicyButton onClickFunc={() => setRecoverOpen(false)}>取消</ClassicyButton>
-                  {draftList.length > 0 && (
-                    <ClassicyButton onClickFunc={() => setConfirmDiscardAll(true)}>全部丢弃…</ClassicyButton>
-                  )}
-                  <ClassicyButton isDefault onClickFunc={() => selectedDraft && void restoreDraft(selectedDraft)}>
-                    恢复
-                  </ClassicyButton>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+              </>
+            )}
+            <ClassicyFormButtonRow>
+              <ClassicyButton onClickFunc={() => setRecoverOpen(false)}>Cancel</ClassicyButton>
+              {draftList.length > 0 && (
+                <ClassicyButton onClickFunc={() => setConfirmDiscardAll(true)}>Discard All…</ClassicyButton>
+              )}
+              <ClassicyButton isDefault buttonType="submit" disabled={!selectedDraft || draftBusy}>
+                Restore
+              </ClassicyButton>
+            </ClassicyFormButtonRow>
+          </ClassicyForm>
+        </ClassicyWindow>
+      )}
 
-        {confirmDiscardAll && (
-          <ClassicyAlert
-            appId={EDITOR_APP_ID}
-            alertType="caution"
-            label="丢弃全部草稿"
-            message="所有未保存的草稿将被永久删除，无法恢复。"
-            buttons={[
-              {
-                id: 'ed-da-ok',
-                label: '丢弃全部',
-                role: 'normal',
-                onClick: () =>
-                  void (async () => {
-                    try {
-                      await draftsDeleteAll();
-                      setDraftList([]);
-                      setDraftSel(null);
-                      setConfirmDiscardAll(false);
-                      setRecoverOpen(false);
-                      draftPathRef.current = null;
-                      setRestored(null);
-                    } catch (e) {
-                      if (e instanceof Unauthorized) handleLogout();
-                      else setError(`丢弃失败：${(e as Error).message}`);
-                    }
-                  })(),
-              },
-              { id: 'ed-da-cancel', label: '取消', role: 'cancel', onClick: () => setConfirmDiscardAll(false) },
-            ]}
-            onClose={() => setConfirmDiscardAll(false)}
-          />
-        )}
+      {confirmDiscardAll && (
+        <ClassicyAlert
+          id="ed-discard-all-alert"
+          appId={EDITOR_APP_ID}
+          alertType="caution"
+          label="Discard All Drafts"
+          message="All Unsaved Drafts Will Be Permanently Deleted And Cannot Be Recovered."
+          defaultButtonId="ed-da-cancel"
+          buttons={[
+            { id: 'ed-da-cancel', label: 'Cancel', role: 'cancel', onClick: () => setConfirmDiscardAll(false) },
+            {
+              id: 'ed-da-ok',
+              label: 'Discard All',
+              role: 'normal',
+              onClick: () =>
+                void (async () => {
+                  try {
+                    await draftsDeleteAll();
+                    setDraftList([]);
+                    setDraftSel(null);
+                    setConfirmDiscardAll(false);
+                    setRecoverOpen(false);
+                    draftPathRef.current = null;
+                    setRestored(null);
+                  } catch (e) {
+                    if (e instanceof Unauthorized) handleLogout();
+                    else setError(`Discard Failed: ${(e as Error).message}`);
+                  }
+                })(),
+            },
+          ]}
+        />
+      )}
 
-        {settingsOpen && (
-          <div
-            className="sp-dialog-mask"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setSettingsOpen(false);
+      {settingsOpen && (
+        <ClassicyWindow
+          id="ed-settings-win"
+          appId={EDITOR_APP_ID}
+          title="Editor Settings"
+          icon={EDITOR_ICON}
+          modal
+          closable
+          zoomable={false}
+          collapsable={false}
+          resizable={false}
+          scrollable={false}
+          initialSize={[380, 340]}
+          initialPosition={['center', 'center']}
+          onCloseFunc={() => setSettingsOpen(false)}
+        >
+          <ClassicyForm
+            layout="dialog"
+            onSubmitFunc={(e) => {
+              e.preventDefault();
+              setSettingsOpen(false);
             }}
           >
-            <div className="sp-dialog">
-              <div className="sp-dialog-title">编辑器设置</div>
-              <div className="sp-dialog-body">
-                <div className="sp-dialog-field">
-                  <label htmlFor="ed-set-theme">主题</label>
-                  <ClassicyPopUpMenu
-                    id="ed-set-theme"
-                    options={EDITOR_THEMES.map((t) => ({ value: t.id, label: t.label }))}
-                    selected={prefs.theme}
-                    onChangeFunc={(e) => updatePrefs({ theme: e.target.value as EditorThemeId })}
-                  />
-                </div>
-                <div className="sp-dialog-field">
-                  <label htmlFor="ed-set-fsize">字号</label>
-                  <ClassicyPopUpMenu
-                    id="ed-set-fsize"
-                    options={FONT_SIZES.map((n) => ({ value: String(n), label: `${n}px` }))}
-                    selected={String(prefs.fontSize)}
-                    onChangeFunc={(e) => updatePrefs({ fontSize: parseInt(e.target.value, 10) })}
-                  />
-                </div>
-                <div className="sp-dialog-field">
-                  <label htmlFor="ed-set-font">字体</label>
-                  <ClassicyPopUpMenu
-                    id="ed-set-font"
-                    options={EDITOR_FONTS.map((f) => ({ value: f.value, label: f.label }))}
-                    selected={prefs.fontFamily}
-                    onChangeFunc={(e) => updatePrefs({ fontFamily: e.target.value })}
-                  />
-                </div>
-                <div className="sp-dialog-note">
-                  {prefsSync === 'error'
-                    ? '偏好保存失败，下次修改会自动重试'
-                    : prefsSync === 'saving'
-                      ? '正在保存偏好…'
-                      : prefsFile
-                        ? `偏好已保存到 ${prefsFile}`
-                        : '偏好保存到用户目录 ~/.watchdog-os/data.json'}
-                </div>
-                <div className="sp-dialog-actions">
-                  <ClassicyButton isDefault onClickFunc={() => setSettingsOpen(false)}>
-                    完成
-                  </ClassicyButton>
-                </div>
-              </div>
+            <ClassicyPopUpMenu
+              id="ed-set-theme"
+              label="Theme"
+              labelSize="small"
+              labelPosition="above"
+              options={EDITOR_THEMES.map((t) => ({ value: t.id, label: t.label }))}
+              selected={prefs.theme}
+              onChangeFunc={(e) => updatePrefs({ theme: e.target.value as EditorThemeId })}
+            />
+            <ClassicyPopUpMenu
+              id="ed-set-fsize"
+              label="Font Size"
+              labelSize="small"
+              labelPosition="above"
+              options={FONT_SIZES.map((n) => ({ value: String(n), label: `${n}px` }))}
+              selected={String(prefs.fontSize)}
+              onChangeFunc={(e) => updatePrefs({ fontSize: parseInt(e.target.value, 10) })}
+            />
+            <ClassicyPopUpMenu
+              id="ed-set-font"
+              label="Font"
+              labelSize="small"
+              labelPosition="above"
+              options={EDITOR_FONTS.map((f) => ({ value: f.value, label: f.label }))}
+              selected={prefs.fontFamily}
+              onChangeFunc={(e) => updatePrefs({ fontFamily: e.target.value })}
+            />
+            <div className="wd-form-note">
+              {prefsSync === 'error'
+                ? 'Preferences Could Not Be Saved. Changes Will Retry Automatically.'
+                : prefsSync === 'saving'
+                  ? 'Saving Preferences…'
+                  : prefsFile
+                    ? `Preferences Saved To ${prefsFile}`
+                    : 'Preferences Are Saved To ~/.watchdog-os/data.json In Your Home Folder'}
             </div>
-          </div>
-        )}
-      </ClassicyWindow>
+            <ClassicyFormButtonRow>
+              <ClassicyButton isDefault buttonType="submit">Done</ClassicyButton>
+            </ClassicyFormButtonRow>
+          </ClassicyForm>
+        </ClassicyWindow>
+      )}
+
       {aboutWindow}
     </ClassicyApp>
   );

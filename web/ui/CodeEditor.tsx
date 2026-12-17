@@ -282,5 +282,5 @@ export function CodeEditor({
     };
   }, [path]);
 
-  return <div ref={hostRef} className={className ? `sp-code-editor ${className}` : 'sp-code-editor'} />;
+  return <div ref={hostRef} className={className ? `wd-code-editor ${className}` : 'wd-code-editor'} />;
 }

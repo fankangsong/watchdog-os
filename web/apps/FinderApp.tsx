@@ -5,12 +5,13 @@
 // 见 FinderBrowser），本组件只负责窗口编排：双击侧栏条目在主窗口内导航，
 // Favorites 菜单直达则注册收藏目标文件夹窗口（同路径复用窗口）。
 import { useCallback, useState } from 'react';
-import { ClassicyApp, dispatch } from '@classicy/classicy';
+import { ClassicyApp, dispatch, useClassicyAboutMenu } from '@classicy/classicy';
 import { FinderBrowser, folderWinId, APP_NAME, ICON, MAIN_WIN_ID } from './FinderBrowser';
 
 const APP_ID = 'srv-finder.app';
 
 export function FinderApp({ onLogout }: { onLogout: () => void }) {
+  const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
   // 已打开的收藏目标文件夹窗口（按路径去重：同路径重复打开仅聚焦既有窗口，不新开）
   const [openFolders, setOpenFolders] = useState<string[]>([]);
 
@@ -36,7 +37,12 @@ export function FinderApp({ onLogout }: { onLogout: () => void }) {
 
   return (
     <ClassicyApp id={APP_ID} name={APP_NAME} icon={ICON} defaultWindow={MAIN_WIN_ID}>
-      <FinderBrowser winId={MAIN_WIN_ID} onLogout={handleLogout} onOpenFolder={openFolderWindow} />
+      <FinderBrowser
+        winId={MAIN_WIN_ID}
+        onLogout={handleLogout}
+        onOpenFolder={openFolderWindow}
+        aboutMenuItem={aboutMenuItem}
+      />
 
       {/* 收藏目标文件夹窗口：Favorites 菜单直达新开；同路径复用同一窗口 */}
       {openFolders.map((p) => (
@@ -47,8 +53,10 @@ export function FinderApp({ onLogout }: { onLogout: () => void }) {
           onLogout={handleLogout}
           onOpenFolder={openFolderWindow}
           onCloseWindow={() => setOpenFolders((prev) => prev.filter((x) => x !== p))}
+          aboutMenuItem={aboutMenuItem}
         />
       ))}
+      {aboutWindow}
     </ClassicyApp>
   );
 }

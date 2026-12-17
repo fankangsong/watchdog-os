@@ -21,7 +21,6 @@ import {
 import type { ClassicyAlertType, ClassicyMenuItem } from '@classicy/classicy';
 import { getTerminalToken, TerminalUnavailable, Unauthorized } from '../api';
 
-import { quitMenuItem } from '../utils/quitMenuItem';
 // ⚠️ 必须用 ?no-inline（仅 ?url 不够，它不绕过 assetsInlineLimit）让 Vite 输出独立文件 URL。
 // classicy 桌面图标把图标地址写进 CSS 自定义属性 --classicy-icon-mask: url(...)，
 // 而 Vite 的 svgToDataURL 在「非 base64 分支」会把 SVG 的双引号全换成单引号
@@ -304,22 +303,21 @@ export function TerminalApp({ onLogout }: { onLogout?: () => void }) {
   );
 
   /* 应用名菜单 + File：应用级命令，外壳构建后随各窗口 appMenu 注入 */
+  const preferencesItem = useMemo<ClassicyMenuItem>(
+    () => ({
+      id: 'terminal-m-settings',
+      title: 'Settings…',
+      onClickFunc: () => setSettingsOpen(true),
+    }),
+    []
+  );
+
   const menuHead = useMemo<ClassicyMenuItem[]>(
     () => [
       {
         id: 'terminal-menu',
         title: APP_NAME,
-        menuChildren: [
-          aboutMenuItem,
-          { id: 'spacer' },
-          {
-            id: 'terminal-m-settings',
-            title: 'Settings…',
-            onClickFunc: () => setSettingsOpen(true),
-          },
-          { id: 'spacer' },
-          quitMenuItem(APP_ID, APP_NAME, ICON),
-        ],
+        menuChildren: [aboutMenuItem],
       },
       {
         id: 'terminal-file',
@@ -373,6 +371,7 @@ export function TerminalApp({ onLogout }: { onLogout?: () => void }) {
         prefs={prefs}
         menuHead={menuHead}
         menuTail={menuTail}
+        preferencesItem={preferencesItem}
         onLogout={handleLogout}
         onNewWindow={openNewWindow}
       />
@@ -384,6 +383,7 @@ export function TerminalApp({ onLogout }: { onLogout?: () => void }) {
           prefs={prefs}
           menuHead={menuHead}
           menuTail={menuTail}
+          preferencesItem={preferencesItem}
           onLogout={handleLogout}
           onNewWindow={openNewWindow}
           onCloseWindow={() => closeWindow(winId)}
@@ -420,6 +420,7 @@ function TerminalWindow({
   prefs,
   menuHead,
   menuTail,
+  preferencesItem,
   onLogout,
   onNewWindow,
   onCloseWindow,
@@ -434,6 +435,8 @@ function TerminalWindow({
   menuHead: ClassicyMenuItem[];
   /** Font 菜单（外壳构建） */
   menuTail: ClassicyMenuItem[];
+  /** Edit 菜单底部的设置项（外壳构建） */
+  preferencesItem: ClassicyMenuItem;
   onLogout: () => void;
   /** File > New Window / ⌘N：由外壳维护窗口注册表 */
   onNewWindow: () => void;
@@ -510,7 +513,7 @@ function TerminalWindow({
   const notifyPasteUnavailable = useCallback(() => {
     setAlert({
       alertType: 'caution',
-      label: '无法读取剪贴板',
+      label: 'Cannot Read Clipboard',
       message:
         'This deployment is not a secure context (http LAN access), so the browser blocks script access to the clipboard. ' +
         'Use Ctrl+V instead, or right-click in the terminal and choose Paste.',
@@ -933,7 +936,7 @@ function TerminalWindow({
       {
         id: 'terminal-edit',
         title: 'Edit',
-        menuChildren: editMenuItems,
+        menuChildren: [...editMenuItems, { id: 'spacer' }, preferencesItem],
       },
       {
         id: 'terminal-session',
@@ -942,7 +945,7 @@ function TerminalWindow({
       },
       ...menuTail,
     ],
-    [menuHead, menuTail, editMenuItems, sessionMenuItems]
+    [menuHead, menuTail, editMenuItems, sessionMenuItems, preferencesItem]
   );
 
   return (
@@ -959,24 +962,25 @@ function TerminalWindow({
         initialSize={[900, 560]}
         initialPosition={isMain ? ['center', 'center'] : [140 + cascade, 90 + cascade]}
         minimumSize={[520, 340]}
+        scrollable={false}
         appMenu={appMenu}
         onCloseFunc={onCloseWindow}
       >
         {disabled ? (
-          <div className="sp-term-disabled">
-            Terminal is disabled: set TERMINAL_ENABLED=true in the server .env and make sure ttyd is installed.
+          <div className="wd-term-disabled">
+            Terminal Is Disabled: Set TERMINAL_ENABLED=true In The Server .env And Make Sure ttyd Is Installed.
           </div>
         ) : (
           // 右键菜单需要真实包裹终端容器才能覆盖桌面默认菜单；
-          // ClassicyContextualMenuTarget 会渲染一层 div，用 sp-term-ctx 保持原有的撑满布局
-          <ClassicyContextualMenuTarget className="sp-term-ctx" menuItems={contextMenuItems}>
-            <div className="sp-term-wrap">
+          // ClassicyContextualMenuTarget 会渲染一层 div，用 wd-term-ctx 保持原有的撑满布局
+          <ClassicyContextualMenuTarget className="wd-term-ctx" menuItems={contextMenuItems}>
+            <div className="wd-term-wrap">
               {/* xterm 容器常驻：错误态用浮层提示，避免重建终端导致自动重连失效 */}
-              <div className="sp-term" ref={setContainer} />
+              <div className="wd-term" ref={setContainer} />
               {error && (
-                <div className="sp-term-overlay">
-                  <div className="sp-term-overlay-msg">Terminal unavailable: {error}</div>
-                  <div className="sp-term-overlay-tip">The server retries automatically; you can also retry now.</div>
+                <div className="wd-term-overlay">
+                  <div className="wd-term-overlay-msg">Terminal Unavailable: {error}</div>
+                  <div className="wd-term-hint">The Server Retries Automatically; You Can Also Retry Now.</div>
                   <ClassicyButton buttonSize="small" onClickFunc={reconnect}>
                     Retry
                   </ClassicyButton>
@@ -1066,7 +1070,7 @@ function TerminalSettingsDialog({
           id="term-settings-autocopy"
           checked={draftAutoCopy}
           onClickFunc={(checked) => setDraftAutoCopy(checked)}
-          label="选中自动复制（Copy on Select）"
+          label="Copy On Select"
           labelSize="small"
           labelPosition="right"
         />
@@ -1074,24 +1078,24 @@ function TerminalSettingsDialog({
           id="term-settings-paste-hotkey"
           checked={draftPasteHotkey}
           onClickFunc={(checked) => setDraftPasteHotkey(checked)}
-          label="快捷键粘贴（Ctrl+V / Shift+Insert）"
+          label="Paste Hotkey (Ctrl+V / Shift+Insert)"
           labelSize="small"
           labelPosition="right"
         />
-        <div className="sp-term-hint">
+        <div className="wd-term-hint">
           {clipboardReadable
-            ? '当前环境支持直接读取剪贴板，Ctrl+V 与 Shift+Insert 均可粘贴。'
-            : '当前为非安全上下文（http 局域网访问），浏览器禁止脚本读取剪贴板：Ctrl+V 仍由浏览器原生粘贴处理，Shift+Insert 需 https / localhost 才可用。'}
+            ? 'Direct Clipboard Access Is Available: Ctrl+V And Shift+Insert Both Paste.'
+            : 'Clipboard Access Is Restricted On This Non-Secure Origin. Ctrl+V Uses Native Browser Paste; Shift+Insert Requires HTTPS Or Localhost.'}
         </div>
         <ClassicyPopUpMenu
           id="term-settings-font-preset"
-          label="字体"
+          label="Font"
           labelSize="small"
           labelPosition="above"
-          selected={presetUsed ? draftFont : 'custom' /* 自定义字体时显示「自定义…」 */}
+          selected={presetUsed ? draftFont : 'custom' /* 自定义字体时显示「Custom…」 */}
           options={[
             ...FONT_FAMILIES.map((font) => ({ value: font.css, label: font.label })),
-            { value: 'custom', label: '自定义…' },
+            { value: 'custom', label: 'Custom…' },
           ]}
           onChangeFunc={(e) => {
             if (e.target.value !== 'custom') setDraftFont(e.target.value);
@@ -1099,16 +1103,16 @@ function TerminalSettingsDialog({
         />
         <ClassicyInput
           id="term-settings-font-custom"
-          labelTitle="自定义字体"
+          labelTitle="Custom Font"
           labelSize="small"
           labelPosition="above"
           prefillValue={draftFont}
-          placeholder='CSS 字体栈，例如 "Fira Code", monospace'
+          placeholder='CSS Font Stack, e.g. "Fira Code", monospace'
           onChangeFunc={(e) => setDraftFont(e.target.value)}
         />
         <ClassicyPopUpMenu
           id="term-settings-font-size"
-          label="字号"
+          label="Font Size"
           labelSize="small"
           labelPosition="above"
           selected={draftSize}
@@ -1117,10 +1121,10 @@ function TerminalSettingsDialog({
         />
         <ClassicyFormButtonRow>
           <ClassicyButton buttonSize="small" onClickFunc={onClose}>
-            取消
+            Cancel
           </ClassicyButton>
           <ClassicyButton buttonSize="small" isDefault buttonType="submit">
-            好
+            OK
           </ClassicyButton>
         </ClassicyFormButtonRow>
       </ClassicyForm>
@@ -1130,11 +1134,11 @@ function TerminalSettingsDialog({
 
 /* 快捷键说明表的行：keys 为 classicy 快捷键字形串（⇧⌘V / ⇧Insert 等） */
 const SHORTCUT_ROWS: { label: string; keys: string; macOnly?: boolean; note?: string }[] = [
-  { label: '复制选区', keys: '⇧⌘C', note: '不占用 ⌘C，远端 Ctrl+C 仍是中断信号' },
-  { label: '粘贴剪贴板', keys: '⇧⌘V' },
-  { label: '粘贴（传统键）', keys: '⇧Insert' },
-  { label: '全选终端缓冲', keys: '⌘A', macOnly: true, note: 'Windows / Linux 的 Ctrl+A 保留给远端 shell' },
-  { label: '新建终端窗口', keys: '⌘N', macOnly: true, note: '或经 File > New Window；Windows / Linux 用菜单点击' },
+  { label: 'Copy Selection', keys: '⇧⌘C', note: 'Does Not Use ⌘C; Remote Ctrl+C Remains The Interrupt Signal' },
+  { label: 'Paste Clipboard', keys: '⇧⌘V' },
+  { label: 'Paste (Legacy)', keys: '⇧Insert' },
+  { label: 'Select All Terminal Buffer', keys: '⌘A', macOnly: true, note: 'On Windows / Linux, Ctrl+A Is Reserved For The Remote Shell' },
+  { label: 'New Terminal Window', keys: '⌘N', macOnly: true, note: 'Or Use File > New Window; On Windows / Linux Use The Menu' },
 ];
 
 /**
@@ -1159,20 +1163,20 @@ function TerminalShortcutsWindow({ onClose }: { onClose: () => void }) {
       initialPosition={['center', 'center']}
       onCloseFunc={onClose}
     >
-      <div className="sp-term-kbd-list">
+      <div className="wd-term-kbd-list">
         {rows.map((row) => (
-          <div className="sp-term-kbd-row" key={row.keys}>
-            <span className="sp-term-kbd-label">{row.label}</span>
+          <div className="wd-term-kbd-row" key={row.keys}>
+            <span className="wd-term-kbd-label">{row.label}</span>
             <ClassicyKbd variant="keycaps" shortcut={row.keys} />
           </div>
         ))}
-        <div className="sp-term-kbd-row">
-          <span className="sp-term-kbd-label">选中自动复制</span>
-          <span className="sp-term-hint">在 Settings… 中开启</span>
+        <div className="wd-term-kbd-row">
+          <span className="wd-term-kbd-label">Copy On Select</span>
+          <span className="wd-term-hint">Enable In Settings…</span>
         </div>
-        <div className="sp-term-kbd-row">
-          <span className="sp-term-kbd-label">快捷键粘贴</span>
-          <span className="sp-term-hint">在 Settings… 中开启</span>
+        <div className="wd-term-kbd-row">
+          <span className="wd-term-kbd-label">Paste Hotkey</span>
+          <span className="wd-term-hint">Enable In Settings…</span>
         </div>
       </div>
     </ClassicyWindow>

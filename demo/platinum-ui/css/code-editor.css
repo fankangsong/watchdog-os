@@ -1,0 +1,245 @@
+/* Code Editor — a text editor for code in one Platinum window.
+   Loads after demo.css and desk.css; reuses their window chrome, push
+   buttons, pop-ups, checkboxes, menus, dialogs and sunken fields. Every
+   number and colour follows docs/platinum.md: 20px controls, 15px status
+   line, one 1px line at each seam, --mono code on white paper, two reds,
+   three greys for secondary words, and the night window/pane ramp. */
+
+body.editor-page {
+  margin: 0; min-height: 100vh; padding: 24px 12px 32px;
+  font: 12px/1.45 var(--font); color: var(--black); cursor: default;
+  background: #ccf url("../img/mac-os-default.png") repeat;
+  -webkit-user-select: none; user-select: none;
+}
+
+.window.app-window {
+  position: relative; left: auto; top: auto; margin: 0 auto;
+  width: min(900px, 100%); max-width: 100%;
+}
+.window.app-window.zoomed { width: 100%; }
+.app-window .win-frame { background: var(--g300); }
+
+/* ---------- the app's menu strip under the title bar ---------- */
+.app-menubar {
+  display: flex; align-items: stretch; flex: none; height: 20px;
+  padding-left: 2px; background: var(--g300);
+  border-bottom: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 var(--g600);
+}
+.menu-title {
+  appearance: none; -webkit-appearance: none; flex: none;
+  padding: 0 10px; border: 0; background: transparent; color: var(--black);
+  font: bold 12px/18px var(--font); cursor: default;
+}
+.menu-title:active, .menu-title.open { background: var(--hl); color: #fff; }
+.menu-title:focus-visible { outline: 2px solid #9999fe; outline-offset: -2px; }
+
+/* ---------- toolbar ---------- */
+.app-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+  flex: none; padding: 7px 10px; background: var(--g300);
+  border-bottom: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.6), inset -1px 0 0 #aaa;
+}
+.app-bar .sp, .find-bar .sp { flex: 1; }
+.bar-sep { flex: none; width: 1px; height: 20px; background: var(--g600); box-shadow: 1px 0 0 #fff; }
+.bar-label { flex: none; font-size: 11px; color: #555; }
+.app-bar .popup.w130 { width: 130px; }
+.app-bar .popup.w78 { width: 78px; }
+.app-bar label.check { flex: none; }
+
+/* the find strip is another row of the app's chrome, not a floating panel */
+.find-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px;
+  flex: none; padding: 6px 10px; background: var(--g300);
+  border-bottom: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.6);
+}
+.find-bar input[type=text] { width: min(220px, 100%); }
+.find-count { font-size: 11px; color: #777; white-space: nowrap; }
+
+/* ---------- the writing surface ---------- */
+.editor-shell {
+  flex: none; height: 420px; min-height: 220px; margin: 8px;
+  border: 1px solid var(--black); background: #fff; overflow: hidden;
+  box-shadow: -1px -1px 0 var(--g600), -1px 0 0 var(--g600), 0 -1px 0 var(--g600),
+    1px 1px 0 #fff, 1px 0 0 #fff, 0 1px 0 #fff;
+}
+.app-window.zoomed .editor-shell { height: calc(100vh - 208px); }
+
+.code-area {
+  --gutter: 44px;
+  --code-size: 12px;
+  --code-lh: 18px;
+  position: relative; width: 100%; height: 100%; overflow: hidden; background: #fff;
+}
+.code-area.no-num { --gutter: 8px; }
+/* the gutter's one line is fixed to the well, not painted on the scrolling text */
+.code-area::before {
+  content: ""; position: absolute; z-index: 3; left: var(--gutter); top: 0; bottom: 0;
+  border-left: 1px solid var(--g400); pointer-events: none;
+}
+.code-area.no-num::before { border-left-color: transparent; }
+
+.code-hl, .code-input {
+  box-sizing: border-box; margin: 0; padding: 6px 8px 6px var(--gutter);
+  border: 0; font-family: var(--mono); font-size: var(--code-size); line-height: var(--code-lh);
+  tab-size: 2; letter-spacing: 0; white-space: pre;
+}
+.code-hl {
+  counter-reset: line; position: absolute; top: 0; left: 0; z-index: 1;
+  min-width: 100%; min-height: 100%; color: var(--black);
+  pointer-events: none; will-change: transform;
+}
+.code-hl .ln {
+  display: block; position: relative; min-height: var(--code-lh);
+  counter-increment: line;
+}
+.code-hl .ln::before {
+  content: counter(line); position: absolute; left: calc(8px - var(--gutter));
+  width: calc(var(--gutter) - 16px); text-align: right;
+  font-family: var(--mono); font-size: 11px; line-height: var(--code-lh); color: #777;
+}
+.code-area.no-num .ln::before { content: none; }
+
+.code-input {
+  position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%;
+  resize: none; outline: 0; overflow: auto; background: transparent;
+  color: transparent; caret-color: var(--black);
+  -webkit-user-select: text; user-select: text;
+}
+.code-input:focus { outline: 2px solid #9999fe; outline-offset: -2px; }
+.code-area.wrap .code-hl, .code-area.wrap .code-input { white-space: pre-wrap; word-break: break-word; }
+
+/* Syntax words take Platinum ink, not an IDE palette: the highlight is
+   --hl, strings a green dark enough to read, comments the second grey,
+   numbers the error red written out for 11px type. */
+.tok-kw, .tok-tag, .tok-head { color: var(--hl); }
+.tok-str { color: #0f6b20; }
+.tok-com { color: #777; }
+.tok-num { color: #7a1010; }
+.tok-att, .tok-prop { color: #202a87; }
+.code-hl mark.find { background: #ffff66; color: inherit; }
+
+/* ---------- dialogs (the shared panel, sized for this app) ---------- */
+.dlg-open { width: 380px; }
+.dlg .file-list { height: 152px; overflow-y: scroll; }
+.file-list .fitem { padding: 3px 8px; line-height: 18px; white-space: nowrap; cursor: default; }
+.file-list .fitem.sel { background: var(--hl); color: #fff; }
+.file-list .fitem .ext { margin-left: 8px; font-size: 10px; color: #777; }
+.file-list .fitem.sel .ext { color: #ccf; }
+.dlg-about { width: 380px; }
+.dlg-about p { line-height: 16px; margin: 0; }
+
+/* ---------- status line ---------- */
+.app-window .statusbar { padding-right: 22px; gap: 10px; }
+.mod-dot {
+  flex: none; width: 6px; height: 6px; border-radius: 50%; background: #7a1010;
+}
+#st-pos { font-variant-numeric: tabular-nums; }
+#st-lang, #st-file { color: #555; }
+
+/* ---------- narrow windows ---------- */
+@media (max-width: 720px) {
+  .app-bar { gap: 6px 8px; }
+  .app-bar .bar-sep { display: none; }
+  .editor-shell { height: min(60vh, 420px); margin: 6px; }
+  .app-window.zoomed .editor-shell { height: calc(100vh - 236px); }
+  .code-area { --gutter: 34px; }
+  .code-hl .ln::before { font-size: 10px; }
+  .statusbar .st-hide-sm { display: none; }
+}
+@media (max-width: 480px) {
+  .bar-label { display: none; }
+  .app-bar .popup.w130 { width: 120px; }
+  .app-bar .popup.w78 { width: 70px; }
+}
+
+/* ---------- night (docs/platinum.md, "Appearance: day and night") ---------- */
+html.night body.editor-page {
+  color: #e2e2e2;
+  background-color: #ccf;
+  background-image: linear-gradient(rgba(18,18,18,.78), rgba(18,18,18,.78)), url("../img/mac-os-default.png");
+  background-repeat: repeat;
+}
+html.night .window.app-window { background: #3b3b3b; border-color: #000; box-shadow: 2px 2px 0 #000; }
+html.night .window.app-window::before {
+  box-shadow: inset 1px 1px 0 #6c6c6c, inset -1px -1px 0 #1c1c1c, inset 1px 1px 0 #2b2b2b;
+}
+html.night .app-window .titlebar { background: #3b3b3b; }
+html.night .app-window .titlebar .title { background: #3b3b3b; color: #e2e2e2; }
+html.night .app-window .titlebar .stripe { background-color: #4a4a4a;
+  background-image: linear-gradient(#6c6c6c, #6c6c6c 50%, #2b2b2b 50%, #2b2b2b); }
+html.night .app-window .titlebar .stripe::before {
+  background-image: linear-gradient(#6c6c6c, #6c6c6c 50%, #4a4a4a 50%, #4a4a4a); border-bottom-color: #4a4a4a; }
+html.night .app-window .titlebar .stripe::after {
+  background-image: linear-gradient(#4a4a4a, #4a4a4a 50%, #2b2b2b 50%, #2b2b2b); }
+html.night .app-window .tbox { background: linear-gradient(135deg, #3a3a3a 0%, #6c6c6c 100%) 50% / 9px 9px no-repeat;
+  box-shadow: inset 1px 1px 0 #2b2b2b, inset -1px -1px 0 #6c6c6c, inset 0 0 0 2px #000,
+    inset 3px 3px 0 #6c6c6c, inset -3px -3px 0 #2b2b2b; }
+html.night .app-window .grow-box rect { fill: #4a4a4a; }
+html.night .app-window .win-frame { background: #3b3b3b; border-color: #000;
+  box-shadow: -1px -1px 0 #1c1c1c, -1px 0 0 #1c1c1c, 0 -1px 0 #1c1c1c, 1px 1px 0 #6c6c6c, 1px 0 0 #6c6c6c, 0 1px 0 #6c6c6c; }
+
+html.night .app-menubar, html.night .app-bar, html.night .find-bar {
+  background: #4a4a4a; border-bottom-color: #000; color: #e2e2e2;
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.2), inset -1px -1px 0 #2a2a2a;
+}
+html.night .menu-title { color: #e2e2e2; }
+html.night .menu-title:active, html.night .menu-title.open { background: #3d3dad; color: #fff; }
+html.night .bar-label, html.night .find-count { color: #b0b0b0; }
+html.night .bar-sep { background: #2a2a2a; box-shadow: 1px 0 0 #6c6c6c; }
+
+html.night .app-window button.ghost { background: #4a4a4a; color: #e2e2e2; border-color: #000;
+  box-shadow: inset 1px 1px 0 #4a4a4a, inset -1px -1px 0 #2a2a2a, inset 2px 2px 0 #6c6c6c, inset -2px -2px 0 #3a3a3a; }
+html.night .app-window button.ghost:active, html.night .app-window button.ghost.open { background: #2f2f2f; color: #fff;
+  box-shadow: inset 1px 1px 0 #1f1f1f, inset -1px -1px 0 #3a3a3a, inset 2px 2px 0 #262626, inset -2px -2px 0 #333; }
+html.night .app-window button.ghost.default { outline-color: #e2e2e2; }
+html.night .app-window input[type=text] { background: #1c1c1c; color: #e2e2e2; border-color: #000;
+  box-shadow: -1px -1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000, 1px 1px 0 #6c6c6c, 1px 0 0 #6c6c6c, 0 1px 0 #6c6c6c; }
+html.night .app-window .popup { border-color: #000; background: #4a4a4a; }
+html.night .app-window .popup::before { border-top-color: #6c6c6c; border-left-color: #6c6c6c; border-bottom-color: #2a2a2a; }
+html.night .app-window .popup select { color: #e2e2e2; }
+html.night .app-window .popup .well { border-left-color: #2a2a2a; }
+html.night .app-window .popup .well b { background-color: #4a4a4a; filter: invert(1); }
+html.night .app-window label.check { color: #e2e2e2; }
+html.night .app-window input[type=checkbox] { background-color: #1c1c1c; border-color: #000;
+  box-shadow: inset 1px 1px 0 #000, 1px 1px 0 #4a4a4a; }
+html.night .app-window input[type=checkbox]:checked { background: #1c1c1c url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" shape-rendering="crispEdges"><path fill="%23e2e2e2" d="M1 4h1v1H1zM2 5h1v1H2zM3 6h1v1H3zM4 7h1v1H4zM5 6h1v1H5zM6 5h1v1H6zM7 4h1v1H7zM8 3h1v1H8zM8 2h1v1H8zM2 4h1v1H2zM3 5h1v1H3zM4 6h1v1H4zM5 5h1v1H5zM6 4h1v1H6zM7 3h1v1H7z"/></svg>') center no-repeat; }
+
+/* the note surface goes graphite by night; syntax hues stay but are lifted */
+html.night .editor-shell { background: #1c1c1c; border-color: #000;
+  box-shadow: -1px -1px 0 #0c0c0c, -1px 0 0 #0c0c0c, 0 -1px 0 #0c0c0c,
+    1px 1px 0 #4a4a4a, 1px 0 0 #4a4a4a, 0 1px 0 #4a4a4a; }
+html.night .code-area { background: #1c1c1c; }
+html.night .code-area::before { border-left-color: #000; }
+html.night .code-hl { color: #e2e2e2; }
+html.night .code-hl .ln::before { color: #999; }
+html.night .code-input { caret-color: #e2e2e2; }
+html.night .tok-kw, html.night .tok-tag, html.night .tok-head { color: #a9a9ff; }
+html.night .tok-str { color: #8fd694; }
+html.night .tok-com { color: #999; }
+html.night .tok-num { color: #ff9d9d; }
+html.night .tok-att, html.night .tok-prop { color: #a9a9ff; }
+html.night .code-hl mark.find { background: #6b6418; color: #f4ef98; }
+html.night .dlg { background: #4a4a4a; border-color: #000; color: #e2e2e2;
+  box-shadow: inset 1px 1px 0 #6c6c6c, inset -1px -1px 0 #2a2a2a, 2px 2px 0 rgba(0,0,0,.5); }
+html.night .file-list { background: #1c1c1c; }
+html.night .file-list .fitem.sel { background: #3d3dad; color: #fff; }
+html.night .file-list .fitem .ext { color: #999; }
+html.night .file-list .fitem.sel .ext { color: #ccf; }
+
+html.night .app-window .statusbar { background: #4a4a4a; border-top-color: #000; color: #e2e2e2;
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.2), inset -1px -1px 0 #2a2a2a; }
+html.night .app-window .statusbar a { color: #a9a9ff; }
+html.night .mod-dot { background: #ff9d9d; }
+html.night #st-lang, html.night #st-file { color: #c8c8c8; }
+
+/* graphite ramp for the code field's own scroll bar */
+html.night .code-input::-webkit-scrollbar-track:vertical {
+  background: linear-gradient(to right, #3c3c3c 0, #3c3c3c 14px, #1c1c1c 14px, #1c1c1c 15px); }
+html.night .code-input::-webkit-scrollbar-thumb:vertical {
+  background: linear-gradient(to right, #7a7a7a 0 1px, #5c5c5c 1px 14px, #3c3c3c 14px 15px);
+  border-color: #000;
+  box-shadow: inset 0 1px 0 #7a7a7a, inset 0 -1px 0 #3c3c3c; }
+html.night .code-input::-webkit-scrollbar-button:vertical { background-color: #4a4a4a; border-color: #000; }

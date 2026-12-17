@@ -11,82 +11,13 @@
 - 后端：`server/index.ts` —— **零依赖** Node.js 原生 HTTP 服务（无 Express 等框架）
 - 部署：支持 basePath 子路径（如 `/tkp/`），可置于 Nginx 反向代理之后；Linux 下通过 systemd（`run.sh` 管理 `watchdog-os` 服务）
 
-## Classicy 设计规范（唯一事实来源）
+## Classicy 组件与 API 参考
 
-**所有 Classicy 桌面、应用、窗口、组件、布局、主题、状态与持久化相关的内容，统一以 [docs/classicy-design-guide.md](docs/classicy-design-guide.md) 为准**（依据 Classicy 官网 Storybook 全部 92 个 Docs 页面编写，含「AI 如何调研与正确使用组件库」§10 与「全组件参考手册」§11）。本文件不再复述 Classicy 的版本机制、覆盖补丁历史或组件规范；修改 / 评审任何桌面、应用、窗口或控件前先读该 guide。**AI 写任何 `Classicy*` 组件前必须按 guide §10 用官网 Docs + `node_modules/@classicy/classicy/dist/**/*.d.ts` 核实 props，禁止凭记忆。** 要点：
-
-- **同版本**：`@classicy/classicy` 与 `@classicy/appearance-platinum` 必须同版本，升级时一起升、逐份读 release notes。字体随外观包在运行时注册，无需手动引入；样式由包自动注入 `<head>`。
-- **Vite**：`vite.config.ts` 的 `optimizeDeps.exclude` 必须排除这两个包，否则 dev 预打包会破坏外观包入口与字体资源。
-- **原生视觉优先，不写内部选择器**：`styles.css` 不写 `.classicy*` / `#classicy` 选择器，不引入覆盖补丁或布局脚手架；自绘内容用独立命名空间并与 Classicy 内部样式隔离，颜色 / 字体一律来自主题。
-- **纯净贯穿**：视觉由外观包与主题决定、行为由框架决定；跨外观包 / 多主题切换仍无补丁、无双滚动条、无布局错乱。
-- **文本排版**：所有 UI 与文档文本的字体、字号、颜色分级见下方「文本排版规范」，一律走主题 token，禁止硬编码。
+**官方 API 参考索引（本地存档）**：[`docs/classicy-agent-reference/AGENT-REFERENCE.md`](docs/classicy-agent-reference/AGENT-REFERENCE.md) 是 Classicy 上游 `docs/AGENT-REFERENCE.md` 的本地副本，连同它链接的全部 42 份子文档（`reference/` 35 份 + `upgrading/` 5 份 + `BUILDING-APPS.md` / `HOSTING.md` / `UPGRADING.md`）一起保存，相对链接可直接打开。它是**索引页**：按 § 章节号检索组件、事件、图标注册、主题、文件系统适配等官方公开 API（如「§4.5 菜单」「§7 文件系统」「§14 规则与坑」）。定位为**查询入口，不是事实来源**——它面向通用 consumer 应用，与本项目约定冲突时以 [docs/platinum-ui/platinum.md](docs/platinum-ui/platinum.md)（视觉）及本地 `node_modules/@classicy/classicy/dist/**/*.d.ts` 实测（API / props）为准，禁止凭记忆写 `Classicy*` 组件。上游随 `@classicy/*` 升级可能变化，需要时重新同步该目录。
 
 ## 文本排版规范
 
-> 适用：全站 UI 文本（按钮、表单、菜单、标题、正文、等宽、数字）与项目文档文本。数据取自 Classicy 官方包的类型定义与内置主题（见文末来源表），Platinum 默认值仅作**参照**，**规则以主题 token 为准**：切换外观包 / 主题时文本应随之变化，任何写死的颜色 / 字号 / 字体都会造成视觉断裂。
-
-### 字体分级
-
-| 角色 | 主题槽 | CSS 变量 | Platinum 默认栈（参照） | 用途 |
-| --- | --- | --- | --- | --- |
-| 界面 ui | `typography.ui` | `--ui-font` / `--ui-font-size` | `"Charcoal", "ChicagoFLF", "Geneva", sans-serif` @ 12px | 按钮、表单控件、菜单、状态栏 |
-| 标题 header | `typography.header` | `--header-font`（标题字号见 `--window-header-font-size`） | `"AppleGaramond", serif` @ 22px | 窗口标题、区块标题、品牌标题 |
-| 正文 body | `typography.body` | `--body-font` / `--body-font-size` | `"Geneva", serif` @ 14px | 普通正文、说明文字 |
-| 等宽 mono | `typography.mono` | `--mono-font` / `--mono-font-size` | `Monaco` @ 14px | 代码、终端 |
-| 数字 digital | `typography.digital` | `--digital-font` | `VCR OSD Mono` @ 14px | 计时器、数字读数 |
-
-**规则**：引用字体 MUST 用对应主题槽 / CSS 变量，不得在代码里写字体族字符串。字体随外观包在运行时注册（`ChicagoFLF`/`Charcoal`/`Geneva`/`Monaco`/`VCR OSD Mono` 等），无需手动 import。品牌字体 = 外观包注册的主题字体（如 Platinum 的 ChicagoFLF / AppleGaramond），**禁止引入第三方品牌字体文件**覆盖原生观感。
-
-### 字号分级
-
-| 层级 | 主题槽 | Platinum 默认（参照） | 场景 |
-| --- | --- | --- | --- |
-| 标题 | `headerSize` | 22px | 窗口 / 区块 / 品牌标题 |
-| 正文 | `bodySize` | 14px | 普通正文 |
-| 界面控件 | `uiSize` | 12px | 按钮、表单、菜单、状态栏 |
-| 等宽 | `monoSize` | 14px | 代码、终端 |
-| 数字 | `digitalSize` | 14px | 计时器、数字读数 |
-| 桌面图标标签 | `desktop.iconFontSize` | 10px | 桌面 / 文件图标下方文字 |
-
-**规则**：合法范围 **8–72px**（`CLASSICY_THEME_FONT_SIZE_MIN/MAX`；Platinum 各预设均在 12–22px 内）。控件字号另有派生档 `--ui-font-size-mini` / `small` / `compact` / `caption` / `large` / `xlarge`（基于 `uiSize`），密集面板用派生档而非自造 px。通过外观面板 / 主题文件调整字号槽时，所有引用该槽的文本同步变化，**无需改组件代码**。
-
-### 颜色分级
-
-| 语义 | 主题变量（MUST 用） | Platinum 默认（参照） |
-| --- | --- | --- |
-| 正文主色 | `--color-black`（或当前主题的系统文本色） | `0x000000` |
-| 次级 / 说明文字 | 系统色阶 `--color-system-02` ～ `--color-system-05`（更低对比度层级） | 灰度阶 |
-| 强调 / 链接 | `--color-highlight` / `--color-select` | 主题强调色 |
-| 警告 | `--color-alert` | `0xFFFF00` |
-| 错误 | `--color-error` | `0xFF0000` |
-| 选中文本 | `--color-select` / `--color-highlight` | 主题选中色 |
-| 窗口标题栏 / 文档区文字 | `--color-window-frame` / `--color-window-document` | `0xC0C0C0` / `0xFFFFFF` |
-| 桌面文字 | `--color-white` / 桌面背景主题色 | `0xFFFFFF` |
-
-**规则**：颜色 MUST 用主题语义变量或七级色阶（`system`/`theme` 各 `--color-system-01` ～ `--color-system-07` / `--color-theme-01` ～ `--color-theme-07`），不得写十六进制字面量；颜色属于 `base/system/theme/window/selection/desktop` 六组之一（`CLASSICY_THEME_COLOR_GROUPS`，共 28 个可编辑主题色）。
-
-### 中文回落
-
-界面文本或等宽内容含中文时，字体栈 MUST 回退到项目统一中文字体栈 `CJK_MONO_FALLBACK`（`web/utils/fontStacks.ts`，形如 `"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", monospace`）——该常量已实测不破坏拉丁等宽单元格宽度，终端 / 编辑器共用，勿另造回落栈。
-
-### 红线
-
-1. **普通文本禁止写死颜色 / 字号 / 字体**，一律经主题 token（字体槽 / 字号槽 / CSS 变量）。
-2. 默认值仅供阅读参照，**不得**作为代码里的固定值 copy。
-3. 不写 `.classicy*` / `#classicy` 选择器去改文本样式；自绘内容用独立命名空间。
-4. 跨主题 / 外观包切换必须验证文本层级仍正确（无硬编码导致的视觉断裂）。
-
-### 数据来源（可追溯）
-
-| 规则 | 来源文件 |
-| --- | --- |
-| 字体栈 / 字号 / 颜色默认值 | `node_modules/@classicy/classicy/dist/classicy.es.js`（内置主题 `typography` / `color` / `desktop.iconFontSize`） |
-| 字号槽名与合法范围 | `dist/types/src/SystemFolder/ControlPanels/AppearanceManager/ClassicyThemeFontSizes.d.ts`（`CLASSICY_THEME_FONT_SIZE_KEYS`、`CLASSICY_THEME_FONT_SIZE_MIN/MAX`） |
-| 颜色变量与分级 | `dist/types/src/SystemFolder/ControlPanels/AppearanceManager/ClassicyThemeColorTargets.d.ts`（`CLASSICY_THEME_COLOR_TARGETS`、`CLASSICY_THEME_COLOR_GROUPS`、调色板 size=7） |
-| 字体栈 / 字号 CSS 变量 | `node_modules/@classicy/classicy/dist/classicy.css` |
-| 中文回落 | `web/utils/fontStacks.ts`（`CJK_MONO_FALLBACK`） |
-
-> 升级 `@classicy/*` 后核对本表数值；规则文字以主题 token 为准，通常无需改动。
+全站 UI 文本（按钮、表单、菜单、标题、正文、等宽、数字）与项目文档文本的字体、字号、颜色、像素倍率与明暗主题，**唯一事实来源是 [docs/platinum-ui/platinum.md](docs/platinum-ui/platinum.md)**（Platinum / Mac OS 8 HIG 与像素实测；含 `Palette and type`、`Pixels at every scale`、`Appearance: day and night`、各控件与窗口的像素数值）。本文件不再复述这些数值与表格：写 / 评审任何文本排版前先读该文档。要点仍适用：默认值仅作参照，**规则以主题 token 为准**，禁止写死颜色 / 字号 / 字体；中文回落沿用 `web/utils/fontStacks.ts` 的 `CJK_MONO_FALLBACK`，勿另造回落栈。字体 / 字号 / 颜色的主题槽与合法范围可按 `node_modules/@classicy/classicy/dist/**/*.d.ts` 与 `classicy.css` 实测核对。
 
 ## 常用命令
 
@@ -271,12 +202,13 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 
 目录名一律小写；组件文件 PascalCase，非组件模块 camelCase；静态资源留在 `assets/`。
 
-### 内置 Finder / hostFsAdapter（已停用，2026-11-07）
+### 内置 Finder / hostFsAdapter（2026-12-17 恢复启用）
 
-- **不再读取宿主机文件系统**。`web/common/bridges/hostFsAdapter.ts` 保留源码备查，但全部接线已断开：`main.tsx` 不再 `import './hostFsAdapter'`（模块级 `registerHostFsAdapter()` 不执行，启动时不再 reconcile 调 `/api/fs/list` 整树替换内存 FS）、`Desktop.tsx` 不再挂载 `HostFsLazyLoader`、`EditorApp` 移除 `classicyToHost` / `handlesFileTypes` / `openFiles` 联动
-- 桌面的 Macintosh HD 图标由 `Desktop.tsx` 的 `RemoveClassicySampleFinderIcon` 订阅式移除（`Finder.app`）；文件管理统一走自研 Files（`srv-finder.app` / `FinderBrowser`）
-- 后端 `/api/fs/*` **继续保留**：自研 Files、Converter 选文件、Editor 打开/保存、drafts 等都依赖它，勿删
-- 如需恢复：接回 `main.tsx` 的 `import './hostFsAdapter'`、`<HostFsLazyLoader />` 与 EditorApp 的联动，参考引入提交 `b1c7ab2`
+- Classicy 自带文件管理器（`Finder.app`，桌面图标 `Macintosh HD` / DOM `#Finder.app.shortcut`）重新接入宿主机文件系统，与自研 Files（`srv-finder.app` / `FinderBrowser`）并存、各有分工
+- 接线：`web/desktop/Desktop.tsx` 挂载 `<HostFsLazyLoader />`（不再运行时移除 Finder 桌面图标）；`web/apps/EditorApp.tsx` 通过 `handlesFileTypes` 注册 `text_file` / `markdown` 并消费 `data.openFiles`（经 `classicyToHost` 还原宿主机路径后加载）；`web/main.tsx` 引入适配器模块
+- ⚠️ **认证前不得访问 `/api/fs/*`**：启动页/登录页的 `PreAuthShell` 也会挂载 `ClassicyDesktop` 并在内部跑文件系统适配器 reconcile，而 `fsList` 401 会触发全局 `notifyUnauthorized()`（整页重载）导致登录页死循环；且 classicy 会按 storageKey 记下已同步、登录后不再自动 reconcile。因此 `hostFsAdapter` 模块加载时**不再**自动 `registerHostFsAdapter()`，改由登录后 Desktop 里的 `HostFsLazyLoader` 注册适配器并显式 `reconcileWithAdapters()`（单飞，完成后 dispatch `ClassicyDesktopFileSystemVersionBump`），随后再做 openPaths 惰性水合
+- 其它行为不变：`reconcile` 用 `FS_ROOTS` 真实树整树替换内存数据（`SEED_DEPTH=2`）、`onChange` 回放 `mkdir`/`write`/`rmdir`（`meta`/`load` 不回放，重启以磁盘为准）、单目录失败降级空壳
+- 后端 `/api/fs/*` 由自研 Files、Converter、Editor、drafts 等共用，勿删
 
 ### 终端模块（TerminalApp + ttyd）
 
@@ -332,11 +264,14 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 - 前端 `FinderApp`：默认图标视图（大图标 + 下方名称）/ 列表视图（ClassicyTable 多选：名称/大小/修改时间/权限，目录行内联展开），View 菜单切换并持久化。文件操作三路等价——**菜单栏**、**右键菜单**、**快捷键**：
   - **Edit 菜单自建并内联实现**（操作对象是文件选择而非文本框，不用 `useClassicyEditMenu`）：Cut ⌘X / Copy ⌘C / Paste ⌘V / Select All ⌘A / Delete… ⌘⌫（Delete 键同效），置灰规则按选中态/剪贴板/当前目录
   - 右键菜单：条目菜单（Open / Open with Editor / Download / Print… / Extract… / Compress… / Cut / Copy / Get Info… / Rename… / Delete…）绑定到**菜单作用对象**（右键时即时改选后的条目组）；空白处菜单（New Folder… / New Text File… / Upload File… / Paste / Refresh / Open Parent Folder）
-  - 剪贴板为应用内 state（条目快照 + copy/cut 模式）：Paste 走 `/api/fs/copy` 服务端递归复制；**Cut = 先复制后删源**（复制失败不删源），粘贴后清空剪贴板；同名由服务端自动追加 ` copy` 后缀，无破坏性覆盖；剪切条目置灰（`sp-fm-icon-cut` / `sp-fm-row-cut`）直至粘贴或重新剪切
+  - 剪贴板为应用内 state（条目快照 + copy/cut 模式）：Paste 走 `/api/fs/copy` 服务端递归复制；**Cut = 先复制后删源**（复制失败不删源），粘贴后清空剪贴板；同名由服务端自动追加 ` copy` 后缀，无破坏性覆盖；剪切条目置灰（`wd-fm-icon-cut` / `wd-fm-row-cut`）直至粘贴或重新剪切
   - 快捷键经 window keydown 真实绑定（classicy 的 `keyboardShortcut` 仅作展示）：焦点在输入框/编辑器时放行，不劫持对话框内打字
-  - 图标视图**拖拽框选**（rubber band，`handleIconsMouseDown`）：画布任意位置左键拖动超过 4px 即框选与矩形相交（含边缘相触）的条目；修饰键语义与单击一致——plain 整体替换、⇧ 在按下时的选中上**追加**、⌘/Ctrl 以按下时的选中为基座**取反**；Esc 取消并还原，窗口失焦收尾（保留结果）；选框 `.sp-fm-band` 绝对定位于画布内容坐标（含滚动偏移），命中测试取条目 `data-fm-item` 的客户区矩形，每帧结果与上次相同则跳过 setState；拖拽结束后尾随的那次画布 click 由 `bandDidDragRef` 吞掉，避免清空刚框出的选中（list 视图多选走 ClassicyTable 自身，无框选）。⚠️ 修饰键分支曾把 ⇧ 误实现为取反（与 ⌘ 同分支），表现是 shift 加选反而只留框选交集——用真实浏览器（Playwright 合成鼠标事件 + 页面侧 capture 埋点）定位
+  - 图标视图**拖拽框选**（rubber band，`handleIconsMouseDown`）：画布任意位置左键拖动超过 4px 即框选与矩形相交（含边缘相触）的条目；修饰键语义与单击一致——plain 整体替换、⇧ 在按下时的选中上**追加**、⌘/Ctrl 以按下时的选中为基座**取反**；Esc 取消并还原，窗口失焦收尾（保留结果）；选框 `.wd-fm-band` 绝对定位于画布内容坐标（含滚动偏移），命中测试取条目 `data-fm-item` 的客户区矩形，每帧结果与上次相同则跳过 setState；拖拽结束后尾随的那次画布 click 由 `bandDidDragRef` 吞掉，避免清空刚框出的选中（list 视图多选走 ClassicyTable 自身，无框选）。⚠️ 修饰键分支曾把 ⇧ 误实现为取反（与 ⌘ 同分支），表现是 shift 加选反而只留框选交集——用真实浏览器（Playwright 合成鼠标事件 + 页面侧 capture 埋点）定位
   - 上传用 XHR 出进度条，预览为独立 ClassicyWindow（图片内联 / Markdown 渲染可切源码 / 文本只读高亮）
-  - 收藏夹：`web/common/stores/favoritesStore.ts` 外部 store（`useSyncExternalStore` 订阅，经 `/api/fs/favorites` 持久化到 `~/.watchdog-os/data.json`，多窗口共享）。添加入口三处：右键文件夹条目（Add / Remove from Favorites）、右键空白处（当前目录）、工具栏 Favorites 按钮；菜单栏 Go 之后有 Favorites 菜单组（Open Favorites + 收藏路径列表 + Add/Remove Current Folder）。⚠️ 曾出现「添加 B 覆盖了刚添加的 A」（docs/tasks.md）：服务端 favorites 是**全量替换**语义，而旧 store 的变更既不与首次加载互等、提交也不串行、过期 GET 响应还会后落地覆盖新状态。现所有变更先进串行队列、队列内 `await ensureLoaded()` 后基于最新状态计算 next（加载失败则原样报错，不盲写），加载响应带世代号防过期覆盖；回归测试 `node test/test-favorites-store.mjs`。**收藏夹侧栏默认展开**（首次打开 Files 即「盘符根列表 + Favorites 目录」双栏）：显隐状态在 `web/common/stores/finderPrefs.ts` 外部 store，经 `GET/PUT /api/prefs/finder` 持久化到 `~/.watchdog-os/data.json` 的 `finder` 键（键缺失 = 展开），工具栏最左侧 Sidebar 图标按钮与 Favorites 菜单的 Show/Hide 项共用同一状态；侧栏仍只在主窗口渲染（次窗口菜单项置灰）。View 菜单的 Show Hidden Files 也走同一 store，落 `finder.showHiddenFiles`（缺省 false），回归测试 `node test/test-finder-prefs-store.mjs`。浏览主体抽为 `web/apps/FinderBrowser.tsx`（按 `winId` + `initialPath` 多实例）：`FinderApp` 持主窗口（`fm-main`）、收藏夹列表窗口（`fm-favorites`，ClassicyTable，双击/Open 新开文件夹窗口）与收藏目标文件夹窗口注册表（`folderWinId(path)` 按路径生成 id，同路径复用仅聚焦）
+  - **UI 组件与样式（Classicy 规范）**：主工具栏用 `ClassicyButtonToolbar` + `ClassicyBevelButton`（Sidebar 为 toggle、Back/Up 为图标按钮），地址栏为组内 `ClassicyInput`；收藏夹侧栏用 `ClassicyListBox`（options 带图标，单击/激活导航，右键仍走 `useClassicyContextualMenu`）；图标视图滚动外包 `ClassicyScrollArea`（框选以滚动视口为基准）；列表视图由 `ClassicyTable` 自身滚动（外层只做 flex 高度链）并使用原生选中态，Name 列只允许自有 `wd-fm-row*` 类（**禁止使用 `.classicy*` 内部类名/选择器**）；About 由 `FinderApp` 单点调用 `useClassicyAboutMenu` 并透传 `aboutMenuItem`，各窗口不再各自注册；Quit 移除旧 `quitMenuItem`，依赖 `ClassicyApp` 自动注入的 File 菜单 Quit；`fmtDate` 输出英文 `Today HH:mm` / `M/D HH:mm` / `M/D/YYYY`
+  - **样式命名空间**：Files 自有样式统一在 `web/styles.css` 的 `wd-fm-*` / `wd-arch-*` / `wd-print-*` / `wd-fm-docx-*` 规则中，只用主题 token（颜色/字号/间距/等宽字体），不写死 hex/rgba/px 字号；历史 `sp-fm-*` / `sp-toolbar` / `sp-arch-*` / `sp-print-*` 已全部迁移
+  - **明确例外**：隐藏 `<input type="file">` 作为 File/右键菜单「Upload File…」的程序化触发管道保留（`ClassicyFileInput` 无外部触发打开对话框 API）；图标网格与框选是自有 `wd-fm-icons` 布局（宿主机 `/api/fs` 后端，不走 `ClassicyFileSystem`）；`CodeEditor` / `MarkdownPreview` / `docx-preview` 文档 DOM / PDF iframe 的渲染内核保持现状，仅容器使用主题化 `wd-*` 样式（`web/ui/CodeEditor.tsx` 基类为 `wd-code-editor`）
+  - 收藏夹：`web/common/stores/favoritesStore.ts` 外部 store（`useSyncExternalStore` 订阅，经 `/api/fs/favorites` 持久化到 `~/.watchdog-os/data.json`，多窗口共享）。添加入口三处：右键文件夹条目（Add / Remove from Favorites）、右键空白处（当前目录）、工具栏 Sidebar 按钮（控制收藏夹侧栏显隐）；菜单栏 Go 之后有 Favorites 菜单组（Open Favorites + 收藏路径列表 + Add/Remove Current Folder）。⚠️ 曾出现「添加 B 覆盖了刚添加的 A」（docs/tasks.md）：服务端 favorites 是**全量替换**语义，而旧 store 的变更既不与首次加载互等、提交也不串行、过期 GET 响应还会后落地覆盖新状态。现所有变更先进串行队列、队列内 `await ensureLoaded()` 后基于最新状态计算 next（加载失败则原样报错，不盲写），加载响应带世代号防过期覆盖；回归测试 `node test/test-favorites-store.mjs`。**收藏夹侧栏默认展开**（首次打开 Files 即「盘符根列表 + Favorites 目录」双栏）：显隐状态在 `web/common/stores/finderPrefs.ts` 外部 store，经 `GET/PUT /api/prefs/finder` 持久化到 `~/.watchdog-os/data.json` 的 `finder` 键（键缺失 = 展开），工具栏最左侧 Sidebar 图标按钮与 Favorites 菜单的 Show/Hide 项共用同一状态；侧栏仍只在主窗口渲染（次窗口菜单项置灰）。View 菜单的 Show Hidden Files 也走同一 store，落 `finder.showHiddenFiles`（缺省 false），回归测试 `node test/test-finder-prefs-store.mjs`。浏览主体抽为 `web/apps/FinderBrowser.tsx`（按 `winId` + `initialPath` 多实例）：`FinderApp` 持主窗口（`fm-main`）、收藏目标文件夹窗口注册表（`folderWinId(path)` 按路径生成 id，同路径复用仅聚焦）与一次 `useClassicyAboutMenu` 注册；新建/重命名、打印、归档对话框 id 均带 `winId` 隔离，避免多浏览窗口同时打开冲突
 - 前端 `EditorApp`：CodeMirror 6（`@codemirror/lang-*` 按扩展名动态 import，社区主题 `@uiw/codemirror-theme-*`：Dracula / GitHub Dark / GitHub Light / VSCode Dark），保存（Ctrl/Cmd+S）/撤销/重做/查找（Mod-F），Markdown 分栏预览（marked + DOMPurify）。**全部偏好**（主题/字号/字体/Word Wrap/Show Preview）经 `GET/PUT /api/prefs/editor` 持久化到服务端（挂载拉取 + 去重推送；本地已变更时本地胜出；服务端缺该键时只有非默认值才推送，老用户 localStorage 值一次性迁移），localStorage 只作首屏兜底。⚠️ **脏标记由 `content !== baseline` 派生**，不再用布尔：CodeEditor 的外部 value 同步会触发一次 `onChange`，布尔标记会被「打开文件」本身误置为脏（并生成空草稿）。整篇替换（打开 / 恢复 / 丢草稿）`docSeq+1` 重建 `EditorState`，且外部同步标 `Transaction.addToHistory.of(false)`——否则撤销栈跨文档串味、打开文件后一次 Ctrl+Z 会退回空串。未保存关闭有 `onBeforeClose` veto 确认（选「不保存」会先 flush 草稿再关窗）。编辑中的未保存内容自动缓存为草稿（见「编辑器草稿」节），窗口首次打开提醒一次 + File > Restore Draft… 手动入口；恢复后内容区顶部提示条给「保存到文件 / 丢弃草稿」，磁盘已变更 / 源文件不可读时明确警示。
 - 用户偏好 API（`server/api/prefs.ts` 的 `GET/PUT /api/prefs/:scope`，统一 `checkAuth` 401 优先）：各应用偏好落盘 `~/.watchdog-os/data.json` 的同名顶层键（经 `lib/userdata.js` 合并写，与 favorites 键互不覆盖）。作用域为 `PREF_SCHEMAS` **字段表**（早期只有布尔数组，现为「键 → 类型 + 长度/范围」）：`editor`（`wordWrap`/`showPreview` 布尔、`theme` ≤32 字符串、`fontFamily` ≤64 字符串、`fontSize` 10~24 整数）、`finder`（`showFavoritesSidebar` / `showHiddenFiles` 布尔），未列出的路径一律 404。**服务端不校验枚举值**（合法主题 / 字体栈来自前端 `EDITOR_THEMES` / `EDITOR_FONTS`，复制到服务端必然漂移），前端读取时按枚举回退；`fontFamily` 会进入 CodeMirror 主题 CSS，前端必须白名单校验。GET 仅返回白名单内且类型合法的键（未设置的不出现）**并回传 `file`（真实落盘路径）供设置面板展示**；PUT 为**部分合并**语义（区别于 favorites 的全量替换）：请求体 `{ <scope>: { … } }` 经字段表清洗后与磁盘现有值合并，未传字段不丢（老客户端只推布尔不会清掉类型化字段）；非法/超大 body（>64KB）400，未知路径/方法 404。
 - 编辑器偏好同步（`web/common/stores/editorPrefs.ts` 纯逻辑 + `EditorApp` 接线）：**必须按字段合并**——`mutated` 记录用户本会话亲自改过的字段（这些字段 hydration 不覆盖），其余字段照常采用服务端值；早期实现用一个全局布尔「本地已变更」直接跳过整轮 hydration，导致「GET 还没回来就点了 Word Wrap」时后续所有字段都不再同步、改动也永远不推送。`hydrated` 必须是 **state 并进入推送 effect 依赖**（放 ref 里不会触发重跑）。GET 失败重试一次后仍要放开 hydrated，让后续变更能推送；PUT 失败重试一次。设置面板底部展示 `偏好已保存到 <file>`（来自 GET 的 `file`），可直接确认落盘位置。
@@ -394,7 +329,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
    - 外代是否放行 WS 升级（Nginx/openresty 需 `proxy_http_version 1.1` + `proxy_set_header Upgrade $http_upgrade` + `proxy_set_header Connection "upgrade"`）；
    - 外代多会改写 `Host` 头，watchdog 的 `originAllowed()` 按 Host 推导同源白名单，匹配不上浏览器 `Origin` → 升级被拒（返回 403）。**修复：`.env` 的 `PUBLIC_ORIGIN` 显式加入外部访问域名（逗号分隔多域名）后 `./run.sh restart`**；
    - 判别技巧：不带 `Origin` 头的脚本请求走外代能 101、带则失败，即可锁定是 Origin 校验而非代理本身。
-10. **桌面上的 `Finder.app` 示例图标要手动移除**：框架启动时会自行往桌面塞一个虚拟磁盘图标（`appId: 'Finder.app'` / 名称 `Macintosh HD` / DOM id `#Finder.app.shortcut`），与本项目的文件管理器图标并排出现（后者已改名 Files；清缓存、刷新、重登都会复现该内置图标）。实测当前版本不把桌面状态持久化到 localStorage，所以这不是脏数据、无法靠清缓存解决，只能运行时 dispatch 移除。`web/desktop/Desktop.tsx` 的 `RemoveClassicySampleFinderIcon` 用 **store 订阅**（`useAppManager(selector)` + `useEffect`）实现，**不要改成固定 setTimeout** —— 子组件 effect 先于父组件执行，与框架内部的添加时机有竞态。排查桌面图标问题时，先用 `document.querySelectorAll('.classicyDesktopIcon')` 读 DOM 上的 `id`（即 appId）确认归属。
+10. **桌面上的 `Finder.app` 图标（`Macintosh HD`）现在是有意保留的**：它是 Classicy 自带文件管理器的磁盘入口，已恢复接入宿主机文件系统（见「内置 Finder / hostFsAdapter」一节），与自研 Files（`srv-finder.app`）图标并存。不要再用 `RemoveClassicySampleFinderIcon` 运行时移除它；排查桌面图标时仍可用 `document.querySelectorAll('.classicyDesktopIcon')` 读 DOM 上的 `id`（即 appId）确认归属。
 11. ⚠️ **次窗口显隐遵循框架的窗口注册语义**（见 [design guide](docs/classicy-design-guide.md) §2 / §7）：`ClassicyWindow` **挂载即自发 dispatch `ClassicyWindowOpen`**，且 app 被打开时会把该 app 所有 store 窗口的 `closed` 置 false。因此「常驻渲染树 + dispatch Open/Focus 控制显隐」的模式（Finder 收藏夹窗 `fm-favorites`、Chat 会话窗 `chat-sessions` 现用此法）在每次打开 app 时次窗会一并可见并抢焦点。**新应用需要隐藏次窗时一律用条件渲染**（`{open && <ClassicyWindow … onCloseFunc={() => setOpen(false)}>`，TerminalApp 快捷键窗模式）——挂载自注册会自动入 store 并聚焦，无需手动 Open/Focus 双发。既有的 Finder/Chat 两个常驻次窗受同一机制影响，修复前先确认产品侧是否可接受。
 
 ## 菜单规范

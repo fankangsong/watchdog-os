@@ -168,56 +168,52 @@ export function PrintDialog({
           if (e.key === 'Escape' && !submitting) onClose();
         }}
       >
-        <div className="sp-print-doc">
+        <div className="wd-print-doc">
           <img src={icon} alt="" />
-          <span className="sp-print-doc-name" title={entry.name}>
+          <span className="wd-print-doc-name" title={entry.name}>
             {entry.name}
           </span>
-          <span className="sp-print-doc-size">{fmtBytes(entry.size)}</span>
+          <span className="wd-print-doc-size">{fmtBytes(entry.size)}</span>
         </div>
 
-        <div className="sp-print-field">
-          <label htmlFor={`fm-print-printer-${winId}`}>Printer</label>
-          <ClassicyPopUpMenu
-            id={`fm-print-printer-${winId}`}
-            options={printerOptions}
-            selected={printer}
-            placeholder="Loading printers…"
-            disabled={printersLoading || printers.length === 0}
-            onChangeFunc={(e) => setPrinter(e.target.value)}
-          />
-        </div>
-        <div className="sp-print-field">
-          <label htmlFor={`fm-print-paper-${winId}`}>Paper Size</label>
-          <ClassicyPopUpMenu
-            id={`fm-print-paper-${winId}`}
-            options={PAPER_SIZES}
-            selected={paperSize}
-            onChangeFunc={(e) => setPaperSize(e.target.value)}
-          />
-        </div>
-        <div className="sp-print-field">
-          <label>Color</label>
-          <ClassicyRadioInput
-            name={`fm-print-color-${winId}`}
-            align="columns"
-            inputs={colorInputs}
-            onClickFunc={(id) => setColorMode(id.endsWith('-mono') ? 'mono' : 'color')}
-          />
-        </div>
-        <div className="sp-print-field">
-          <label htmlFor={`fm-print-pages-${winId}`}>Pages</label>
-          <ClassicyInput
-            id={`fm-print-pages-${winId}`}
-            prefillValue=""
-            placeholder="All"
-            onChangeFunc={(e) => setPageRangeRaw(e.target.value)}
-          />
-        </div>
-        <div className="sp-print-note">Leave blank for all pages · e.g. 1-3, 5, 8-</div>
+        <ClassicyPopUpMenu
+          id={`fm-print-printer-${winId}`}
+          label="Printer"
+          labelPosition="left"
+          options={printerOptions}
+          selected={printer}
+          placeholder="Loading printers…"
+          disabled={printersLoading || printers.length === 0}
+          onChangeFunc={(e) => setPrinter(e.target.value)}
+        />
+        <ClassicyPopUpMenu
+          id={`fm-print-paper-${winId}`}
+          label="Paper Size"
+          labelPosition="left"
+          options={PAPER_SIZES}
+          selected={paperSize}
+          onChangeFunc={(e) => setPaperSize(e.target.value)}
+        />
+        <ClassicyRadioInput
+          name={`fm-print-color-${winId}`}
+          label="Color"
+          labelPosition="left"
+          align="columns"
+          inputs={colorInputs}
+          onClickFunc={(id) => setColorMode(id.endsWith('-mono') ? 'mono' : 'color')}
+        />
+        <ClassicyInput
+          id={`fm-print-pages-${winId}`}
+          labelTitle="Pages"
+          labelPosition="left"
+          prefillValue=""
+          placeholder="All"
+          onChangeFunc={(e) => setPageRangeRaw(e.target.value)}
+        />
+        <div className="wd-print-note">Leave blank for all pages · e.g. 1-3, 5, 8-</div>
 
-        {printersError && <div className="sp-print-error">{printersError}</div>}
-        {error && <div className="sp-print-error">{error}</div>}
+        {printersError && <div className="wd-print-error">{printersError}</div>}
+        {error && <div className="wd-print-error">{error}</div>}
 
         <ClassicyFormButtonRow>
           <ClassicyButton disabled={submitting} onClickFunc={onClose}>

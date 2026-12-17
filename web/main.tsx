@@ -4,9 +4,12 @@ import '@classicy/classicy/dist/classicy.css';
 import '@classicy/appearance-platinum/classicy-platinum.css';
 import '@classicy/appearance-platinum/classicy-platinum.fonts.css';
 import '@classicy/appearance-platinum';
-// import './styles.css';
+import './styles.css';
 // 断点层：必须在任何渲染之前把布局档位写进 <html data-wd-layout>，
 // 否则窄屏首帧会先按桌面布局画一次再切换（肉眼可见的闪动）
+// 宿主文件系统适配器（内置 Finder / Macintosh HD 使用）：模块加载时不再自动注册，
+// 由登录后桌面挂载的 HostFsLazyLoader 注册并同步，避免预登录阶段请求 /api/fs/* 触发 401
+import './common/bridges/hostFsAdapter';
 import { initViewport } from './utils/responsive';
 import { ensureDeviceCookie } from './utils/device';
 import { App } from './framework/App';

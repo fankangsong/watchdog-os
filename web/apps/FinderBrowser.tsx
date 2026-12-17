@@ -19,25 +19,22 @@ import type {
   DragEvent as ReactDragEvent,
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
+  ReactNode,
 } from 'react';
 import {
   ClassicyAlert,
-  ClassicyBalloonHelp,
   ClassicyButton,
   ClassicyContextualMenuTarget,
   ClassicyForm,
   ClassicyFormButtonRow,
   ClassicyIcons,
   ClassicyInput,
-  ClassicyProgressBar,
-  ClassicyTable,
-  ClassicyTriangle,
+  ClassicyOutput,
   ClassicyWindow,
   dispatch,
-  useClassicyAboutMenu,
   useClassicyContextualMenu,
 } from '@classicy/classicy';
-import type { ClassicyMenuItem, ClassicyTableColumn } from '@classicy/classicy';
+import type { ClassicyMenuItem } from '@classicy/classicy';
 import { useViewport } from '../utils/responsive';
 import {
   fetchArchiveCaps,
@@ -64,7 +61,6 @@ import {
   isConverterPicking,
   onConverterPickingChange,
 } from '../common/bridges/converterBridge';
-import { quitMenuItem } from '../utils/quitMenuItem';
 import { useAppOpen } from '../common/hooks/useAppOpen';
 import { cancelByPrefix, cancelScope, loadImage } from '../utils/imageLoader';
 import { CodeEditor } from '../ui/CodeEditor';
@@ -72,28 +68,14 @@ import { MarkdownPreview } from '../ui/MarkdownPreview';
 import { DocxPreview } from '../ui/DocxPreview';
 import { PrintDialog } from '../ui/PrintDialog';
 import { ArchiveDialog, archiveFormatOf } from '../ui/ArchiveDialog';
-// 窗口操作按钮带内嵌图标（16x16 工具栏档，见 docs/icon-pipeline.md §1.2）：
-// 单色 currentColor 跟随按钮文字色，启用/禁用/按下三态自动一致
-import fmBackIcon from '../assets/icons/fm-back.svg?no-inline';
-import fmUpIcon from '../assets/icons/fm-up.svg?no-inline';
-import fmSidebarIcon from '../assets/icons/fm-sidebar.svg?no-inline';
-// 图片预览缩放条（Zoom Out / Zoom In / Fit to Window），同为 16x16 双色档
-import fmZoomOutIcon from '../assets/icons/fm-zoom-out.svg?no-inline';
-import fmZoomInIcon from '../assets/icons/fm-zoom-in.svg?no-inline';
-import fmFitIcon from '../assets/icons/fm-fit.svg?no-inline';
-import fmActualIcon from '../assets/icons/fm-actual.svg?no-inline';
 // 应用图标：自绘 32x32 像素画（Mac OS 9 窗口 + 蓝色文件夹 + 探出的白纸），
 // 由 tools/pixel-icon.py 的 build_files() 生成
 import filesIcon from '../assets/icons/files.svg?no-inline';
 
-const APP_ID = 'srv-finder.app';
+export const APP_ID = 'srv-finder.app';
 export const APP_NAME = 'Files';
 /** 应用图标：自绘像素画（与 terminal / converter 等同一套窗口外框），应用/窗口/对话框共用 */
 export const ICON = filesIcon;
-/** 根列表行的图标仍用 classicy 磁盘图标——根条目是真实的磁盘卷（C: / D:），不是文件夹 */
-const ROOT_ICON = ClassicyIcons.system.drives.disk;
-/** 收藏夹侧栏行图标（classicy 内建 Favorites 文件夹图标） */
-const FAV_ICON = ClassicyIcons.system.folders.favorites;
 /** 主窗口 id（根列表视图起步） */
 export const MAIN_WIN_ID = 'fm-main';
 const MAX_PREVIEWS = 3;
@@ -126,6 +108,7 @@ let mainNavHandler: MainNavHandler | null = null;
 export const requestMainNavigate = (path: string) => mainNavHandler?.(path);
 
 type ViewMode = 'icons' | 'list';
+type SortCol = 'name' | 'size' | 'mtime' | 'kind';
 
 function loadViewMode(): ViewMode {
   try {
@@ -295,18 +278,118 @@ export function baseName(p: string): string {
   return i >= 0 ? norm.slice(i + 1) : norm;
 }
 
-/** Finder 风格日期：今天「今天 HH:mm」，今年非今天「M月D日 HH:mm」，往年「YYYY年M月D日」 */
+/** Finder 风格日期（对齐 demo/platinum-ui/files.js 与 platinum.md）：今天/昨天带时间，其余带年份 */
 function fmtDate(ms: number): string {
   const d = new Date(ms);
   if (isNaN(+d)) return '—';
   const p = (n: number) => String(n).padStart(2, '0');
   const hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
   const now = new Date();
-  const today =
-    d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
-  if (today) return `今天 ${hm}`;
-  if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (sameDay(d, now)) return `Today, ${hm}`;
+  if (sameDay(d, new Date(now.getTime() - 86400000))) return `Yesterday, ${hm}`;
+  const md = `${d.getMonth() + 1}/${d.getDate()}`;
+  return `${d.getFullYear() === now.getFullYear() ? md : `${md}/${d.getFullYear()}`} ${hm}`;
+}
+
+/** Finder 风格大小：目录 dash、空文件 “zero K”（demo 的 sizeText / platinum.md 表列规则） */
+function fmtEntrySize(e: FsEntry): string {
+  if (e.type === 'dir') return '—';
+  if (e.size === 0) return 'zero K';
+  return fmtBytes(e.size);
+}
+
+/** demo 的名字：卷根的尾部分隔符去掉（D:\ → D:），其余原样 */
+function entryLabel(e: FsEntry): string {
+  return e.name.replace(/[\\/]+$/, '') || e.name;
+}
+
+/** demo/platinum-ui/files.js 的 icon() 像素画：目录/文档/扩展名细分，原样路径与颜色 */
+function DemoIcon({ entry, size = 32 }: { entry?: FsEntry | null; size?: number }) {
+  let inner: ReactNode;
+  if (!entry || entry.type === 'dir') {
+    inner = (
+      <>
+        <path fill="#222244" d="M2 9h11v2H2zM3 11h26v18H3z" />
+        <path fill="#6666aa" d="M3 11h26v3H3z" />
+        <path fill="#ececfd" d="M4 15h24v13H4z" />
+        <path fill="#000" d="M2 8h12v1H2zM2 9h1v20H2zM3 28h26v1H3zM28 9h1v20h-1z" />
+      </>
+    );
+  } else {
+    const ext = extOf(entry.name);
+    const glyph =
+      ext === 'txt' || ext === 'md' ? (
+        <path fill="#808080" d="M9 10h14v1H9zM9 13h14v1H9zM9 16h14v1H9zM9 19h10v1H9z" />
+      ) : ext === 'js' || ext === 'json' || ext === 'css' || ext === 'py' ? (
+        <path fill="#333399" d="M10 10h12v1H10zM10 13h8v1h-8zM10 16h12v1H10zM10 19h6v1h-6z" />
+      ) : ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'gif' || ext === 'svg' ? (
+        <>
+          <path fill="#1f9e33" d="M9 20h4v-4h3v-3h3v-3h3v13H9z" />
+          <path fill="#333399" d="M10 12h3v3h-3z" />
+        </>
+      ) : ext === 'zip' || ext === 'gz' ? (
+        <path fill="#666" d="M15 9h3v13h-3zM12 13h9v2h-9z" />
+      ) : (
+        <path fill="#808080" d="M9 10h14v1H9zM9 13h14v1H9zM9 16h9v1H9z" />
+      );
+    inner = (
+      <>
+        <path fill="#fff" d="M7 4h14l5 5v19H7z" />
+        <path fill="#000" d="M7 3h15v1H7zM6 4h1v24H6zM21 4h1v5h-1zM22 8h5v1h-5zM26 9h1v19h-1zM7 27h20v1H7z" />
+        {glyph}
+      </>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" shapeRendering="crispEdges" aria-hidden="true">
+      {inner}
+    </svg>
+  );
+}
+
+/** demo/platinum/menu.js 的勾选标记 */
+const DEMO_CHECK = (
+  <span className="wd-fm-dd-chk">
+    <svg width="10" height="8" viewBox="0 0 10 8" shapeRendering="crispEdges" aria-hidden="true">
+      <path d="M9 0h1v2H9zM8 1h1v2H8zM7 2h1v2H7zM6 3h1v2H6zM5 4h1v2H5zM4 5h1v2H4zM3 6h1v2H3zM0 3h1v2H0zM1 4h1v2H1zM2 5h1v2H2z" />
+    </svg>
+  </span>
+);
+
+/** 工具栏按钮里的 demo 单色像素字形（currentColor 跟随三态） */
+function GhostGlyph({ kind }: { kind: 'sidebar' | 'back' | 'up' }) {
+  const d =
+    kind === 'sidebar'
+      ? 'M1 1h12v1H1zM1 2h1v11H1zM3 2h1v4H3zM3 8h1v4H3zM5 2h8v1H5zM5 8h8v1H5z'
+      : kind === 'back'
+        ? 'M6 2h1v1H6zM5 3h1v1H5zM4 4h1v1H4zM3 5h1v1H3zM2 6h1v1H2zM1 7h1v1H1zM2 8h1v1H2zM3 9h1v1H3zM4 10h1v1H4zM5 11h1v1H5zM6 12h1v1H6z'
+        : 'M7 1h1v1H7zM6 2h2v1H6zM5 3h3v1H5zM4 4h5v1H4zM3 5h7v1H3zM6 6h2v7H6z';
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="currentColor" d={d} />
+    </svg>
+  );
+}
+
+/** demo 的展开三角：12x12，合拢朝右、展开朝下 */
+function DemoToggle({ open }: { open: boolean }) {
+  return (
+    <svg viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true">
+      {open ? (
+        <>
+          <path fill="#000" d="M2 4h8v1H2zM3 5h6v1H3zM4 6h4v1H4zM5 7h2v1H5zM6 8h1v1H6z" />
+          <path fill="#bbb" d="M2 3h8v1H2zM3 4h6v1H3zM4 5h4v1H4zM5 6h2v1H5zM6 7h1v1H6z" />
+        </>
+      ) : (
+        <>
+          <path fill="#000" d="M4 2h1v1H4zM5 3h1v1H5zM6 4h1v1H6zM7 5h1v1H7zM8 6h1v1H8zM7 7h1v1H7zM6 8h1v1H6zM5 9h1v1H5zM4 10h1v1H4z" />
+          <path fill="#bbb" d="M1 5h3v1H1zM2 6h2v1H2z" />
+        </>
+      )}
+    </svg>
+  );
 }
 
 interface UploadTask {
@@ -347,6 +430,7 @@ export function FinderBrowser({
   onLogout,
   onOpenFolder,
   onCloseWindow,
+  aboutMenuItem,
 }: {
   /** 窗口 id（主窗口 MAIN_WIN_ID；收藏目标窗口用 folderWinId(path)，同路径复用） */
   winId: string;
@@ -357,6 +441,8 @@ export function FinderBrowser({
   onOpenFolder: (path: string) => void;
   /** 窗口关闭时回调（移除注册表项；主窗口不传） */
   onCloseWindow?: () => void;
+  /** 应用外壳单点注册的 About 菜单项（由 FinderApp 的 useClassicyAboutMenu 提供） */
+  aboutMenuItem: ClassicyMenuItem;
 }) {
   const [current, setCurrent] = useState('');
   const [entries, setEntries] = useState<FsEntry[]>([]);
@@ -391,7 +477,6 @@ export function FinderBrowser({
   // 非主窗口的级联偏移（挂载时取一次，重开同 id 窗口时由 store 记录保留原位）
   const [cascade] = useState(() => (folderCascade++ % 6) * 26);
 
-  const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
   // 剪贴板：Copy/Cut 时的条目快照；mode 决定 Paste 是复制还是移动（剪切）
   const [clipboard, setClipboard] = useState<{ entries: FsEntry[]; mode: 'copy' | 'cut' } | null>(null);
   // 命令式右键菜单：图标视图在事件时构建菜单（含未选中项的即时改选），保证菜单与点击目标一致
@@ -409,6 +494,8 @@ export function FinderBrowser({
   const cascadeRef = useRef(0);
   // 图标视图 shift 连选的锚点下标
   const iconAnchor = useRef(-1);
+  // 列表视图 shift 连选的锚点下标
+  const tableAnchor = useRef(-1);
   // 图标视图拖拽框选（rubber band）：画布引用、拖动参数、应用结果去抖、最后命中下标
   const iconsRef = useRef<HTMLDivElement | null>(null);
   const bandStartRef = useRef<{ x: number; y: number; base: string[]; mod: 'plain' | 'shift' | 'cmd' } | null>(null);
@@ -417,6 +504,14 @@ export function FinderBrowser({
   const bandLastHitRef = useRef(-1);
   const bandUpRef = useRef<(() => void) | null>(null);
   const [band, setBand] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  // demo 的窗口内菜单条：当前展开的菜单及固定定位坐标
+  const [openMenu, setOpenMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  // demo 列表视图的排序与目录内联展开状态
+  const [sort, setSort] = useState<{ col: 'name' | 'size' | 'mtime' | 'kind'; dir: 1 | -1 }>({
+    col: 'name',
+    dir: 1,
+  });
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
   const setViewMode = useCallback((m: ViewMode) => {
     setViewModeState(m);
@@ -444,7 +539,9 @@ export function FinderBrowser({
         setSelected([]);
         setCurrent(r.path);
         setAddrValue(r.path);
+        setExpanded(new Set());
         iconAnchor.current = -1;
+        tableAnchor.current = -1;
         if (r.path) {
           childrenCache.current.set(r.path, r.entries);
           setTreeVersion((v) => v + 1);
@@ -871,37 +968,72 @@ export function FinderBrowser({
   const selectAllVisible = useCallback(() => {
     setSelected(visibleEntries.map((e) => e.path));
   }, [visibleEntries]);
-  // 表格行数组：treeVersion 变化时强制新引用，让 ClassicyTable 重新求值 getSubRows
-  //（子目录懒加载完成后立即在已展开的父行下渲染子行）
-  const tableRows = useMemo(() => [...visibleEntries], [visibleEntries, treeVersion]);
   // 剪切待移动的条目集合：粘贴或重新剪切前置灰显示（macOS Finder 语义）
   const cutPaths = useMemo(
     () => (clipboard?.mode === 'cut' ? new Set(clipboard.entries.map((e) => e.path)) : null),
     [clipboard]
   );
 
-  // 触屏表格打开：ClassicyTable 的行激活只挂在 dblclick/Enter 上，手机上点不开。
-  // 在表格容器上做点击代理——从 tr[data-row-id] 反查条目，复用 tapOpen 的双击合成。
-  // 子行（目录内联展开）也纳入映射：getRowId 对所有层级行生效，id 即条目 path
-  const rowById = useMemo(() => {
-    const m = new Map<string, FsEntry>();
-    for (const r of tableRows) m.set(r.path, r);
-    for (const kids of childrenCache.current.values()) for (const e of kids) m.set(e.path, e);
-    return m;
+  // demo 的列表视图：按列排序（目录在名称列始终在前）+ 展开目录内联平铺
+  const sortedVisible = useMemo(() => {
+    const list = [...visibleEntries];
+    list.sort((a, b) => {
+      if (sort.col === 'name' && (a.type === 'dir') !== (b.type === 'dir')) return a.type === 'dir' ? -1 : 1;
+      let x: string | number;
+      let y: string | number;
+      if (sort.col === 'size') {
+        x = a.type === 'dir' ? -1 : a.size;
+        y = b.type === 'dir' ? -1 : b.size;
+      } else if (sort.col === 'mtime') {
+        x = a.mtime;
+        y = b.mtime;
+      } else if (sort.col === 'kind') {
+        x = KIND_META[kindFor(a)].label;
+        y = KIND_META[kindFor(b)].label;
+      } else {
+        x = a.name.toLowerCase();
+        y = b.name.toLowerCase();
+      }
+      return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
+    });
+    return list;
+  }, [visibleEntries, sort]);
+  const flatRows = useMemo(() => {
+    const out: Array<{ entry: FsEntry; depth: number }> = [];
+    const walk = (list: FsEntry[], depth: number) => {
+      for (const e of list) {
+        out.push({ entry: e, depth });
+        if (e.type === 'dir' && expanded.has(e.path)) {
+          const kids = (childrenCache.current.get(e.path) ?? []).filter(
+            (k) => showHidden || !k.name.startsWith('.')
+          );
+          walk(kids, depth + 1);
+        }
+      }
+    };
+    walk(sortedVisible, 0);
+    return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tableRows, treeVersion]);
-  const handleTableTap = useCallback(
-    (e: ReactMouseEvent<HTMLDivElement>) => {
-      const tr = (e.target as HTMLElement).closest('tr[data-row-id]');
-      if (!tr) return;
-      const row = rowById.get(tr.getAttribute('data-row-id') || '');
-      if (row) tapOpen(row.path, row);
+  }, [sortedVisible, expanded, showHidden, treeVersion]);
+  const toggleSort = useCallback((col: SortCol) => {
+    setSort((s) => ({ col, dir: s.col === col && s.dir === 1 ? -1 : 1 }));
+  }, []);
+  const handleRowClick = useCallback(
+    (e: ReactMouseEvent<HTMLTableRowElement>, entry: FsEntry, idx: number) => {
+      e.stopPropagation();
+      if (e.shiftKey && tableAnchor.current >= 0) {
+        const [a, b] = tableAnchor.current < idx ? [tableAnchor.current, idx] : [idx, tableAnchor.current];
+        setSelected(flatRows.slice(a, b + 1).map((r) => r.entry.path));
+      } else if (e.metaKey || e.ctrlKey) {
+        setSelected((s) => (s.includes(entry.path) ? s.filter((p) => p !== entry.path) : [...s, entry.path]));
+      } else {
+        setSelected([entry.path]);
+      }
+      tableAnchor.current = idx;
+      tapOpen(entry.path, entry);
     },
-    [rowById, tapOpen]
+    [flatRows, tapOpen]
   );
-
-  /** 根列表视图（未进入任何目录）用磁盘图标，其余按扩展名细分 */
-  const displayIcon = useCallback((e: FsEntry) => (!current && e.type === 'dir' ? ROOT_ICON : iconFor(e)), [current]);
 
   const goBack = useCallback(() => {
     setBackStack((s) => {
@@ -1011,6 +1143,21 @@ export function FinderBrowser({
       { id: 'fm-favside-remove', title: 'Remove from Favorites…', onClickFunc: () => requestRemoveFavorite(p) },
     ],
     [navigate, requestRemoveFavorite]
+  );
+
+  /** 侧栏条目右键菜单：命中 ListBox 的 role=option 后按 options 顺序映射回收藏路径 */
+  const handleFavSideContextMenu = useCallback(
+    (e: ReactMouseEvent<HTMLDivElement>) => {
+      const opt = (e.target as HTMLElement).closest('[role="option"]');
+      if (!opt?.parentElement) return;
+      const opts = Array.from(opt.parentElement.querySelectorAll('[role="option"]'));
+      const idx = opts.indexOf(opt);
+      const p = favorites[idx];
+      if (!p) return;
+      e.preventDefault();
+      showContextMenu(sideFavMenu(p), [e.clientX, e.clientY]);
+    },
+    [favorites, showContextMenu, sideFavMenu]
   );
 
   /** 右键菜单收藏夹切换：选中目录全部已收藏则整体移出，否则整体加入 */
@@ -1210,7 +1357,7 @@ export function FinderBrowser({
       e.stopPropagation();
       if (e.shiftKey && iconAnchor.current >= 0) {
         const [a, b] = iconAnchor.current < idx ? [iconAnchor.current, idx] : [idx, iconAnchor.current];
-        setSelected(visibleEntries.slice(a, b + 1).map((x) => x.path));
+        setSelected(sortedVisible.slice(a, b + 1).map((x) => x.path));
       } else if (e.metaKey || e.ctrlKey) {
         setSelected((s) => (s.includes(entry.path) ? s.filter((p) => p !== entry.path) : [...s, entry.path]));
         iconAnchor.current = idx;
@@ -1219,7 +1366,7 @@ export function FinderBrowser({
         iconAnchor.current = idx;
       }
     },
-    [visibleEntries]
+    [sortedVisible]
   );
 
   /**
@@ -1276,7 +1423,7 @@ export function FinderBrowser({
         if (!bandDidDragRef.current && Math.abs(dx) + Math.abs(dy) < 4) return;
         if (!bandDidDragRef.current) {
           bandDidDragRef.current = true;
-          document.body.classList.add('sp-fm-band-active');
+          document.body.classList.add('wd-fm-band-active');
         }
         ev.preventDefault(); // 阻止拖动途中的原生文本选择/图片拖拽
         const x0 = Math.min(start.x, ev.clientX);
@@ -1311,7 +1458,7 @@ export function FinderBrowser({
         window.removeEventListener('keydown', onKeyDown, true);
         window.removeEventListener('blur', onBlur);
         bandUpRef.current = null;
-        document.body.classList.remove('sp-fm-band-active');
+        document.body.classList.remove('wd-fm-band-active');
         if (bandDidDragRef.current) {
           if (cancel) setSelected(start.base); // Esc：还原按下时的选中
           else iconAnchor.current = bandLastHitRef.current; // 供随后 shift 连选延伸
@@ -1355,63 +1502,6 @@ export function FinderBrowser({
       }
     },
     [entryIndex, selected, selectedEntries, showContextMenu, buildItemMenu, buildDirMenu]
-  );
-
-  const columns: Array<ClassicyTableColumn<FsEntry>> = useMemo(
-    () => [
-      {
-        id: 'name',
-        title: 'Name',
-        accessor: (r) => r.name,
-        // table-layout:fixed 下宽度按比例分配，名称列给大宽度以占据剩余空间
-        width: 400,
-        render: (r, ex) => (
-          // 与 classicy 内建 Finder 列表视图一致：disclosure 三角 + 按深度缩进
-          <div
-            className="classicyFileBrowserViewTableRowContainer"
-            style={{ paddingLeft: `calc(var(--window-control-size) * ${ex.depth})` }}
-          >
-            <span className="classicyFileBrowserViewTableDisclosure">
-              {ex.canExpand && (
-                <span
-                  className="classicyFileBrowserViewTableDisclosureTriangle"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <ClassicyTriangle direction="right" open={ex.isExpanded} onToggle={ex.toggle} />
-                </span>
-              )}
-            </span>
-            <span className="sp-fm-name">
-              <img src={displayIcon(r)} alt="" />
-              {r.name}
-            </span>
-          </div>
-        ),
-      },
-      {
-        id: 'size',
-        title: 'Size',
-        accessor: (r) => (r.type === 'dir' ? -1 : r.size),
-        align: 'right',
-        width: 90,
-        render: (r) => (r.type === 'dir' ? '—' : fmtBytes(r.size)),
-      },
-      {
-        id: 'mtime',
-        title: 'Modified',
-        accessor: (r) => r.mtime,
-        width: 150,
-        render: (r) => (r.mtime ? fmtDate(r.mtime) : '—'),
-      },
-      {
-        id: 'kind',
-        title: 'Kind',
-        accessor: (r) => kindFor(r),
-        width: 120,
-        render: (r) => <span title={`Permissions: ${r.mode}`}>{KIND_META[kindFor(r)].label}</span>,
-      },
-    ],
-    [displayIcon]
   );
 
   /**
@@ -1503,7 +1593,7 @@ export function FinderBrowser({
       {
         id: 'fm-app',
         title: APP_NAME,
-        menuChildren: [aboutMenuItem, { id: 'spacer' }, quitMenuItem(APP_ID, APP_NAME, ICON)],
+        menuChildren: [aboutMenuItem],
       },
       {
         id: 'fm-file',
@@ -1652,6 +1742,53 @@ export function FinderBrowser({
     ]
   );
 
+  // demo 的窗口内菜单条：菜单项直接复用 appMenu，Help 用 About + 快捷键说明
+  const windowMenus = useMemo(() => {
+    const byId = new Map(appMenu.map((m) => [m.id, m.menuChildren ?? []]));
+    const help: ClassicyMenuItem[] = [
+      aboutMenuItem,
+      { id: 'spacer' },
+      {
+        id: 'fm-help-shortcuts',
+        title: 'Keyboard Shortcuts',
+        checked: false,
+        onClickFunc: () =>
+          setAlert({
+            alertType: 'note',
+            label: 'Keyboard Shortcuts',
+            message: '⌘[ Back · ⌘↑ Parent · ⌘C Copy · ⌘X Cut · ⌘V Paste · ⌘A Select All · ⌘⌫ Delete',
+            buttons: [{ id: 'ok', label: 'OK', role: 'default' }],
+          }),
+      },
+    ];
+    return [
+      { id: 'file', title: 'File', items: byId.get('fm-file') ?? [] },
+      { id: 'edit', title: 'Edit', items: byId.get('fm-edit') ?? [] },
+      { id: 'view', title: 'View', items: byId.get('fm-view') ?? [] },
+      { id: 'favorites', title: 'Favorites', items: byId.get('fm-favorites') ?? [] },
+      { id: 'help', title: 'Help', items: help },
+    ];
+  }, [appMenu, aboutMenuItem]);
+
+  // 点菜单外或 Escape 收起窗口内下拉
+  useEffect(() => {
+    if (!openMenu) return;
+    const onDown = (e: MouseEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.closest('.wd-fm-menu-title') || el.closest('.wd-fm-dropdown'))) return;
+      setOpenMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenu(null);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [openMenu]);
+
   // Get Info 路径行点击复制：写入剪贴板后短暂显示 Copied ✓（1.5s 自动复原）
   const infoCopiedTimer = useRef<number | null>(null);
   const copyInfoPath = useCallback(() => {
@@ -1690,107 +1827,154 @@ export function FinderBrowser({
           onCloseWindow?.();
         }}
       >
-      <ClassicyContextualMenuTarget menuItems={menuItems} className="sp-fm-ctx">
+      <ClassicyContextualMenuTarget menuItems={menuItems} className="wd-fm-ctx">
         {/* 拖拽上传挂在窗口主体：工具栏/侧栏/内容区都可投放，整窗即投递区；
             仅拦截含文件的拖拽，选中文本/链接的拖放照常交给浏览器 */}
         <div
-          className="sp-fm-main"
+          className="wd-fm-main"
           onDragEnter={handleDragEnter}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
         >
-          {/* 窗口内工具栏带（规范 §3.2，与 WatchDog OS 共用 .sp-toolbar）：
-              浅色容器带，与标题栏（窗口框线）、内容区（底部分隔线）均分开；
-              按钮不属于内容流，不随内容滚动。按钮带 16px 前置图标（文本左侧垂直居中，
-              currentColor 跟随文字三态） */}
-          <div className="sp-toolbar">
-            {/* 侧栏开关（仅主窗口）：工具栏最左侧的 Sidebar 图标按钮，切换左侧
-                侧栏（Favorites + Network）显隐；选文件模式禁用，避免把选择流程分散到多个窗口 */}
-            {isMain && (
-              <ClassicyButton
-                className="sp-tb-icon-only"
-                title={showFavs ? 'Hide Sidebar' : 'Show Sidebar'}
-                disabled={picking}
-                onClickFunc={() => setShowFavoritesSidebar(!showFavs)}
+          {/* demo 的窗口内菜单条：File / Edit / View / Favorites / Help */}
+          {/* <div className="wd-fm-menubar" role="menubar" aria-label="Files menus">
+            {windowMenus.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="menuitem"
+                aria-haspopup="menu"
+                aria-expanded={openMenu?.id === m.id}
+                className={`wd-fm-menu-title${openMenu?.id === m.id ? ' open' : ''}`}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setOpenMenu((prev) => (prev?.id === m.id ? null : { id: m.id, x: r.left, y: r.bottom }));
+                }}
               >
-                <img className="sp-tb-icon" src={fmSidebarIcon} alt="" />
-              </ClassicyButton>
-            )}
-            <ClassicyButton
-              className="sp-tb-icon-only"
-              title="Back"
-              disabled={backStack.length === 0}
-              onClickFunc={goBack}
-            >
-              <img className="sp-tb-icon" src={fmBackIcon} alt="" />
-            </ClassicyButton>
-            <ClassicyButton className="sp-tb-icon-only" title="Up" disabled={!current} onClickFunc={goUp}>
-              <img className="sp-tb-icon" src={fmUpIcon} alt="" />
-            </ClassicyButton>
-            {/* 地址栏（靠右弹性占满）：显示当前目录路径，回车跳转；
-                Windows（C:\…）与 Linux（/…）路径原样提交，由后端 resolve + FS_ROOTS 校验 */}
-            <div className="sp-fm-addr">
-              <ClassicyInput
-                id={`fm-addr-${winId}`}
-                placeholder="Enter a path…"
-                prefillValue={addrValue}
-                onChangeFunc={(e) => setAddrValue(e.target.value)}
-                onEnterFunc={() => void navigate(addrValue.trim())}
-              />
-            </div>
-          </div>
-          {picking && (
-            <div className="sp-fm-picker-hint">
-              Double-click a file to choose it. Press Esc to cancel.
+                {m.title}
+              </button>
+            ))}
+          </div> */}
+          {openMenu && (
+            <div className="wd-fm-dropdown" role="menu" style={{ left: openMenu.x, top: openMenu.y }}>
+              {(windowMenus.find((m) => m.id === openMenu.id)?.items ?? []).map((item, idx) =>
+                item.id === 'spacer' ? (
+                  <div key={`${item.id}-${idx}`} className="wd-fm-dd-sep" role="separator" />
+                ) : (
+                  <button
+                    key={`${item.id}-${idx}`}
+                    type="button"
+                    role="menuitem"
+                    aria-checked={item.checked}
+                    disabled={item.disabled}
+                    className={`wd-fm-dd-item${item.disabled ? ' dis' : ''}`}
+                    onClick={() => {
+                      setOpenMenu(null);
+                      item.onClickFunc?.();
+                    }}
+                  >
+                    {item.checked ? DEMO_CHECK : null}
+                    <span>{item.title}</span>
+                  </button>
+                )
+              )}
             </div>
           )}
+          {/* demo 工具栏：28px 单色字形按钮 + 1px 分隔线 + 凹陷地址输入 */}
+          <div className="wd-fm-toolbar" role="toolbar" aria-label="Files toolbar">
+            {isMain && (
+              <button
+                type="button"
+                className="wd-fm-ghost"
+                title={showFavs ? 'Hide Sidebar' : 'Show Sidebar'}
+                aria-label={showFavs ? 'Hide Sidebar' : 'Show Sidebar'}
+                aria-pressed={showFavs}
+                disabled={picking}
+                onClick={() => setShowFavoritesSidebar(!showFavs)}
+              >
+                <GhostGlyph kind="sidebar" />
+              </button>
+            )}
+            <button
+              type="button"
+              className="wd-fm-ghost"
+              title="Back (Command-[)"
+              aria-label="Back"
+              disabled={backStack.length === 0}
+              onClick={goBack}
+            >
+              <GhostGlyph kind="back" />
+            </button>
+            <button
+              type="button"
+              className="wd-fm-ghost"
+              title="Up (Command-Up Arrow)"
+              aria-label="Up"
+              disabled={!current}
+              onClick={goUp}
+            >
+              <GhostGlyph kind="up" />
+            </button>
+            <span className="wd-fm-bar-sep" aria-hidden="true" />
+            {/* 地址栏：Windows（C:\…）与 Linux（/…）路径原样提交，由后端 resolve + FS_ROOTS 校验 */}
+            <input
+              type="text"
+              className="wd-fm-addr"
+              aria-label="Address"
+              spellCheck={false}
+              autoComplete="off"
+              value={addrValue}
+              onChange={(e) => setAddrValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void navigate(addrValue.trim());
+              }}
+            />
+            <span className="wd-fm-sp" aria-hidden="true" />
+            {picking && (
+              <span className="wd-fm-pick-hint">Choose a file, then press Return. Escape cancels.</span>
+            )}
+          </div>
           {/* 主体横向布局：收藏夹侧栏（可收起，仅主窗口）+ 内容区 */}
-          <div className="sp-fm-body">
+          <div className="wd-fm-body">
             {isMain && showFavs && (
-              <div className="sp-fm-favside">
-                <div className="sp-fm-side-title">Favorites</div>
-                {favorites.length === 0 ? (
-                  <div className="sp-fm-favside-empty">
-                    No favorites yet.
-                    <br />
-                    Right-click a folder and choose “Add to Favorites”.
-                  </div>
-                ) : (
-                  favorites.map((p) => (
-                    <button
+              <div className="wd-fm-side" onContextMenu={handleFavSideContextMenu}>
+                <div className="wd-fm-side-head">Favorites</div>
+                <div className="wd-fm-favlist" role="listbox" aria-label="Favorites" tabIndex={0}>
+                  {favorites.map((p) => (
+                    <div
                       key={p}
-                      type="button"
-                      className="sp-fm-fav-btn"
+                      role="option"
+                      aria-selected={current === p}
+                      data-fm-fav={p}
                       title={p}
+                      className={`wd-fm-fav-item${current === p ? ' sel' : ''}`}
                       onClick={() => navigate(p)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        showContextMenu(sideFavMenu(p), [e.clientX, e.clientY]);
-                      }}
+                      onDoubleClick={() => onOpenFolder(p)}
                     >
-                      <img src={FAV_ICON} alt="" />
-                      <span>{baseName(p) || p}</span>
-                    </button>
-                  ))
-                )}
-
+                      <span className="wd-fm-fav-ico">
+                        <DemoIcon entry={entryIndex.get(p)} size={16} />
+                      </span>
+                      <span className="wd-fm-fav-txt">{baseName(p) || p}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
-            <div className="sp-fm-content">
+            <div className="wd-fm-content">
           {/* 拖入提示层（pointer-events:none，不抢 drop；根列表先提示进入目录） */}
           {dragOver && (
-            <div className="sp-fm-drop-hint">{current ? 'Drop files to upload' : 'Open a folder to upload'}</div>
+            <div className="wd-fm-drop-hint">{current ? 'Drop files to upload' : 'Open a folder to upload'}</div>
           )}
           {loading && entries.length === 0 ? (
-            <div className="sp-fm-empty sp-fm-empty-dir">Loading…</div>
+            <div className="wd-fm-empty wd-fm-empty-dir">Loading…</div>
           ) : visibleEntries.length === 0 ? (
-            <div className="sp-fm-empty sp-fm-empty-dir">This folder is empty.</div>
+            <div className="wd-fm-empty wd-fm-empty-dir">This folder is empty.</div>
           ) : viewMode === 'icons' ? (
-            // 图标视图：大图标 + 下方名称（参考图 Workspace）；单击选择、双击打开
+            // demo 图标视图：88px 栅格 + 32px 像素图标 + 单行名称；画布即滚动视口
             <div
               ref={iconsRef}
-              className="sp-fm-icons"
+              className="wd-fm-view"
               onMouseDown={handleIconsMouseDown}
               onClick={(e) => {
                 // 吞掉拖拽框选结束后跟随的那次画布 click，避免清空刚框出的选中
@@ -1804,94 +1988,168 @@ export function FinderBrowser({
               }}
               onContextMenu={handleIconsContextMenu}
             >
-              {visibleEntries.map((entry, idx) => (
-                <div
-                  key={entry.path}
-                  data-fm-item={entry.path}
-                  className={[
-                    'sp-fm-icon',
-                    selected.includes(entry.path) ? 'sp-fm-icon-selected' : '',
-                    cutPaths?.has(entry.path) ? 'sp-fm-icon-cut' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                  title={entry.type === 'dir' ? entry.name : `${entry.name} — ${fmtBytes(entry.size)}`}
-                  onClick={(e) => {
-                    handleIconClick(entry, idx, e);
-                    // 触屏：350ms 内同一目标点两次即打开（桌面仍走 dblclick）
-                    tapOpen(entry.path, entry);
-                  }}
-                  onDoubleClick={() => openEntry(entry)}
-                >
-                  <img src={displayIcon(entry)} alt="" draggable={false} />
-                  <span className="sp-fm-icon-label">{entry.name}</span>
-                </div>
-              ))}
-              {/* 拖拽框选矩形（绝对定位于画布内容坐标，不拦截鼠标） */}
-              {band && (
-                <div
-                  className="sp-fm-band"
-                  style={{ left: band.left, top: band.top, width: band.width, height: band.height }}
-                />
-              )}
+              <div className="wd-fm-icons">
+                {sortedVisible.map((entry, idx) => (
+                  <div
+                    key={entry.path}
+                    data-fm-item={entry.path}
+                    className={[
+                      'wd-fm-item',
+                      selected.includes(entry.path) ? 'sel' : '',
+                      cutPaths?.has(entry.path) ? 'cut' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    title={entry.type === 'dir' ? entryLabel(entry) : `${entryLabel(entry)} — ${fmtEntrySize(entry)}`}
+                    onClick={(e) => {
+                      handleIconClick(entry, idx, e);
+                      // 触屏：350ms 内同一目标点两次即打开（桌面仍走 dblclick）
+                      tapOpen(entry.path, entry);
+                    }}
+                    onDoubleClick={() => openEntry(entry)}
+                  >
+                    <DemoIcon entry={entry} size={32} />
+                    <span className="wd-fm-nm">{entryLabel(entry)}</span>
+                  </div>
+                ))}
+                {/* 拖拽框选矩形（绝对定位于画布内容坐标，不拦截鼠标） */}
+                {band && (
+                  <div
+                    className="wd-fm-band"
+                    style={{ left: band.left, top: band.top, width: band.width, height: band.height }}
+                  />
+                )}
+              </div>
             </div>
           ) : (
-            // 列表视图：名称/大小/修改时间/种类，目录行内联展开（双击/回车进目录）
-            <div className="sp-fm-table" onClick={handleTableTap}>
-              <ClassicyTable
-                columns={columns}
-                rows={tableRows}
-                getRowId={(r) => r.path}
-                selectionMode="multi"
-                selected={selected}
-                onSelectionChange={setSelected}
-                onActivateRow={(_id, row) => openEntry(row)}
-                defaultSort={{ columnId: 'name' }}
-                rowClassName={(r, sel) =>
-                  sel ? 'sp-fm-row-selected' : cutPaths?.has(r.path) ? 'sp-fm-row-cut' : undefined
+            // demo 列表视图：原生 table + 排序箭头 + 行内展开（双击/回车进目录）
+            <div
+              className="wd-fm-view wd-fm-list"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  const idx = flatRows.findIndex((r) => r.entry.path === selected[0]);
+                  const next = Math.max(
+                    0,
+                    Math.min(flatRows.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1))
+                  );
+                  const p = flatRows[next]?.entry.path;
+                  if (p) setSelected([p]);
+                } else if (e.key === 'Enter' && selected[0]) {
+                  const hit = entryIndex.get(selected[0]);
+                  if (hit) openEntry(hit);
                 }
-                // 目录行内联展开：首列 disclosure 三角就地预览子目录（双击/回车仍进目录）
-                rowCanExpand={(r) => {
-                  if (r.type !== 'dir') return false;
-                  const kids = childrenCache.current.get(r.path);
-                  return kids ? kids.some((e) => e.type === 'dir') : true;
-                }}
-                getSubRows={(r) => childrenCache.current.get(r.path)}
-                onToggleRow={(id, open) => {
-                  if (open) void ensureChildren(id);
-                }}
-              />
-            </div>
-          )}
-          {uploads.length > 0 && (
-            <div className="sp-fm-uploads">
-              {uploads.map((u) => (
-                <div key={u.key} className="sp-fm-upload-row">
-                  <span className="sp-fm-upload-name" title={u.name}>
-                    {u.name}
-                  </span>
-                  <span className="sp-fm-upload-bar">
-                    <ClassicyProgressBar value={u.loaded} max={u.total || 1} />
-                  </span>
-                  <span>
-                    {fmtBytes(u.loaded)} / {fmtBytes(u.total)}
-                  </span>
-                  <ClassicyBalloonHelp content="Cancel upload">
-                    <ClassicyButton
-                      buttonSize="small"
-                      padding="sm"
-                      margin="sm"
-                      onClickFunc={() => abortRef.current.get(u.key)?.()}
+              }}
+              onContextMenu={(e) => {
+                if ((e.target as HTMLElement).closest('tr')) return;
+                e.preventDefault();
+                showContextMenu(buildDirMenu(), [e.clientX, e.clientY]);
+              }}
+            >
+              <table className="wd-fm-tbl">
+                <thead>
+                  <tr>
+                    {(
+                      [
+                        ['name', 'Name', 'c-name'],
+                        ['size', 'Size', 'c-size'],
+                        ['mtime', 'Modified', 'c-date'],
+                        ['kind', 'Kind', 'c-kind'],
+                      ] as const
+                    ).map(([col, label, cls]) => (
+                      <th
+                        key={col}
+                        className={`${cls}${sort.col === col ? ' sorted' : ''}`}
+                        onClick={() => toggleSort(col)}
+                      >
+                        {label}
+                        {sort.col === col && <span className="wd-fm-arw">{sort.dir > 0 ? '▲' : '▼'}</span>}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {flatRows.map(({ entry, depth }, idx) => (
+                    <tr
+                      key={entry.path}
+                      data-fm-row={entry.path}
+                      className={`${selected.includes(entry.path) ? 'sel ' : ''}${
+                        cutPaths?.has(entry.path) ? 'cut' : ''
+                      }`}
+                      onClick={(e) => handleRowClick(e, entry, idx)}
+                      onDoubleClick={() => openEntry(entry)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const list = selected.includes(entry.path) ? selectedEntries : [entry];
+                        if (!selected.includes(entry.path)) setSelected([entry.path]);
+                        showContextMenu(buildItemMenu(list), [e.clientX, e.clientY]);
+                      }}
                     >
-                      ×
-                    </ClassicyButton>
-                  </ClassicyBalloonHelp>
-                </div>
-              ))}
+                      <td className="c-name">
+                        <span className="wd-fm-cell-name" style={{ paddingLeft: `${depth * 24}px` }}>
+                          <span
+                            className="wd-fm-tri"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (entry.type !== 'dir') return;
+                              setExpanded((s) => {
+                                const n = new Set(s);
+                                if (n.has(entry.path)) n.delete(entry.path);
+                                else n.add(entry.path);
+                                return n;
+                              });
+                              if (!childrenCache.current.has(entry.path)) void ensureChildren(entry.path);
+                            }}
+                          >
+                            {entry.type === 'dir' &&
+                            (childrenCache.current.get(entry.path)?.length || expanded.has(entry.path)) ? (
+                              <DemoToggle open={expanded.has(entry.path)} />
+                            ) : null}
+                          </span>
+                          <DemoIcon entry={entry} size={16} />
+                          <span>{entryLabel(entry)}</span>
+                        </span>
+                      </td>
+                      <td className="c-size">{fmtEntrySize(entry)}</td>
+                      <td className="c-date">{entry.mtime ? fmtDate(entry.mtime) : '—'}</td>
+                      <td className="c-kind" title={`Permissions: ${entry.mode}`}>
+                        {KIND_META[kindFor(entry)].label}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
             </div>
           </div>
+          {/* 上传进度条贴在窗口底部、横跨侧栏与内容区（对齐 demo 的 fm-uploads 位置），不占内容区高度 */}
+          {uploads.length > 0 && (
+            <div className="wd-fm-uploads">
+              {uploads.map((u) => (
+                <div key={u.key} className="wd-fm-up-row">
+                  <span className="wd-fm-up-name" title={u.name}>
+                    {u.name}
+                  </span>
+                  <span className="wd-fm-up-bar">
+                    <i style={{ width: `${Math.min(100, (u.loaded / (u.total || 1)) * 100)}%` }} />
+                  </span>
+                  <span className="wd-fm-up-pct">{Math.round((u.loaded / (u.total || 1)) * 100)}%</span>
+                  <button
+                    type="button"
+                    className="wd-fm-ghost wd-fm-sm"
+                    title="Cancel upload"
+                    aria-label="Cancel Upload"
+                    onClick={() => abortRef.current.get(u.key)?.()}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </ClassicyContextualMenuTarget>
 
@@ -1907,6 +2165,8 @@ export function FinderBrowser({
         />
       )}
 
+      {/* 程序化文件选择管道：File 菜单 / 右键 Upload File… 通过 ref 触发；隐藏原生 input 不呈现原生控件视觉，
+          保留为平台管道（ClassicyFileInput 是带文件列表的可见复合控件，不提供外部触发打开对话框的 API） */}
       <input
         ref={fileInputRef}
         type="file"
@@ -1968,7 +2228,7 @@ export function FinderBrowser({
 
       {dialog && (
         <ClassicyWindow
-          id="fm-dialog"
+          id={`fm-dialog-${winId}`}
           appId={APP_ID}
           title={dialog.kind === 'mkdir' ? 'New Folder' : dialog.kind === 'newfile' ? 'New Text File' : 'Rename'}
           icon={ICON}
@@ -1992,7 +2252,7 @@ export function FinderBrowser({
             }}
           >
             <ClassicyInput
-              id="fm-dialog-name"
+              id={`fm-dialog-name-${winId}`}
               key={dialog.kind + dialog.value}
               prefillValue={dialog.value}
               labelTitle={dialog.kind === 'rename' ? 'New Name' : dialog.kind === 'newfile' ? 'File Name' : 'Name'}
@@ -2019,11 +2279,12 @@ export function FinderBrowser({
           onPrint={(e) => setPrintEntry(e)}
           onClose={() => setPreviews((p) => p.filter((x) => x.path !== pv.path))}
           onLogout={handleLogout}
+          aboutMenuItem={aboutMenuItem}
         />
       ))}
       {infoEntry && (
         <ClassicyWindow
-          id="fm-info"
+          id={`fm-info-${winId}`}
           appId={APP_ID}
           title={`Info · ${infoEntry.name}`}
           icon={iconFor(infoEntry)}
@@ -2035,51 +2296,61 @@ export function FinderBrowser({
           minimumSize={[380, 200]}
           onCloseFunc={() => setInfoEntry(null)}
         >
-          <div className="sp-fm-info">
+          <div className="wd-fm-info">
             {/* 头部：居中图标 + 名称（对齐参考图 About This Computer 结构） */}
-            <div className="sp-fm-info-head">
-              <img src={iconFor(infoEntry)} alt="" className="sp-fm-info-icon" />
-              <span className="sp-fm-info-name">{infoEntry.name}</span>
+            <div className="wd-fm-info-head">
+              <span className="wd-fm-info-icon">
+                <DemoIcon entry={infoEntry} size={32} />
+              </span>
+              <span className="wd-fm-info-name">{infoEntry.name}</span>
             </div>
-            <div className="sp-fm-info-row">
-              <span className="sp-fm-info-label">Kind</span>
-              <span className="sp-fm-info-value">{infoEntry.type === 'dir' ? 'Folder' : 'File'}</span>
-            </div>
-            <div className="sp-fm-info-row">
-              <span className="sp-fm-info-label">Size</span>
-              <span className="sp-fm-info-value">{infoEntry.type === 'dir' ? '—' : fmtBytes(infoEntry.size)}</span>
-            </div>
-            <div className="sp-fm-info-row">
-              <span className="sp-fm-info-label">Modified</span>
-              <span className="sp-fm-info-value">{infoEntry.mtime ? fmtDate(infoEntry.mtime) : '—'}</span>
-            </div>
-            <div className="sp-fm-info-row">
-              <span className="sp-fm-info-label">Permissions</span>
-              <span className="sp-fm-info-value">{infoEntry.mode || '—'}</span>
-            </div>
-            <div className="sp-fm-info-row">
-              <span className="sp-fm-info-label">{infoCopied ? 'Copied ✓' : 'Path'}</span>
-              {/* 点击复制路径：label 短暂切换为 Copied ✓ 作反馈；键盘 Enter/空格等价 */}
-              <span
-                className={`sp-fm-info-value sp-fm-info-path sp-fm-info-path-click${infoCopied ? ' sp-fm-info-copied' : ''}`}
+            <ClassicyOutput
+              id={`fm-info-kind-${winId}`}
+              className="wd-fm-info-row"
+              label="Kind"
+              labelPosition="left"
+              value={infoEntry.type === 'dir' ? 'Folder' : 'File'}
+            />
+            <ClassicyOutput
+              id={`fm-info-size-${winId}`}
+              className="wd-fm-info-row"
+              label="Size"
+              labelPosition="left"
+              value={fmtEntrySize(infoEntry)}
+            />
+            <ClassicyOutput
+              id={`fm-info-modified-${winId}`}
+              className="wd-fm-info-row"
+              label="Modified"
+              labelPosition="left"
+              value={infoEntry.mtime ? fmtDate(infoEntry.mtime) : '—'}
+            />
+            <ClassicyOutput
+              id={`fm-info-permissions-${winId}`}
+              className="wd-fm-info-row"
+              label="Permissions"
+              labelPosition="left"
+              value={infoEntry.mode || '—'}
+            />
+            <ClassicyOutput
+              id={`fm-info-path-${winId}`}
+              className={`wd-fm-info-row wd-fm-info-path${infoCopied ? ' wd-fm-info-copied' : ''}`}
+              label={infoCopied ? 'Copied ✓' : 'Path'}
+              labelPosition="left"
+            >
+              {/* 点击复制路径：label 短暂切换为 Copied ✓ 作反馈；按钮自带 Enter/Space 键盘等价 */}
+              <ClassicyButton
+                buttonSize="small"
+                className="wd-fm-info-path-btn"
                 title={infoCopied ? 'Copied to clipboard' : 'Click to copy path'}
-                role="button"
-                tabIndex={0}
-                onClick={copyInfoPath}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    copyInfoPath();
-                  }
-                }}
+                onClickFunc={copyInfoPath}
               >
                 {infoEntry.path}
-              </span>
-            </div>
+              </ClassicyButton>
+            </ClassicyOutput>
           </div>
         </ClassicyWindow>
       )}
-      {aboutWindow}
     </>
   );
 }
@@ -2093,6 +2364,7 @@ function PreviewWindow({
   onPrint,
   onClose,
   onLogout,
+  aboutMenuItem,
 }: {
   entry: FsEntry;
   winId: string;
@@ -2101,6 +2373,7 @@ function PreviewWindow({
   onPrint: (entry: FsEntry) => void;
   onClose: () => void;
   onLogout: () => void;
+  aboutMenuItem: ClassicyMenuItem;
 }) {
   const [state, setState] = useState<{ loading: boolean; error: string; content: string }>({
     loading: true,
@@ -2315,19 +2588,13 @@ function PreviewWindow({
   /** 内容超出可视区才启用拖拽平移（贴合态永远不超出）；+0.5 吸收亚像素误差 */
   const canPan = !!imgSize && (imgSize.w * zoom > boxSize.w + 0.5 || imgSize.h * zoom > boxSize.h + 0.5);
 
-  const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
-
   // 预览窗口聚焦时的专属菜单：编辑/下载/视图切换在菜单栏
   const appMenu = useMemo(
     () => [
       {
         id: 'fm-pv-app',
         title: APP_NAME,
-        menuChildren: [
-          aboutMenuItem,
-          { id: 'spacer' },
-          quitMenuItem(APP_ID, APP_NAME, ICON),
-        ],
+        menuChildren: [aboutMenuItem],
       },
       {
         id: 'fm-pv-file',
@@ -2441,89 +2708,80 @@ function PreviewWindow({
       >
         {/* 缩放快捷键挂在预览区容器上：焦点在图片区或缩放条按钮上都生效（点过 +/- 之后
             焦点在按钮上，若只绑图片区快捷键就失效），非图片预览由 handler 内部直接返回 */}
-        <div className="sp-fm-preview" onKeyDown={onImageKeyDown}>
-          {/* 图片缩放条：整条在图片上方（不压图片、不随图片滚动），
-              −/+ 为图标按钮（悬停/读屏靠 title + aria-label 补语义） */}
+        <div className="wd-fm-preview" onKeyDown={onImageKeyDown}>
+          {/* demo 预览缩放条：ghost 按钮 + 百分比 + Fit / 1:1，整条在图片上方不随图片滚动 */}
           {isImage && !state.loading && !state.error && (
-            <div className="sp-fm-zoom-bar">
-              <ClassicyButton
-                buttonSize="small"
-                padding="sm"
-                margin="sm"
-                disabled={zoom <= ZOOM_MIN + 1e-6}
-                onClickFunc={() => zoomBy(1 / ZOOM_STEP)}
+            <div className="wd-fm-pv-bar">
+              <button
+                type="button"
+                className="wd-fm-ghost"
                 title="Zoom Out (⌘−)"
                 aria-label="Zoom Out"
+                disabled={zoom <= ZOOM_MIN + 1e-6}
+                onClick={() => zoomBy(1 / ZOOM_STEP)}
               >
-                <img className="sp-tb-icon" src={fmZoomOutIcon} alt="" />
-              </ClassicyButton>
-              <span className="sp-fm-zoom-value" title="Zoom level (double-click the image to toggle Fit / 100%)">
+                −
+              </button>
+              <span className="wd-fm-zoom-value" title="Zoom level (double-click the image to toggle Fit / 100%)">
                 {Math.round(zoom * 100)}%
               </span>
-              <ClassicyButton
-                buttonSize="small"
-                padding="sm"
-                margin="sm"
-                disabled={zoom >= ZOOM_MAX - 1e-6}
-                onClickFunc={() => zoomBy(ZOOM_STEP)}
+              <button
+                type="button"
+                className="wd-fm-ghost"
                 title="Zoom In (⌘+)"
                 aria-label="Zoom In"
+                disabled={zoom >= ZOOM_MAX - 1e-6}
+                onClick={() => zoomBy(ZOOM_STEP)}
               >
-                <img className="sp-tb-icon" src={fmZoomInIcon} alt="" />
-              </ClassicyButton>
-              <ClassicyButton
-                buttonSize="small"
-                padding="sm"
-                margin="sm"
-                disabled={fitMode}
-                onClickFunc={zoomToFit}
+                +
+              </button>
+              <button
+                type="button"
+                className="wd-fm-ghost wd-fm-sm"
                 title="Fit to Window (⌘9)"
+                disabled={fitMode}
+                onClick={zoomToFit}
               >
-                {/* 带文字标签的图标加 sp-tb-icon-labeled：抵消图标画布左侧的透明边，
-                    让「图标 + 文字」整组在按钮里真正视觉居中 */}
-                <img className="sp-tb-icon sp-tb-icon-labeled" src={fmFitIcon} alt="" />
                 Fit
-              </ClassicyButton>
-              <ClassicyButton
-                buttonSize="small"
-                padding="sm"
-                margin="sm"
-                disabled={!fitMode && Math.abs(scale - 1) < 1e-3}
-                onClickFunc={zoomToActual}
+              </button>
+              <button
+                type="button"
+                className="wd-fm-ghost wd-fm-sm"
                 title="Actual Size (⌘0)"
+                disabled={!fitMode && Math.abs(scale - 1) < 1e-3}
+                onClick={zoomToActual}
               >
-                <img className="sp-tb-icon sp-tb-icon-labeled" src={fmActualIcon} alt="" />
                 1:1
-              </ClassicyButton>
+              </button>
             </div>
           )}
           {state.loading ? (
-            <div className="sp-fm-preview-body">
-              <span className="sp-dim">Loading…</span>
+            <div className="wd-fm-preview-body">
+              <span className="wd-muted">Loading…</span>
             </div>
           ) : state.error ? (
-            <div className="sp-fm-preview-body">
-              <span className="sp-pulse">{state.error}</span>
+            <div className="wd-fm-preview-body">
+              <span className="wd-fm-pulse">{state.error}</span>
             </div>
           ) : isImage && !mediaUrl ? (
-            <div className="sp-fm-preview-body">
-              <span className="sp-dim">Loading…</span>
+            <div className="wd-fm-preview-body">
+              <span className="wd-muted">Loading…</span>
             </div>
           ) : isImage ? (
-            // 滚动容器（sp-fm-img）+ 内层画布：内层用 max-content/最小 100% 承担居中，
+            // 滚动容器（wd-fm-img）+ 内层画布：内层用 max-content/最小 100% 承担居中，
             // 这样放大溢出的部分两个方向都能滚到（flex 居中会裁掉左上角）
             <div
               ref={imgBoxRef}
-              className={`sp-fm-preview-body sp-fm-img${canPan ? ' sp-fm-img-pan' : ''}${
-                panning ? ' sp-fm-img-panning' : ''
+              className={`wd-fm-preview-body wd-fm-img${canPan ? ' wd-fm-img-pan' : ''}${
+                panning ? ' wd-fm-img-panning' : ''
               }`}
               // 可聚焦：缩放快捷键只在焦点落在本窗口预览区（图片 / 缩放条）时生效，
-              // 多个预览窗口因此互不干扰；handler 挂在 .sp-fm-preview 上，这里只管聚焦
+              // 多个预览窗口因此互不干扰；handler 挂在 .wd-fm-preview 上，这里只管聚焦
               tabIndex={0}
               onMouseDown={startPan}
               onDoubleClick={toggleFitActual}
             >
-              <div className="sp-fm-img-canvas">
+              <div className="wd-fm-img-canvas">
                 <img
                   src={mediaUrl}
                   alt={entry.name}
@@ -2543,28 +2801,33 @@ function PreviewWindow({
             </div>
           ) : entry.previewable === 'pdf' ? (
             mediaUrl ? (
-              <div className="sp-fm-preview-body sp-fm-pdf">
+              <div className="wd-fm-preview-body wd-fm-pdf">
                 <iframe src={mediaUrl} title={entry.name} />
               </div>
             ) : (
-              <div className="sp-fm-preview-body">
-                <span className="sp-dim">Loading…</span>
+              <div className="wd-fm-preview-body">
+                <span className="wd-muted">Loading…</span>
               </div>
             )
           ) : entry.previewable === 'docx' ? (
             <DocxPreview path={entry.path} scope={mediaScope} />
           ) : isMd && !source ? (
-            <div className="sp-fm-preview-body sp-fm-md">
+            <div className="wd-fm-preview-body wd-fm-md">
               <MarkdownPreview source={state.content} docPath={entry.path} scope={mediaScope} />
             </div>
           ) : (
-            <div className="sp-fm-preview-body sp-fm-code">
-              <CodeEditor path={entry.path} value={state.content} readOnly theme="dracula" fontSize={13} />
+            <div className="wd-fm-preview-body wd-fm-code">
+              <CodeEditor
+                path={entry.path}
+                value={state.content}
+                readOnly
+                theme="dracula"
+                fontSize={13}
+              />
             </div>
           )}
         </div>
       </ClassicyWindow>
-      {aboutWindow}
     </>
   );
 }

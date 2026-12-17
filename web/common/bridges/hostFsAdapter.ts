@@ -1,14 +1,13 @@
-// ⚠️ 当前已停用：内置 Finder 不再接入宿主机文件系统（2026-11-07）。
-//    main.tsx 已移除本模块的 import，模块级 registerHostFsAdapter() 不会执行；
-//    源码保留备查，如需恢复请同时接回 main.tsx / Desktop.tsx / EditorApp.tsx
-//    的接线（见 AGENTS.md「内置 Finder / hostFsAdapter（已停用）」）。
-//
 // classicy 内置 Finder（Macintosh HD）接入宿主机文件系统的适配器（FS Adapter 桥）：
 //
-//   reconcile（启动时）：调 /api/fs/list 把 FS_ROOTS 白名单目录翻译成 classicy FS 树，
+//   （2026-12-17 恢复启用）认证后桌面挂载时由 HostFsLazyLoader 调用 registerHostFsAdapter()
+//   并主动执行一次 reconcileWithAdapters()（登录页/启动页预挂载的 ClassicyDesktop 也会跑
+//   自动 reconcile，但此时无 Cookie 会 401 并触发会话收尾，因此模块加载时**不做**自动注册）。
+//
+//   reconcile（桌面挂载后 / DriveSetup）：调 /api/fs/list 把 FS_ROOTS 白名单目录翻译成 classicy FS 树，
 //     以 { action: 'replace' } 整树替换内存假数据——Finder 从此显示宿主机真实目录；
 //   onChange（操作时）：把 Finder 里的 mkdir / write / rmdir 回放为 /api/fs/* 调用落盘，
-//     内存树先生效、磁盘随后跟上；回放失败只告警，下次启动 reconcile 以磁盘为准纠正。
+//     内存树先生效、磁盘随后跟上；回放失败只告警，下次启动 reconcile 以磁盘为准。
 //
 // 路径映射：classicy 路径以冒号分段（如 'Macintosh HD:D_code:src:a.ts'），首段是卷名，
 //   第二段是 FS_ROOTS 根的「安全名」（Windows 盘符 'D:\' 等含冒号/非法字符的路径
@@ -31,7 +30,7 @@ import type {
   ClassicyFileSystemReconcileResult,
 } from '@classicy/classicy';
 import { dispatch, useClassicyFileSystem, useAppManager } from '@classicy/classicy';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { fsDelete, fsList, fsMkdir, fsWrite } from '../../api';
 
 /** 卷名（桌面磁盘图标名 + classicy 路径首段）。classicy 以冒号分段，不能含冒号 */
@@ -117,7 +116,7 @@ async function listDir(
 
 let registered = false;
 
-/** 注册宿主机文件系统适配器（幂等）。须在桌面渲染前生效——import 本文件即自动注册 */
+/** 注册宿主机文件系统适配器（幂等）。由 HostFsLazyLoader 在登录后的桌面挂载时调用 */
 export function registerHostFsAdapter(): void {
   if (registered) return;
   registered = true;
@@ -194,7 +193,27 @@ export function registerHostFsAdapter(): void {
   });
 }
 
-registerHostFsAdapter();
+/** 登录后宿主机 FS 同步（单飞）：注册适配器并执行一次两向 boot reconcile。
+ *  classicy 的自动 reconcile 在预登录壳（BootScreen/LoginApp 的 PreAuthShell）里就跑过了，
+ *  当时无 Cookie 会失败且被框架记为该 storageKey 已同步，故认证后的桌面必须主动补一次。 */
+let hostFsSyncPromise: Promise<boolean> | null = null;
+
+function ensureHostFsSync(fs: ReturnType<typeof useClassicyFileSystem>): Promise<boolean> {
+  if (hostFsSyncPromise) return hostFsSyncPromise;
+  registerHostFsAdapter();
+  hostFsSyncPromise = fs
+    .reconcileWithAdapters()
+    .then((changed) => {
+      if (changed) dispatch({ type: 'ClassicyDesktopFileSystemVersionBump' });
+      return changed;
+    })
+    .catch((e) => {
+      console.warn('[hostFsAdapter] host FS sync failed', e);
+      hostFsSyncPromise = null;
+      return false;
+    });
+  return hostFsSyncPromise;
+}
 
 // ---------------------------------------------------------------------------
 // 惰性加载（Lazy Hydration）
@@ -255,15 +274,28 @@ function useFinderOpenPaths(): string {
   });
 }
 
-/** 挂载在 Provider 内：Finder 打开新目录时自动水合（幂等，放桌面即可） */
+/** 挂载在 Provider 内（登录后的 Desktop）：注册适配器、同步宿主机树，并水合 Finder 打开的目录 */
 export function HostFsLazyLoader() {
   const fs = useClassicyFileSystem();
   const openPaths = useFinderOpenPaths();
+  const [synced, setSynced] = useState(false);
+
   useEffect(() => {
-    if (!fs) return;
+    if (!fs || synced) return;
+    let alive = true;
+    void ensureHostFsSync(fs).then(() => {
+      if (alive) setSynced(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [fs, synced]);
+
+  useEffect(() => {
+    if (!fs || !synced) return;
     for (const p of openPaths.split('\u0000')) {
       if (p) void hydrateDir(fs, p);
     }
-  }, [fs, openPaths]);
+  }, [fs, openPaths, synced]);
   return null;
 }

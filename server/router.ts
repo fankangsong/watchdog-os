@@ -22,7 +22,7 @@ import { serveFile, serveIndex, servePwaFile } from './static';
 import { ttydReady, ttydError, proxyTerminalToken, proxyTerminalWs } from './api/terminal';
 import { runnerStatusPayload, startRunnerJob, stopRunnerJob, currentJob } from './api/runner';
 import blog = require('./api/blog');
-import { proxyHermesChat, proxyHermesSessions } from './api/chat';
+import { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOptions } from './api/chat';
 import { getDeepseekUsage, getBigmodelUsage } from './api/usage';
 import { getTimeSnapshot } from './api/time';
 import { fsRoute } from './api/fs';
@@ -414,6 +414,8 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
   /* ---- Hermes 聊天代理（OpenAI 兼容 API + Sessions 转发，统一 JWT 鉴权）---- */
   if (
     p === '/api/chat/status' ||
+    p === '/api/chat/skills' ||
+    p === '/api/chat/model-options' ||
     p === '/api/chat/completions' ||
     p.startsWith('/api/chat/sessions')
   ) {
@@ -425,6 +427,12 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
       return send(res, 200, { enabled: !!cfg.hermes.enabled, baseUrl: cfg.hermes.baseUrl });
     }
     if (!cfg.hermes.enabled) return send(res, 503, { error: 'Hermes chat disabled' });
+    if (p === '/api/chat/skills' && req.method === 'GET') {
+      return getChatSkills(req, res);
+    }
+    if (p === '/api/chat/model-options' && req.method === 'GET') {
+      return getChatModelOptions(req, res);
+    }
     if (p === '/api/chat/completions' && req.method === 'POST') {
       let body: string;
       try {

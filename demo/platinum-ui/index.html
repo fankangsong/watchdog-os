@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platinum UI — Static Demos</title>
+<link rel="stylesheet" href="platinum/tokens.css">
+<link rel="stylesheet" href="platinum/chrome.css">
+<link rel="stylesheet" href="platinum/scrollbar.css">
+<link rel="stylesheet" href="platinum/controls.css">
+<link rel="stylesheet" href="platinum/checkbox.css">
+<link rel="stylesheet" href="css/demo.css">
+</head>
+<body>
+
+<div class="window wide">
+  <div class="titlebar"><div class="stripe"></div><div class="title">Platinum UI — Static Demos</div><div class="stripe"></div></div>
+  <div class="frame">
+    <div class="body">
+      <div class="head">
+        <img src="img/icons/welcome.svg" alt="" width="32" height="32">
+        <h1>Platinum UI<small>Mac OS 9 desktop grammar, rebuilt as static pages from the Platinum design guide.</small></h1>
+      </div>
+      <p>Eight pages, plain HTML/CSS/JS, no build step and no CDN. Shared Platinum blocks are linked from
+      <code>platinum/</code> as the guide asks (never copied into a page), with the look taken from
+      <code>docs/platinum.md</code> and the upstream desktop sheet.</p>
+
+      <h2>Demos</h2>
+      <ul class="toc">
+        <li><a href="desktop.html">Desktop</a><span>Menu bar menus, icon rail, windows with title-bar boxes, drag, front/inactive chrome, Control Strip, live clock.</span><span class="tag">desktop.html</span></li>
+        <li><a href="controls.html">Controls</a><span>Push buttons and every state, text fields, checkboxes, pop-up and combo buttons, Platinum menus, tabs, list box, barber pole.</span><span class="tag">controls.html</span></li>
+        <li><a href="dialogs.html">Dialogs &amp; Alerts</a><span>Red-striped movable alert, modal dialog on a veil (Tab trapped), OS 9 notices that close and fold, Stickies notes.</span><span class="tag">dialogs.html</span></li>
+        <li><a href="monitor.html">System Monitor</a><span>An app in the desk's window: LCD level meters, core load, history chart, tabs, process list, day/night switch.</span><span class="tag">monitor.html</span></li>
+        <li><a href="code-editor.html">Code Editor</a><span>A text editor for code: line-numbered writing surface, language colouring, find, wrap, sample files and a night desk.</span><span class="tag">code-editor.html</span></li>
+        <li><a href="chat.html">Chat</a><span>A chat client: server sessions, streaming replies with reasoning and tool timelines, background runs, slash skills, model and thinking menus, token counts, a usage dashboard and a Demo menu for the states a static page cannot reach.</span><span class="tag">chat.html</span></li>
+        <li><a href="files.html">Files</a><span>A file manager with roots, back history, icons and list views, folder expansion, favorites sidebar and per-folder windows, selection and rubber band, the full file-operation set, uploads, archive dialogs and previews.</span><span class="tag">files.html</span></li>
+        <li><a href="desktop.html">Virtual Machines</a><span>Inside the Desktop demo: a paper window with a Finder-style list, status lamps and small action buttons.</span><span class="tag">in desktop.html</span></li>
+      </ul>
+
+      <h2>Palette and type</h2>
+      <div class="swatches">
+        <div class="sw"><i style="background:#262626"></i><span><b>--black</b>#262626 ink / lines</span></div>
+        <div class="sw"><i style="background:#eee"></i><span><b>--g200</b>#eee window ground</span></div>
+        <div class="sw"><i style="background:#ddd"></i><span><b>--g300</b>#ddd button / menu face</span></div>
+        <div class="sw"><i style="background:#ccc"></i><span><b>--g400</b>#ccc window chrome</span></div>
+        <div class="sw"><i style="background:#bbb"></i><span><b>--g500</b>#bbb bevel shade</span></div>
+        <div class="sw"><i style="background:#999"></i><span><b>--g600</b>#999 bevel / faint 10px</span></div>
+        <div class="sw"><i style="background:#808080"></i><span><b>--g700</b>#808080</span></div>
+        <div class="sw"><i style="background:#666"></i><span><b>--g800</b>#666</span></div>
+        <div class="sw"><i style="background:#333399"></i><span><b>--hl</b>#333399 highlight</span></div>
+        <div class="sw"><i style="background:#ccf"></i><span><b>--lav</b>#ccf desktop</span></div>
+        <div class="sw"><i style="background:#1f9e33"></i><span><b>--green</b>#1f9e33 light on</span></div>
+        <div class="sw"><i style="background:#cc3333"></i><span><b>--red</b>#cc3333 armed face</span></div>
+        <div class="sw"><i style="background:#7a1010"></i><span><b>error ink</b>#7a1010 failed words</span></div>
+      </div>
+      <p class="faint">Text greys: <code>#555</code> notes &amp; labels, <code>#777</code> counts / times / placeholders, <code>#999</code> faint 10px meta, <code>#888</code> disabled.</p>
+
+      <div class="typespec" aria-label="Type specimen">
+        <div class="line"><span class="tag">18px bold / 22</span><span class="t18">Welcome heading</span></div>
+        <div class="line"><span class="tag">12px bold</span><span class="t12b">Push buttons, window titles and menu titles are bold 12px</span></div>
+        <div class="line"><span class="tag">12px regular</span><span class="t12">Dialogs use a 16px line for copy; text fields and pop-ups stand 20px high.</span></div>
+        <div class="line"><span class="tag">11px</span><span class="t11">Status lines and icon labels are 11px.</span></div>
+        <div class="line"><span class="tag">10px</span><span class="t10">Secondary meta is 10px — counts, times, ids.</span></div>
+        <div class="line"><span class="tag">--mono 11px</span><span class="tmono">ssh -p 2222 demo@host · 172.30.0.2</span></div>
+      </div>
+
+      <h2>Numbers to keep</h2>
+      <div class="specgrid">
+        <div><b>20px controls</b>Push buttons, text fields, pop-ups and combo buttons share one 20px height.</div>
+        <div><b>58px dialog buttons</b>OK and Cancel are one width per set, 12px apart, 12px from the window edge, default rightmost.</div>
+        <div><b>One seam, one line</b>Where two pieces of chrome meet there is exactly one 1px dark line: black, then white highlight, then face.</div>
+        <div><b>No hover, press only</b>OS 9 had no pointing hand and no hover state; controls change only while pressed. Menus highlight one row under the pointer.</div>
+        <div><b>1px lines are borders</b>Every crisp line is a border on a box of its own so it stays one device pixel at 125%, 150% and 200%.</div>
+        <div><b>Night palette</b>Window #3b3b3b, button #4a4a4a, frame #1c1c1c, pane #2b2b2b, text #e2e2e2, link #a9a9ff, highlight #3d3dad.</div>
+      </div>
+    </div>
+    <div class="statusbar">
+      <span>Static demo · no build step</span>
+      <span class="sp"></span>
+      <span>Based on docs/platinum.md · Platinum design guide @ 1f405ad</span>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

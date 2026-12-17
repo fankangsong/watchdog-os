@@ -248,14 +248,14 @@ export function ArchiveDialog({
         initialSize={[440, 0]}
         initialPosition={['center', 'center']}
       >
-        <div className="sp-arch">
-          <div className="sp-arch-head">
-            <img src={subjectIcon || icon} alt="" className="sp-arch-icon" />
-            <div className="sp-arch-head-text">
-              <div className="sp-arch-title" title={subject}>
+        <div className="wd-arch">
+          <div className="wd-arch-head">
+            <img src={subjectIcon || icon} alt="" className="wd-arch-icon" />
+            <div className="wd-arch-head-text">
+              <div className="wd-arch-title" title={subject}>
                 {subject}
               </div>
-              <div className="sp-arch-meta">
+              <div className="wd-arch-meta">
                 {mode === 'extract'
                   ? `${fmtBytes(entry?.size || 0)} · ${extractFormat === 'tar.gz' ? 'TAR.GZ archive' : 'ZIP archive'}`
                   : `Create a ${format === 'zip' ? 'ZIP' : 'TAR.GZ'} archive`}
@@ -278,13 +278,13 @@ export function ArchiveDialog({
                 prefillValue={dest}
                 onChangeFunc={(e) => setDest(e.target.value)}
               />
-              <p className="sp-arch-note">
+              <p className="wd-arch-note">
                 A new folder is created next to the archive; if the name is taken, a number is appended.
               </p>
               {unavailable && (
-                <div className="sp-arch-error">
+                <div className="wd-arch-error">
                   <div>{`${mode === 'extract' ? 'Extraction' : 'Compression'} is unavailable for this format on the server.`}</div>
-                  {cap?.hint && <code className="sp-arch-hint">{cap.hint}</code>}
+                  {cap?.hint && <code className="wd-arch-hint">{cap.hint}</code>}
                 </div>
               )}
               <ClassicyFormButtonRow>
@@ -331,14 +331,14 @@ export function ArchiveDialog({
                 prefillValue={destDir}
                 onChangeFunc={(e) => setDestDir(e.target.value)}
               />
-              <p className="sp-arch-note">
+              <p className="wd-arch-note">
                 Saved as <code>{`${archiveStemOf(name.trim() || 'Archive')}${ext}`}</code> — an existing file is
                 never overwritten (a number is appended instead).
               </p>
               {unavailable && (
-                <div className="sp-arch-error">
+                <div className="wd-arch-error">
                   <div>Compression is unavailable for this format on the server.</div>
-                  {cap?.hint && <code className="sp-arch-hint">{cap.hint}</code>}
+                  {cap?.hint && <code className="wd-arch-hint">{cap.hint}</code>}
                 </div>
               )}
               <ClassicyFormButtonRow>
@@ -355,45 +355,45 @@ export function ArchiveDialog({
           )}
 
           {view === 'running' && (
-            <div className="sp-arch-progress">
-              <div className="sp-arch-phase">{phaseLabel(mode, progress.phase)}</div>
-              <div className="sp-arch-progress-row">
-                <span className="sp-arch-bar">
+            <div className="wd-arch-progress">
+              <div className="wd-arch-phase">{phaseLabel(mode, progress.phase)}</div>
+              <div className="wd-arch-progress-row">
+                <span className="wd-arch-bar">
                   <ClassicyProgressBar indeterminate={indeterminate} autoSwitch value={percent} max={100} />
                 </span>
-                <span className="sp-arch-pct">{indeterminate ? '' : `${percent}%`}</span>
+                <span className="wd-arch-pct">{indeterminate ? '' : `${percent}%`}</span>
               </div>
-              <div className="sp-arch-current" title={progress.current}>
+              <div className="wd-arch-current" title={progress.current}>
                 {progress.current || '…'}
               </div>
-              <div className="sp-arch-count">
+              <div className="wd-arch-count">
                 {progress.processed}
                 {progress.total != null ? ` / ${progress.total}` : ''} item
                 {progress.processed === 1 ? '' : 's'}
               </div>
-              <div className="sp-arch-actions">
+              <div className="wd-arch-actions">
                 <ClassicyButton onClickFunc={cancelJob}>Cancel</ClassicyButton>
               </div>
             </div>
           )}
 
           {view === 'done' && result && (
-            <div className="sp-arch-done">
-              <div className="sp-arch-phase">
+            <div className="wd-arch-done">
+              <div className="wd-arch-phase">
                 {mode === 'extract' ? `Extracted ${result.items} items to` : 'Created archive'}
               </div>
-              <div className="sp-arch-path" title={result.dest}>
+              <div className="wd-arch-path" title={result.dest}>
                 {result.dest}
               </div>
               {mode === 'compress' && result.bytes ? (
-                <div className="sp-arch-meta">{fmtBytes(result.bytes)}</div>
+                <div className="wd-arch-meta">{fmtBytes(result.bytes)}</div>
               ) : null}
               {(result.warnings || []).map((w, i) => (
-                <div key={i} className="sp-arch-note sp-arch-warn">
+                <div key={i} className="wd-arch-note wd-arch-warn">
                   {w}
                 </div>
               ))}
-              <div className="sp-arch-actions">
+              <div className="wd-arch-actions">
                 {onReveal && (
                   <ClassicyButton
                     onClickFunc={() => {
@@ -412,13 +412,13 @@ export function ArchiveDialog({
           )}
 
           {view === 'error' && error && (
-            <div className="sp-arch-error-view">
-              <div className="sp-arch-phase">Could not {mode === 'extract' ? 'extract' : 'compress'}</div>
-              <div className="sp-arch-error-text">{error.message}</div>
-              {error.code !== 'INTERNAL' && <div className="sp-arch-meta">error code: {error.code}</div>}
-              {error.hint && <code className="sp-arch-hint">{error.hint}</code>}
-              {error.detail && <pre className="sp-arch-detail">{error.detail}</pre>}
-              <div className="sp-arch-actions">
+            <div className="wd-arch-error-view">
+              <div className="wd-arch-phase">Could not {mode === 'extract' ? 'extract' : 'compress'}</div>
+              <div className="wd-arch-error-text">{error.message}</div>
+              {error.code !== 'INTERNAL' && <div className="wd-arch-meta">error code: {error.code}</div>}
+              {error.hint && <code className="wd-arch-hint">{error.hint}</code>}
+              {error.detail && <pre className="wd-arch-detail">{error.detail}</pre>}
+              <div className="wd-arch-actions">
                 <ClassicyButton onClickFunc={onClose}>Close</ClassicyButton>
                 <ClassicyButton
                   isDefault
@@ -434,13 +434,13 @@ export function ArchiveDialog({
           )}
 
           {view === 'canceled' && (
-            <div className="sp-arch-done">
-              <div className="sp-arch-phase">Canceled</div>
-              <p className="sp-arch-note">
+            <div className="wd-arch-done">
+              <div className="wd-arch-phase">Canceled</div>
+              <p className="wd-arch-note">
                 No completed files were left behind. If you extracted into an existing folder, partial files may
                 remain there.
               </p>
-              <div className="sp-arch-actions">
+              <div className="wd-arch-actions">
                 <ClassicyButton isDefault onClickFunc={onClose}>
                   Close
                 </ClassicyButton>
