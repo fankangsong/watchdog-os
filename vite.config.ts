@@ -1,17 +1,11 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-/* 项目不引入 @types/node（保持零依赖）：vite.config.ts 会被 tsc --noEmit 检查，
- * 而 node: 内建模块无类型声明会报 TS2307。这里对两行 import 用 @ts-expect-error
- * 抑制（导入绑定退化为 any，对构建插件足够）；__dirname 单独补一条声明。
- * 运行时这些 API 由 Node 真实提供，无任何 polyfill 依赖。 */
-// @ts-expect-error 无 @types/node，node:fs 无类型声明（见上方说明）
+/* Node 内建模块类型来自 devDependency @types/node（仅编译期，不进运行时产物）。
+ * 后端零第三方运行时依赖的约定不变。 */
 import { cpSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-// @ts-expect-error 同上
 import { join, relative, resolve, sep } from 'node:path';
 
-declare const __dirname: string;
-
-/* ---- PWA（manifest / Service Worker / 图标）：构建末期落进 dist/ ----
+/* ---- PWA（manifest / Service Worker / 图标）：构建末期落进 dist/client/ ----
  * 为什么不用 vite-plugin-pwa：项目前后端都保持零依赖风格，且安装/离线所需的
  * 文件很少（一个 manifest、一个 sw、四张 PNG），手写插件更直观可控。
  *
@@ -21,7 +15,7 @@ declare const __dirname: string;
  * 并用相对 URL（'./'）书写，使同一份产物适配任意 basePath。 */
 const PWA_DIR = resolve(__dirname, 'pwa');
 
-/** 递归收集 dist/ 下文件，返回以 dist/ 为根的 './' 相对 URL（供 SW 预缓存） */
+/** 递归收集 dist/client/ 下文件，返回以 dist/client/ 为根的 './' 相对 URL（供 SW 预缓存） */
 function collectDistFiles(dist: string): string[] {
   const out: string[] = [];
   const walk = (dir: string) => {
@@ -40,9 +34,9 @@ function pwaPlugin(): Plugin {
     name: 'watchdog-os-pwa',
     apply: 'build',
     closeBundle() {
-      const dist = resolve(__dirname, 'dist');
+      const dist = resolve(__dirname, 'dist', 'client');
       if (!existsSync(PWA_DIR)) return;
-      // 1) manifest / 图标 / sw.js 模板原样拷贝到 dist 根（固定路径，无内容 hash）
+      // 1) manifest / 图标 / sw.js 模板原样拷贝到 dist/client 根（固定路径，无内容 hash）
       cpSync(PWA_DIR, dist, { recursive: true });
       // 2) 由模板生成 dist/sw.js：注入预缓存清单与构建号。
       //    .map 不预缓存（开发排障用，运行时不会请求）；sw.js 自身与 index.html 单独处理
@@ -55,7 +49,7 @@ function pwaPlugin(): Plugin {
         .replaceAll('__BUILD_ID__', String(Date.now()))
         .replaceAll('__PRECACHE__', JSON.stringify(precache, null, 2));
       writeFileSync(join(dist, 'sw.js'), sw);
-      // 3) 给 dist/index.html 注入 PWA 标签：放在源码 <!--pwa--> 占位处（缺失则兜底 </head> 前）。
+      // 3) 给 dist/client/index.html 注入 PWA 标签：放在源码 <!--pwa--> 占位处（缺失则兜底 </head> 前）。
       //    在最终产物上做字符串替换而非走 transformIndexHtml，避免 Vite 把这些相对 URL
       //    当资产解析、改写进带 hash 的 assets/（那会破坏 manifest/sw 的固定路径）
       const tags = [
@@ -76,7 +70,7 @@ function pwaPlugin(): Plugin {
   };
 }
 
-// tsconfig 的 types 仅含 vite/client（未安装 @types/node），按需声明最小 process 形状
+// 前端 tsconfig 的 types 仅含 vite/client（不暴露 Node 全局），按需声明最小 process 形状
 declare const process: { cwd(): string; env: Record<string, string | undefined> };
 
 // base: './' 让构建产物使用相对路径引用资源，
@@ -98,7 +92,8 @@ export default defineConfig(({ mode }) => {
     publicDir: false,
     plugins: [react(), pwaPlugin()],
     build: {
-      outDir: 'dist',
+      // 前端产物落 dist/client，后端 tsc 产物落 dist/server；两者互不清理。
+      outDir: 'dist/client',
       emptyOutDir: true,
       // ⚠️ 必须用 terser：esbuild 压缩会把 @xterm/xterm 中 requestMode 里的
       // `let r;` 声明删掉，留下 `q = {}` 未声明赋值，ES 模块严格模式下抛

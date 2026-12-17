@@ -7,25 +7,26 @@
  */
 'use strict';
 
-const fsp = require('fs').promises;
-const os = require('os');
-const path = require('path');
+import { promises as fsp } from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import type { JsonObject } from '../types';
 
-const DATA_DIR = path.join(os.homedir(), '.watchdog-os');
-const DATA_FILE = path.join(DATA_DIR, 'data.json');
+const DATA_DIR: string = path.join(os.homedir(), '.watchdog-os');
+const DATA_FILE: string = path.join(DATA_DIR, 'data.json');
 
 /* 内存缓存：惰性加载一次；saveUserData 写成功后刷新 */
-let cache = null;
+let cache: JsonObject | null = null;
 
 /* 写串行化：并发 saveUserData 依次执行，避免交叉写 */
-let writeChain = Promise.resolve();
+let writeChain: Promise<void> = Promise.resolve();
 
 /** 读取全部用户数据（惰性加载 + 缓存；文件缺失 / 损坏 / 非纯对象一律回落空对象，不抛错） */
-async function loadUserData() {
+async function loadUserData(): Promise<JsonObject> {
   if (cache) return cache;
   try {
-    const j = JSON.parse(await fsp.readFile(DATA_FILE, 'utf8'));
-    cache = j && typeof j === 'object' && !Array.isArray(j) ? j : {};
+    const j: unknown = JSON.parse(await fsp.readFile(DATA_FILE, 'utf8'));
+    cache = j && typeof j === 'object' && !Array.isArray(j) ? (j as JsonObject) : {};
   } catch {
     cache = {};
   }
@@ -37,16 +38,16 @@ async function loadUserData() {
  * 每次写前重读磁盘作基座（缓存可能已被外部编辑 / 其它进程改写而过期），
  * 经「临时文件 + rename」原子替换后刷新缓存；并发调用按调用顺序串行执行。
  */
-function saveUserData(patch) {
+function saveUserData(patch: JsonObject): Promise<JsonObject> {
   const run = writeChain.then(async () => {
-    let base = {};
+    let base: JsonObject = {};
     try {
-      const j = JSON.parse(await fsp.readFile(DATA_FILE, 'utf8'));
-      if (j && typeof j === 'object' && !Array.isArray(j)) base = j;
+      const j: unknown = JSON.parse(await fsp.readFile(DATA_FILE, 'utf8'));
+      if (j && typeof j === 'object' && !Array.isArray(j)) base = j as JsonObject;
     } catch {
       /* 文件缺失 / 损坏：以空对象为基座 */
     }
-    const data = Object.assign({}, base, patch);
+    const data: JsonObject = Object.assign({}, base, patch);
     await fsp.mkdir(DATA_DIR, { recursive: true });
     const tmp = DATA_FILE + '.' + process.pid + '.tmp';
     await fsp.writeFile(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8');
@@ -62,4 +63,4 @@ function saveUserData(patch) {
   return run;
 }
 
-module.exports = { DATA_DIR, DATA_FILE, loadUserData, saveUserData };
+export { DATA_DIR, DATA_FILE, loadUserData, saveUserData };

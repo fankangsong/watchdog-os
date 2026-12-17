@@ -42,7 +42,7 @@ const goodBody = (over = {}) => ({ path: abs, printer: 'FAKE', paperSize: 'A4', 
 const printUrl = `${BASE}/api/printer/print`;
 const testPageUrl = `${BASE}/api/printer/test-page`;
 function startServer(extra) {
-  return spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
     env: { ...process.env, PORT: String(PORT), PASSWORD, JWT_SECRET, BASE_PATH: '/', FS_ROOTS: FILES, PRINTER_INTERVAL: '600000', TERMINAL_ENABLED: '0', ...extra },
     stdio: ['ignore', 'ignore', 'ignore'],
@@ -58,7 +58,8 @@ function postPrint(H, body, raw) {
 
 /* A. 进程内：入参/路径/文件类型校验 + lp 选项拼装（不触达 lp） */
 process.env.FS_ROOTS = FILES;
-const { printFile, buildPrintArgs } = require('../server/api/printer');
+require('tsx/cjs'); // 让 CJS 测试进程可直接 require 后端 .ts 源码
+const { printFile, buildPrintArgs } = require('../server/api/printer.ts');
 const unitCases = [
   ['bad printer', { printer: '../etc/passwd' }, 'Bad printer name'],
   ['bad paper', { paperSize: 'A4_CUSTOM' }, 'Bad paper size'],

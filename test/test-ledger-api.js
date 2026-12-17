@@ -51,7 +51,7 @@ async function waitHealth() {
 }
 
 function startServer(extra = {}) {
-  return spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
     env: {
       ...process.env,

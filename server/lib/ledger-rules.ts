@@ -9,39 +9,144 @@
  *  - locked=1 的人工标注永不覆盖。
  *  - 顺序必须是「入库 → 划转配对 → 规则分类」，因为 priority=1 规则依赖 is_internal_transfer。
  */
+import * as fs from 'fs';
+import * as path from 'path';
+import * as crypto from 'crypto';
+import { LEDGER_DIR } from '../config';
+import { extractPerson } from './ledger-csv';
+import { withTransaction } from './ledger-db';
+import type { DbHandle, SqlRow } from './ledger-db';
+
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
-const { LEDGER_DIR } = require('../config');
-const { extractPerson } = require('./ledger-csv');
-const { withTransaction } = require('./ledger-db');
+/** rules.json / conditions_json 解析后的 10 个匹配条件键（全部需满足）。 */
+export interface RuleConditions {
+  direction?: string;
+  is_internal_transfer?: number | string | boolean;
+  txn_type_in?: string[];
+  memo_contains_any?: string[];
+  memo_not_contains_any?: string[];
+  memo_regex?: string;
+  channel_in?: string[];
+  counterparty_contains_any?: string[];
+  amount_min_cent?: number;
+  amount_max_cent?: number;
+}
+
+/** rules.json 中的一条规则定义。 */
+export interface RuleFileEntry {
+  category: string;
+  priority: number;
+  when?: RuleConditions;
+  confidence?: number;
+  note?: string;
+}
+
+/** categories.json 中的一条类别定义（其它字段原样透传）。 */
+export interface CategoryDef {
+  code: string;
+  [key: string]: unknown;
+}
+
+/** category_rules 表原始行。 */
+export interface DbCategoryRule extends SqlRow {
+  rule_id: number | null;
+  priority: number;
+  category_id: number | null;
+  conditions_json: string;
+  confidence: number | null;
+  note: string | null;
+}
+
+/** 解析后的一条分类规则（含 conditions 对象）。 */
+export interface CategoryRule {
+  rule_id: number | null;
+  priority: number;
+  category_id: number | null;
+  conditions_json: string;
+  conditions: RuleConditions;
+  confidence: number | null;
+  note: string | null;
+}
+
+/** 划转配对待选交易行（pairInternalTransfers 查询列）。 */
+export interface TransferTxnRow extends SqlRow {
+  txn_id: number;
+  account_id: number;
+  txn_date: string;
+  txn_ts: string;
+  direction: 'IN' | 'OUT';
+  income_cent: number;
+  expense_cent: number;
+  txn_type: string;
+  memo_raw: string | null;
+  source_file: string;
+}
+
+/** 人名 + 时间差驱动的划转配对候选判定（Person 规则命中结果）。 */
+export interface PersonRule {
+  conf: number;
+  gap: number;
+  out: TransferTxnRow;
+  inc: TransferTxnRow;
+  nameMatch: boolean;
+}
+
+/** 类别 code → category_id 映射。 */
+export type CategoryMap = Map<string, number>;
+
+/** 分类 / 配对函数的可选参数（增量导入时禁用嵌套事务）。 */
+export interface ClassifyOptions {
+  transaction?: boolean;
+}
+
+/** 单笔交易在规则匹配时需要的字段。 */
+interface RuleTxnRow {
+  txn_id: number;
+  direction: string;
+  txn_type: string;
+  memo_clean: string | null;
+  channel: string | null;
+  counterparty: string | null;
+  income_cent: number;
+  expense_cent: number;
+  is_internal_transfer: number;
+}
+
+/** 规则分类结果。 */
+export interface ClassifyResult {
+  processed: number;
+  lowConfidence: number;
+}
 
 const TRANSFER_TYPES = ['转账汇款', '行内转入', '汇入汇款', '网联付款交易', '银联代付'];
 
-function nowStr() {
+export function nowStr(): string {
   const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
+  const pad = (n: number): string => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
     `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
-function loadCategories() {
+export function loadCategories(): CategoryDef[] {
   const raw = fs.readFileSync(path.join(LEDGER_DIR, 'categories.json'), 'utf8').replace(/^\uFEFF/, '');
-  return JSON.parse(raw);
+  return JSON.parse(raw) as CategoryDef[];
 }
 
-function loadRulesFile() {
+export function loadRulesFile(): RuleFileEntry[] {
   const raw = fs.readFileSync(path.join(LEDGER_DIR, 'rules.json'), 'utf8').replace(/^\uFEFF/, '');
-  return JSON.parse(raw);
+  return JSON.parse(raw) as RuleFileEntry[];
 }
 
 /** 只在 category_rules 为空时播种（新库 / 测试 fixture），保持 rule_id 稳定。 */
-function seedRulesIfEmpty(db) {
-  const n = db.prepare('SELECT COUNT(*) AS n FROM category_rules').get().n;
+function seedRulesIfEmpty(db: DbHandle): void {
+  const n = db.prepare('SELECT COUNT(*) AS n FROM category_rules').get<{ n: number }>()!.n;
   if (Number(n) > 0) return;
-  const codeToId = new Map(
-    db.prepare('SELECT code, category_id FROM categories').all().map((r) => [r.code, Number(r.category_id)])
+  const codeToId: CategoryMap = new Map(
+    db
+      .prepare('SELECT code, category_id FROM categories')
+      .all<{ code: string; category_id: number }>()
+      .map((r) => [r.code, Number(r.category_id)])
   );
   const stmt = db.prepare(
     `INSERT OR IGNORE INTO category_rules(priority,category_id,conditions_json,confidence,note)
@@ -55,19 +160,19 @@ function seedRulesIfEmpty(db) {
 }
 
 /** 复刻 classify.py:load_rules()，按 priority, rule_id 升序。 */
-function loadRules(db) {
+export function loadRules(db: DbHandle): CategoryRule[] {
   seedRulesIfEmpty(db);
   return db
     .prepare(
       `SELECT rule_id, priority, category_id, conditions_json, confidence, note
          FROM category_rules ORDER BY priority, rule_id`
     )
-    .all()
-    .map((r) => ({ ...r, conditions: JSON.parse(r.conditions_json || '{}') }));
+    .all<DbCategoryRule>()
+    .map((r) => ({ ...r, conditions: JSON.parse(r.conditions_json || '{}') as RuleConditions }));
 }
 
 /** 复刻 classify.py:rule_matches() 的 10 个条件键（全部需满足）。 */
-function ruleMatches(cond, t) {
+export function ruleMatches(cond: RuleConditions, t: RuleTxnRow): boolean {
   if (cond.direction !== undefined && cond.direction !== t.direction) return false;
   if (cond.is_internal_transfer !== undefined &&
       Number(cond.is_internal_transfer) !== Number(t.is_internal_transfer)) return false;
@@ -76,7 +181,7 @@ function ruleMatches(cond, t) {
   if (cond.memo_contains_any && !cond.memo_contains_any.some((k) => memo.includes(k))) return false;
   if (cond.memo_not_contains_any && cond.memo_not_contains_any.some((k) => memo.includes(k))) return false;
   if (cond.memo_regex && !new RegExp(cond.memo_regex).test(memo)) return false;
-  if (cond.channel_in && !cond.channel_in.includes(t.channel)) return false;
+  if (cond.channel_in && !cond.channel_in.includes(t.channel as string)) return false;
   const cp = t.counterparty || '';
   if (cond.counterparty_contains_any &&
       !cond.counterparty_contains_any.some((k) => cp.includes(k))) return false;
@@ -90,8 +195,8 @@ function ruleMatches(cond, t) {
  * 全量重算跨卡内部划转（复刻 import_cmb.py:pair_internal_transfers）。
  * 先清零再配对；pair_id 由稳定的 txn_id 派生，既有 71 组 ID 不变。
  */
-function pairInternalTransfers(db, opts = {}) {
-  const work = (conn) => {
+export function pairInternalTransfers(db: DbHandle, opts: ClassifyOptions = {}): number {
+  const work = (conn: DbHandle): number => {
     conn.exec('UPDATE transactions SET is_internal_transfer=0, transfer_pair_id=NULL WHERE is_internal_transfer=1');
     conn.exec('DELETE FROM internal_transfer_pairs');
     const ph = TRANSFER_TYPES.map(() => '?').join(',');
@@ -100,17 +205,17 @@ function pairInternalTransfers(db, opts = {}) {
         `SELECT txn_id,account_id,txn_date,txn_ts,direction,income_cent,expense_cent,
                 txn_type,memo_raw,source_file FROM transactions WHERE txn_type IN (${ph})`
       )
-      .all(...TRANSFER_TYPES);
+      .all<TransferTxnRow>(...TRANSFER_TYPES);
 
-    const groups = new Map();
+    const groups = new Map<string, { OUT: TransferTxnRow[]; IN: TransferTxnRow[] }>();
     for (const r of rows) {
       const amount = r.direction === 'IN' ? Number(r.income_cent) : Number(r.expense_cent);
       const key = `${r.txn_date}|${amount}`;
       if (!groups.has(key)) groups.set(key, { OUT: [], IN: [] });
-      groups.get(key)[r.direction].push(r);
+      groups.get(key)![r.direction].push(r);
     }
 
-    const seconds = (ts) => {
+    const seconds = (ts: unknown): number => {
       const [h, m, s] = String(ts).slice(11).split(':').map(Number);
       return h * 3600 + m * 60 + s;
     };
@@ -128,7 +233,7 @@ function pairInternalTransfers(db, opts = {}) {
     for (const [key, g] of groups) {
       const [date, amountStr] = key.split('|');
       const amount = Number(amountStr);
-      const candidates = [];
+      const candidates: PersonRule[] = [];
       for (const out of g.OUT) {
         for (const inc of g.IN) {
           if (out.account_id === inc.account_id) continue;
@@ -143,13 +248,12 @@ function pairInternalTransfers(db, opts = {}) {
         }
       }
       candidates.sort((a, b) => (b.conf - a.conf) || (a.gap - b.gap));
-      const usedOut = new Set();
-      const usedIn = new Set();
+      const usedOut = new Set<number>();
+      const usedIn = new Set<number>();
       for (const c of candidates) {
         if (usedOut.has(c.out.txn_id) || usedIn.has(c.inc.txn_id)) continue;
         usedOut.add(c.out.txn_id);
         usedIn.add(c.inc.txn_id);
-        const crypto = require('crypto');
         const pairId = 'IT-' + crypto.createHash('sha1')
           .update(`${c.out.txn_id}:${c.inc.txn_id}`).digest('hex').slice(0, 12);
         insertPair.run(
@@ -170,18 +274,21 @@ function pairInternalTransfers(db, opts = {}) {
  * 规则分类（复刻 classify.py:run_rules()）：跳过 locked=1，其余 REPLACE。
  * 返回 { processed, lowConfidence }。
  */
-function classifyAll(db, opts = {}) {
+export function classifyAll(db: DbHandle, opts: ClassifyOptions = {}): ClassifyResult {
   const rules = loadRules(db);
   if (!rules.length) throw new Error('category_rules 为空，无法分类');
-  const work = (conn) => {
+  const work = (conn: DbHandle): ClassifyResult => {
     const txns = conn
       .prepare(
         `SELECT txn_id,direction,txn_type,memo_clean,channel,counterparty,
                 income_cent,expense_cent,is_internal_transfer FROM transactions`
       )
-      .all();
+      .all<RuleTxnRow>();
     const locked = new Set(
-      conn.prepare('SELECT txn_id FROM txn_classification WHERE locked=1').all().map((r) => Number(r.txn_id))
+      conn
+        .prepare('SELECT txn_id FROM txn_classification WHERE locked=1')
+        .all<{ txn_id: number }>()
+        .map((r) => Number(r.txn_id))
     );
     const stmt = conn.prepare(
       `INSERT OR REPLACE INTO txn_classification
@@ -204,18 +311,25 @@ function classifyAll(db, opts = {}) {
     }
     const low = conn
       .prepare('SELECT COUNT(*) AS n FROM txn_classification WHERE locked=0 AND (confidence IS NULL OR confidence < 0.7)')
-      .get().n;
+      .get<{ n: number }>()!.n;
     return { processed, lowConfidence: Number(low) };
   };
   return opts.transaction === false ? work(db) : withTransaction(db, work);
 }
 
 /** 人工改类别：写 source='manual', confidence=1.0, locked=1；unlock 时解除锁定。 */
-function applyManual(db, txnIds, categoryCode, unlock = false) {
+export function applyManual(
+  db: DbHandle,
+  txnIds: Array<string | number> | null | undefined,
+  categoryCode: string,
+  unlock = false
+): number {
   const ids = [...new Set((txnIds || []).map(Number).filter((n) => Number.isFinite(n) && n > 0))];
   if (!ids.length) return 0;
-  return withTransaction(db, (conn) => {
-    const cat = conn.prepare('SELECT category_id FROM categories WHERE code=?').get(categoryCode);
+  return withTransaction(db, (conn: DbHandle): number => {
+    const cat = conn
+      .prepare('SELECT category_id FROM categories WHERE code=?')
+      .get<{ category_id: number }>(categoryCode);
     if (!cat && !unlock) throw new Error(`未知类别: ${categoryCode}`);
     const stmt = conn.prepare(
       `INSERT INTO txn_classification
@@ -230,13 +344,13 @@ function applyManual(db, txnIds, categoryCode, unlock = false) {
     for (const id of ids) {
       const t = conn
         .prepare('SELECT channel,counterparty FROM transactions WHERE txn_id=?')
-        .get(id);
+        .get<{ channel: string | null; counterparty: string | null }>(id);
       if (!t) continue;
       if (unlock) {
         conn.prepare('UPDATE txn_classification SET locked=0, source=\'rule\' WHERE txn_id=?').run(id);
       } else {
         stmt.run(
-          id, cat.category_id, t.counterparty, t.channel,
+          id, cat!.category_id, t.counterparty, t.channel,
           t.channel ? JSON.stringify([t.channel]) : null,
           'manual', 1.0, null, '人工指定', 1, stamp
         );
@@ -245,14 +359,3 @@ function applyManual(db, txnIds, categoryCode, unlock = false) {
     return ids.length;
   });
 }
-
-module.exports = {
-  loadCategories,
-  loadRulesFile,
-  loadRules,
-  ruleMatches,
-  pairInternalTransfers,
-  classifyAll,
-  applyManual,
-  nowStr,
-};

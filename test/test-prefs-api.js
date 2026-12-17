@@ -53,7 +53,7 @@ const jput = (url, body, H) =>
     snapshot = fs.readFileSync(DATA_FILE, 'utf8');
   } catch { /* 原本不存在 */ }
 
-  const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  const child = spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     // FS_ROOTS 限定到临时目录：让 favorites 的越权路径在 Windows / POSIX 上都可稳定触发
     cwd: ROOT,
     env: {

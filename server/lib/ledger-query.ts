@@ -6,37 +6,198 @@
  * 不支持日期区间 / 分账户×类别 / domain 过滤，且增量导入后需显式 refresh 才更新。
  * 数据量仅 ~2000 行，直接对原表 JOIN + GROUP BY 更快也更准。
  */
+import { loadCategories } from './ledger-rules';
+import type { CategoryDef } from './ledger-rules';
+import type { DbHandle, SqlParam, SqlRow, SqlValue } from './ledger-db';
+
 'use strict';
 
-const { loadCategories } = require('./ledger-rules');
+/** 回显 / 收敛后的业务筛选条件。 */
+export interface AppliedFilters {
+  account: string | number;
+  year: string;
+  month: string;
+  day: string;
+  from: string;
+  to: string;
+  category: string;
+  domain: string;
+  direction: string;
+  scope: string;
+  q: string;
+}
 
-const SORT_COLUMNS = {
+/** parseFilters() 的完整结果（含排序 / 分页 / 报表维度）。 */
+export interface QueryFilter extends AppliedFilters {
+  sort: string;
+  order: string;
+  limit: number;
+  offset: number;
+  dim: string;
+  grain: string;
+  topN: number;
+}
+
+/** buildWhere() 的返回：参数化 WHERE 片段 + 绑定参数。 */
+export interface BuildWhereResult {
+  sql: string;
+  params: SqlParam[];
+}
+
+/** 月份 / 期间维度的金额与笔数汇总。 */
+export interface MonthlySummary {
+  incomeCent: number;
+  expenseCent: number;
+  netCent: number;
+  incomeCount: number;
+  expenseCount: number;
+}
+
+/** 明细查询返回形状。 */
+export interface QueryResult {
+  rows: TxnRow[];
+  total: number;
+  limit: number;
+  offset: number;
+  filters: AppliedFilters;
+  summary: MonthlySummary;
+}
+
+/** 报表 totals（在月度汇总之上多一个总笔数）。 */
+export interface ReportTotals extends MonthlySummary {
+  txnCount: number;
+}
+
+/** 报表各维度行的公共形状（字段随 dim 不同而出现）。 */
+export interface ReportRow {
+  period?: string;
+  categoryCode?: string;
+  categoryLabel?: string;
+  domain?: string;
+  level1?: string;
+  includeInStats?: number;
+  incomeCent?: number;
+  expenseCent?: number;
+  netCent?: number;
+  incomeCount?: number;
+  expenseCount?: number;
+  txnCount?: number;
+  expensePct?: number;
+}
+
+/** queryReport() 的返回形状。 */
+export interface ReportResult {
+  dim: string;
+  grain: string;
+  scope: string;
+  filters: AppliedFilters & { topN: number };
+  rows: ReportRow[];
+  totals: ReportTotals;
+  generatedAt: number;
+}
+
+/** 明细查询的一行（TXN_SELECT 的 camelCase 别名列）。 */
+export interface TxnRow extends SqlRow {
+  txnId: number;
+  txnDate: string;
+  txnTime: string;
+  txnTs: string;
+  accountNoMasked: string;
+  direction: string;
+  incomeCent: number;
+  expenseCent: number;
+  amountSignedCent: number;
+  balanceCent: number;
+  txnType: string;
+  memoClean: string | null;
+  counterparty: string | null;
+  channel: string | null;
+  categoryCode: string | null;
+  categoryLabel: string | null;
+  domain: string | null;
+  source: string | null;
+  confidence: number | null;
+  locked: number;
+  isInternalTransfer: number;
+}
+
+/** 账户下拉项。 */
+export interface AccountRow extends SqlRow {
+  accountId: number;
+  accountNoMasked: string;
+  bankName: string;
+  cardType: string | null;
+  currency: string;
+}
+
+/** 类别下拉项（DB 行或 categories.json 回退行）。 */
+export interface MetaCategoryRow {
+  categoryId?: number;
+  code?: string;
+  domain?: string;
+  level1?: string;
+  level2?: string;
+  label?: string;
+  includeInStats?: number;
+  sortNo?: number;
+  [key: string]: unknown;
+}
+
+/** queryMeta() 的返回形状。 */
+export interface MetaResult {
+  accounts: AccountRow[];
+  categories: MetaCategoryRow[];
+  years: SqlValue[];
+  months: SqlValue[];
+  channels: SqlValue[];
+  txnTypes: SqlValue[];
+  domains: string[];
+}
+
+/** 报表聚合查询的原始汇总行。 */
+interface AggregateRow {
+  incomeCent: number;
+  expenseCent: number;
+  netCent: number;
+  incomeCount: number;
+  expenseCount: number;
+}
+
+/** share 维度分组中间行。 */
+interface ShareGroupRow {
+  period: string;
+  level1: string;
+  expenseCent: number;
+  txnCount: number;
+}
+
+const SORT_COLUMNS: Record<string, string> = {
   txn_ts: 't.txn_ts',
   txn_date: 't.txn_date',
   amount: 't.amount_signed_cent',
 };
 const DOMAINS = ['EXPENSE', 'INCOME', 'TRANSFER', 'INVESTMENT'];
 
-function str(v, def = '') {
+function str(v: unknown, def = ''): string {
   return v == null ? def : String(v);
 }
 
-function intIn(v, def, min, max) {
+function intIn(v: unknown, def: number, min: number, max: number): number {
   const n = parseInt(str(v), 10);
   if (!Number.isFinite(n)) return def;
   return Math.min(Math.max(n, min), max);
 }
 
-function dateOk(v) {
+function dateOk(v: unknown): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(str(v)) ? str(v) : '';
 }
 
 /** 所有 query 参数在此收敛；未知值一律回落，避免拼接注入。
  *  业务筛选条件（account/year/month/day/...）若传了无法识别的值，直接 400：
  *  绝不静默丢掉筛选条件，否则接口会返回「看起来筛过、其实没筛」的错误数据。 */
-function parseFilters(url) {
+export function parseFilters(url: URL): QueryFilter {
   const q = url.searchParams;
-  const f = {
+  const f: QueryFilter = {
     account: 'all',
     year: 'all',
     month: 'all',
@@ -57,10 +218,12 @@ function parseFilters(url) {
     topN: 10,
   };
 
-  const rejected = [];
-  const reject = (name, value) => rejected.push(`${name}=${String(value).slice(0, 60)}`);
+  const rejected: string[] = [];
+  const reject = (name: string, value: unknown): void => {
+    rejected.push(`${name}=${String(value).slice(0, 60)}`);
+  };
   // 前端 ledgerQs 会跳过 'all' / 空值；这里仍兼容显式传 all（含大小写）的旧调用方
-  const blank = (v) => v == null || v === '' || String(v).toLowerCase() === 'all';
+  const blank = (v: unknown): boolean => v == null || v === '' || String(v).toLowerCase() === 'all';
 
   const acc = str(q.get('account'));
   if (!blank(acc)) {
@@ -87,7 +250,7 @@ function parseFilters(url) {
     }
   }
 
-  for (const key of ['day', 'from', 'to']) {
+  for (const key of ['day', 'from', 'to'] as const) {
     const v = str(q.get(key));
     if (!blank(v)) {
       if (dateOk(v)) f[key] = v;
@@ -138,7 +301,10 @@ function parseFilters(url) {
   f.topN = intIn(q.get('topN'), 10, 1, 100);
 
   if (rejected.length) {
-    const e = new Error(`无效筛选参数: ${rejected.join(', ')}`);
+    const e = new Error(`无效筛选参数: ${rejected.join(', ')}`) as Error & {
+      status: number;
+      errors: string[];
+    };
     e.status = 400;
     e.errors = rejected;
     throw e;
@@ -147,7 +313,7 @@ function parseFilters(url) {
 }
 
 /** 回显实际生效的筛选条件，便于用 curl 直接核对「条件有没有被应用」。 */
-function appliedFilters(f) {
+function appliedFilters(f: QueryFilter): AppliedFilters {
   return {
     account: f.account, year: f.year, month: f.month, day: f.day,
     from: f.from, to: f.to, category: f.category, domain: f.domain,
@@ -162,9 +328,9 @@ const BASE_FROM =
   ' LEFT JOIN categories c ON c.category_id=x.category_id';
 
 /** 构造 WHERE 子句（参数化，白名单排序字段）。 */
-function buildWhere(f) {
-  const parts = [];
-  const params = [];
+export function buildWhere(f: QueryFilter): BuildWhereResult {
+  const parts: string[] = [];
+  const params: SqlParam[] = [];
   if (f.account !== 'all') {
     parts.push('t.account_id = ?');
     params.push(f.account);
@@ -223,10 +389,10 @@ const TXN_SELECT =
   ' x.source AS source, x.confidence AS confidence, COALESCE(x.locked,0) AS locked,' +
   ' t.is_internal_transfer AS isInternalTransfer';
 
-function queryTransactions(db, f) {
+export function queryTransactions(db: DbHandle, f: QueryFilter): QueryResult {
   const w = buildWhere(f);
   const total = Number(
-    db.prepare(`SELECT COUNT(*) AS n${BASE_FROM}${w.sql}`).get(...w.params).n
+    db.prepare(`SELECT COUNT(*) AS n${BASE_FROM}${w.sql}`).get<{ n: number }>(...w.params)!.n
   );
   const summary = db
     .prepare(
@@ -237,14 +403,14 @@ function queryTransactions(db, f) {
               SUM(CASE WHEN t.direction='OUT' THEN 1 ELSE 0 END) AS expenseCount
        ${BASE_FROM}${w.sql}`
     )
-    .get(...w.params);
+    .get<AggregateRow>(...w.params)!;
   const rows = db
     .prepare(
       `${TXN_SELECT}${BASE_FROM}${w.sql}` +
         ` ORDER BY ${SORT_COLUMNS[f.sort]} ${f.order.toUpperCase()}, t.txn_id ${f.order.toUpperCase()}` +
         ' LIMIT ? OFFSET ?'
     )
-    .all(...w.params, f.limit, f.offset);
+    .all<TxnRow>(...w.params, f.limit, f.offset);
   return {
     rows,
     total,
@@ -262,31 +428,31 @@ function queryTransactions(db, f) {
 }
 
 /** 导出用：取全部筛选结果（不受 limit/offset 限制，内部分批避免单次查询过大）。 */
-function queryAllTransactions(db, f) {
+export function queryAllTransactions(db: DbHandle, f: QueryFilter): TxnRow[] {
   const w = buildWhere(f);
-  const total = Number(db.prepare(`SELECT COUNT(*) AS n${BASE_FROM}${w.sql}`).get(...w.params).n);
+  const total = Number(db.prepare(`SELECT COUNT(*) AS n${BASE_FROM}${w.sql}`).get<{ n: number }>(...w.params)!.n);
   const order = f.order.toUpperCase();
   const stmt = db.prepare(
     `${TXN_SELECT}${BASE_FROM}${w.sql}` +
       ` ORDER BY ${SORT_COLUMNS[f.sort]} ${order}, t.txn_id ${order} LIMIT 1000 OFFSET ?`
   );
-  const out = [];
+  const out: TxnRow[] = [];
   for (let offset = 0; offset < total; offset += 1000) {
-    out.push(...stmt.all(...w.params, offset));
+    out.push(...stmt.all<TxnRow>(...w.params, offset));
   }
   return out;
 }
 
 /** 下拉选项与统计基线；categories 以 db 为准（含 category_id），缺表时回退 JSON。 */
-function queryMeta(db) {
+export function queryMeta(db: DbHandle): MetaResult {
   const accounts = db
     .prepare(
       `SELECT account_id AS accountId, account_no_masked AS accountNoMasked,
               bank_name AS bankName, card_type AS cardType, currency
          FROM accounts ORDER BY account_id`
     )
-    .all();
-  let categories = [];
+    .all<AccountRow>();
+  let categories: MetaCategoryRow[] = [];
   try {
     categories = db
       .prepare(
@@ -294,13 +460,16 @@ function queryMeta(db) {
                 include_in_stats AS includeInStats, sort_no AS sortNo
            FROM categories ORDER BY sort_no, category_id`
       )
-      .all();
+      .all<MetaCategoryRow>();
   } catch {
-    categories = loadCategories().map((c, i) => ({ ...c, categoryId: i + 1 }));
+    categories = loadCategories().map((c: CategoryDef, i: number) => ({ ...c, categoryId: i + 1 }));
   }
-  if (!categories.length) categories = loadCategories().map((c, i) => ({ ...c, categoryId: i + 1 }));
+  if (!categories.length) {
+    categories = loadCategories().map((c: CategoryDef, i: number) => ({ ...c, categoryId: i + 1 }));
+  }
 
-  const distinct = (sql) => db.prepare(sql).all().map((r) => Object.values(r)[0]).filter(Boolean);
+  const distinct = (sql: string): SqlValue[] =>
+    db.prepare(sql).all<SqlRow>().map((r) => Object.values(r)[0]).filter(Boolean);
   return {
     accounts,
     categories,
@@ -312,11 +481,11 @@ function queryMeta(db) {
   };
 }
 
-function periodExpr(grain) {
+function periodExpr(grain: string): string {
   return grain === 'year' ? 'substr(t.txn_date,1,4)' : 'substr(t.txn_date,1,7)';
 }
 
-function queryReport(db, f) {
+export function queryReport(db: DbHandle, f: QueryFilter): ReportResult {
   const w = buildWhere(f);
   const pe = periodExpr(f.grain);
   const totals = db
@@ -329,9 +498,9 @@ function queryReport(db, f) {
               SUM(CASE WHEN t.direction='OUT' THEN 1 ELSE 0 END) AS expenseCount
        ${BASE_FROM}${w.sql}`
     )
-    .get(...w.params);
+    .get<ReportTotals>(...w.params)!;
 
-  let rows = [];
+  let rows: ReportRow[] = [];
   if (f.dim === 'period') {
     rows = db
       .prepare(
@@ -345,7 +514,7 @@ function queryReport(db, f) {
          ${BASE_FROM}${w.sql}
          GROUP BY ${pe} ORDER BY ${pe} ASC`
       )
-      .all(...w.params);
+      .all<ReportRow>(...w.params);
   } else if (f.dim === 'category') {
     rows = db
       .prepare(
@@ -363,10 +532,10 @@ function queryReport(db, f) {
          ORDER BY ${f.direction === 'IN' ? 'incomeCent' : 'expenseCent'} DESC
          LIMIT ?`
       )
-      .all(...w.params, f.topN);
+      .all<ReportRow>(...w.params, f.topN);
   } else {
     // share：一级消费类别占比（复刻 v_category_share，只统计 EXPENSE 且 include_in_stats=1）
-    const shareW = {
+    const shareW: BuildWhereResult = {
       sql: w.sql + (w.sql ? ' AND ' : ' WHERE ') + "c.domain='EXPENSE' AND COALESCE(c.include_in_stats,1)=1",
       params: w.params.slice(),
     };
@@ -378,21 +547,24 @@ function queryReport(db, f) {
          ${BASE_FROM}${shareW.sql}
          GROUP BY ${pe}, c.level1`
       )
-      .all(...shareW.params);
-    const byPeriod = new Map();
+      .all<ShareGroupRow>(...shareW.params);
+    const byPeriod = new Map<string, number>();
     for (const r of grouped) {
       byPeriod.set(r.period, (byPeriod.get(r.period) || 0) + Number(r.expenseCent));
     }
-    rows = grouped.map((r) => ({
+    const shareRows: ReportRow[] = grouped.map((r) => ({
       period: r.period,
       level1: r.level1,
       expenseCent: Number(r.expenseCent),
       txnCount: Number(r.txnCount),
       expensePct: byPeriod.get(r.period)
-        ? Number(((Number(r.expenseCent) / byPeriod.get(r.period)) * 100).toFixed(2))
+        ? Number(((Number(r.expenseCent) / byPeriod.get(r.period)!) * 100).toFixed(2))
         : 0,
     }));
-    rows.sort((a, b) => (a.period < b.period ? -1 : a.period > b.period ? 1 : b.expenseCent - a.expenseCent));
+    shareRows.sort((a, b) =>
+      (a.period! < b.period! ? -1 : a.period! > b.period! ? 1 : b.expenseCent! - a.expenseCent!)
+    );
+    rows = shareRows;
   }
 
   return {
@@ -415,7 +587,7 @@ function queryReport(db, f) {
 
 /* ---------------- CSV 导出（BOM + CRLF + 公式注入防护） ---------------- */
 
-function csvCell(v) {
+function csvCell(v: unknown): string {
   let s = v == null ? '' : String(v);
   // Excel / Sheets 会以 = + - @ Tab 开头执行公式；加单引号前缀中和
   if (/^[=+\-@\t]/.test(s)) s = "'" + s;
@@ -423,20 +595,20 @@ function csvCell(v) {
   return s;
 }
 
-function yuan(cent) {
+function yuan(cent: unknown): string {
   const n = Number(cent || 0);
   const sign = n < 0 ? '-' : '';
   const v = Math.abs(n);
   return `${sign}${Math.floor(v / 100)}.${String(v % 100).padStart(2, '0')}`;
 }
 
-function buildCsv(header, rows) {
+function buildCsv(header: string[], rows: unknown[][]): string {
   const lines = [header.map(csvCell).join(',')];
   for (const r of rows) lines.push(r.map(csvCell).join(','));
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 
-function transactionsCsv(result) {
+export function transactionsCsv(result: { rows: TxnRow[] }): string {
   return buildCsv(
     ['日期', '时间', '银行卡', '方向', '收入(元)', '支出(元)', '余额(元)', '交易类型',
       '类别编码', '类别名称', '对手方', '渠道', '脱敏摘要', '分类来源', '内部划转'],
@@ -449,7 +621,7 @@ function transactionsCsv(result) {
   );
 }
 
-function reportCsv(result) {
+export function reportCsv(result: ReportResult): string {
   if (result.dim === 'period') {
     return buildCsv(
       ['期间', '口径', '收入(元)', '支出(元)', '净额(元)', '收入笔数', '支出笔数', '总笔数'],
@@ -473,18 +645,3 @@ function reportCsv(result) {
     result.rows.map((r) => [r.period, r.level1, yuan(r.expenseCent), r.expensePct, r.txnCount])
   );
 }
-
-module.exports = {
-  parseFilters,
-  buildWhere,
-  queryTransactions,
-  queryAllTransactions,
-  queryMeta,
-  queryReport,
-  csvCell,
-  yuan,
-  buildCsv,
-  transactionsCsv,
-  reportCsv,
-  BASE_FROM,
-};

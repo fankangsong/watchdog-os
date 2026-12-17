@@ -60,7 +60,7 @@ async function jfetch(url, H, init = {}) {
     USERPROFILE: TMP_HOME,
     MOUNTS_AUTO_MOUNT: 'false', // 不尝试恢复挂载（测试环境无 sudo）
   };
-  const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  const child = spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
     env,
     stdio: ['ignore', 'ignore', 'inherit'],

@@ -6,15 +6,166 @@
  */
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
-const os = require('os');
+import * as fs from 'fs';
+import * as path from 'path';
+import * as os from 'os';
 
-/* 项目根目录（server/ 的上一级）：.env / dist / public 均以根目录定位 */
-const ROOT_DIR = path.join(__dirname, '..');
+/* ---------- 配置数据形状（供各模块 import type 复用） ---------- */
+
+/** 终端（ttyd）配置 */
+export interface TerminalConfig {
+  enabled: boolean;
+  ttydPath: string;
+  ttydPort: number;
+  ttydArgs: string[];
+  cwd: string;
+  wsl: boolean;
+}
+
+/** Runner：远程触发脚本任务配置 */
+export interface RunnerConfig {
+  enabled: boolean;
+  scriptPath: string;
+  shell: string;
+  maxLogBytes: number;
+}
+
+/** Blog：static-gallary-generator 构建触发配置 */
+export interface BlogConfig {
+  enabled: boolean;
+  scriptPath: string;
+  shell: string;
+  maxLogBytes: number;
+}
+
+/** 时间源（Clock 应用）配置 */
+export interface TimeConfig {
+  timeZone: string;
+  ntpHost: string;
+  ntpEnabled: boolean;
+}
+
+/** 登录审计日志配置 */
+export interface AuditConfig {
+  enabled: boolean;
+  dir: string;
+  retentionDays: number;
+  maxEntries: number;
+  bruteThreshold: number;
+  bruteWindowMinutes: number;
+  dedupeSec: number;
+}
+
+/** 编辑器草稿配置 */
+export interface DraftsConfig {
+  dir: string;
+  maxEntries: number;
+  retentionDays: number;
+}
+
+/** 压缩 / 解压（Files）配置 */
+export interface ArchiveConfig {
+  tarPath: string;
+  unzipPath: string;
+  zipPath: string;
+}
+
+/** 网络挂载（Files 的 SMB / WebDAV）配置 */
+export interface MountsConfig {
+  dir: string;
+  autoMount: boolean;
+  timeoutMs: number;
+}
+
+/** Printer：CUPS 打印机与任务监控配置 */
+export interface PrinterConfig {
+  enabled: boolean;
+  interval: number;
+  historyLimit: number;
+  historyInterval: number;
+  probe: string;
+  usbIds: string[];
+}
+
+/** Hermes 聊天代理配置 */
+export interface HermesConfig {
+  enabled: boolean;
+  baseUrl: string;
+  apiKey: string;
+  apiServerKey: string;
+  model: string;
+  timeoutMs: number;
+}
+
+/** 大模型用量 Dashboard 配置 */
+export interface UsageConfig {
+  enabled: boolean;
+  deepseekKey: string;
+  deepseekBaseUrl: string;
+  zaiKey: string;
+  zaiBaseUrl: string;
+  envFile: string;
+  timeoutMs: number;
+}
+
+/** 财务账本（Ledger）配置 */
+export interface LedgerConfig {
+  enabled: boolean;
+  dbPath: string;
+  maxImportBytes: number;
+  busyTimeoutMs: number;
+  backupDir: string;
+  backupKeep: number;
+  maxBackupBytes: number;
+  autoBackupOnImport: boolean;
+}
+
+/** 顶层配置：所有可配置项集中于此，由下面的环境变量解析逐项构造 */
+export interface AppConfig {
+  port: number;
+  host: string;
+  password: string;
+  username: string;
+  basePath: string;
+  diskMounts: string[];
+  collectInterval: number;
+  dockerInterval: number;
+  processInterval: number;
+  processTopN: number;
+  terminal: TerminalConfig;
+  runner: RunnerConfig;
+  blog: BlogConfig;
+  time: TimeConfig;
+  audit: AuditConfig;
+  drafts: DraftsConfig;
+  archive: ArchiveConfig;
+  mounts: MountsConfig;
+  printer: PrinterConfig;
+  hermes: HermesConfig;
+  usage: UsageConfig;
+  ledger: LedgerConfig;
+}
+
+/* 项目根目录：.env / dist / data / bank-ledger / scripts 均以根目录定位。
+   不能写死 __dirname 的层级——dev/测试经 tsx 直跑源码时 __dirname 为 <root>/server，
+   build 后 node 跑产物时为 <root>/dist/server，两者差一级。改为从 __dirname 逐级向上
+   查找含 package.json(name=watchdog-os) 的目录，两种场景都收敛到同一项目根。 */
+function findRootDir(start: string): string {
+  let dir = start;
+  for (;;) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as { name?: string };
+      if (pkg.name === 'watchdog-os') return dir;
+    } catch { /* 该级无 package.json 或解析失败：继续向上 */ }
+    const parent = path.dirname(dir);
+    if (parent === dir) return start; // 兜底：找不到就退回起点（不应发生）
+    dir = parent;
+  }
+}
+const ROOT_DIR: string = findRootDir(__dirname);
 
 /* .env 加载（零依赖）：写入 process.env，不覆盖已有环境变量 */
-function loadEnv() {
+function loadEnv(): void {
   try {
     const txt = fs.readFileSync(path.join(ROOT_DIR, '.env'), 'utf8');
     for (const line of txt.split('\n')) {
@@ -32,13 +183,13 @@ loadEnv();
  * 就把配置清零（原先各分支判断不一致，PORT 甚至可能被写成 NaN）。 */
 
 /** 取字符串；未设置或空串回退默认值 */
-function envStr(name, def) {
+function envStr(name: string, def: string): string {
   const v = process.env[name];
   return v == null || v === '' ? def : v;
 }
 
 /** 取整数；非法值 [warn] 并回退默认值（避免 NaN 静默流入配置） */
-function envInt(name, def) {
+function envInt(name: string, def: number): number {
   const raw = process.env[name];
   if (raw == null || raw.trim() === '') return def;
   const n = parseInt(raw.trim(), 10);
@@ -50,14 +201,14 @@ function envInt(name, def) {
 }
 
 /** 取布尔；真值沿用项目既有语义：1 / true / yes / on */
-function envBool(name, def) {
+function envBool(name: string, def: boolean): boolean {
   const raw = process.env[name];
   if (raw == null || raw.trim() === '') return def;
   return ['1', 'true', 'yes', 'on'].includes(raw.trim().toLowerCase());
 }
 
 /** 取整数并收敛到 [min, max]；超出范围时 [warn]（审计日志保留期 / 阈值等参数不允许多少都行） */
-function envClampedInt(name, def, min, max) {
+function envClampedInt(name: string, def: number, min: number, max: number): number {
   const n = envInt(name, def);
   const clamped = Math.min(Math.max(n, min), max);
   if (clamped !== n) {
@@ -67,12 +218,12 @@ function envClampedInt(name, def, min, max) {
 }
 
 /** 取 JSON 字符串数组（用于 TTYD_ARGS / DISK_MOUNTS）；解析失败 [warn] 并回退默认值 */
-function envJsonArray(name, def) {
+function envJsonArray(name: string, def: string[]): string[] {
   const raw = process.env[name];
   if (raw == null || raw.trim() === '') return def;
   try {
-    const parsed = JSON.parse(raw.trim());
-    if (Array.isArray(parsed)) return parsed.map((s) => String(s).trim()).filter(Boolean);
+    const parsed: unknown = JSON.parse(raw.trim());
+    if (Array.isArray(parsed)) return parsed.map((s: unknown) => String(s).trim()).filter(Boolean);
     console.warn(`[warn] ${name} 不是 JSON 数组，回退默认 ${JSON.stringify(def)}`);
   } catch {
     console.warn(`[warn] ${name} JSON 解析失败，回退默认 ${JSON.stringify(def)}`);
@@ -80,7 +231,7 @@ function envJsonArray(name, def) {
   return def;
 }
 
-const cfg = {
+const cfg: AppConfig = {
   /* 服务 */
   port: envInt('PORT', 3000),
   host: envStr('HOST', '0.0.0.0'),
@@ -220,7 +371,7 @@ if (!cfg.password) {
 }
 
 /* basePath 规范化：必须以 / 开头，去除末尾 /（根路径保留为 '/'） */
-let BASE = String(cfg.basePath || '/').trim();
+let BASE: string = String(cfg.basePath || '/').trim();
 if (!BASE.startsWith('/')) BASE = '/' + BASE;
 if (BASE.length > 1 && BASE.endsWith('/')) BASE = BASE.slice(0, -1);
 cfg.basePath = BASE;
@@ -230,16 +381,16 @@ if (!Array.isArray(cfg.diskMounts) || cfg.diskMounts.length === 0) {
   cfg.diskMounts = os.platform() === 'win32' ? [process.cwd().slice(0, 3)] : ['/'];
 }
 
-const COOKIE_NAME = 'sp_token';
+const COOKIE_NAME: string = 'sp_token';
 /* 设备 ID Cookie（JS 可读，仅标识设备、非凭据）：记住密码会话用它派生设备指纹并绑定 JWT。
    前端在首屏渲染前同步写入，跨登录/登出保留，不参与鉴权旁路。 */
-const DEVICE_COOKIE_NAME = 'sp_did';
+const DEVICE_COOKIE_NAME: string = 'sp_did';
 
 /* JWT 签名密钥（HS256，零依赖）：独立于访问密码，必须显式配置。
    与密码解耦的原因：旧的 sha256('sysprobe::jwt::' + 密码) 派生方式下，
    任何一个泄露的 token 都能被用来离线反推密码，且弱口令可直接伪造任意会话。
    要求 ≥32 字节，把弱密钥挡在启动阶段（可用 `openssl rand -hex 32` 生成）。 */
-const JWT_SECRET = envStr('JWT_SECRET', '');
+const JWT_SECRET: string = envStr('JWT_SECRET', '');
 if (Buffer.byteLength(JWT_SECRET, 'utf8') < 32) {
   console.error(
     '[fatal] JWT 签名密钥未配置或过短：请在项目根目录 .env 或环境变量的 JWT_SECRET 中' +
@@ -250,10 +401,10 @@ if (Buffer.byteLength(JWT_SECRET, 'utf8') < 32) {
 
 /* token 有效期（秒）：JWT_EXPIRES_IN 配置，clamp 到[300, 2592000]（5 分钟 ~ 30 天），
    非法值回退默认 24h。签发处 exp=iat+JWT_EXPIRES 与 Cookie Max-Age 同源，改这里即两者同步生效。 */
-const JWT_EXPIRES_DEFAULT = 86400;
-const JWT_EXPIRES_MIN = 300;
-const JWT_EXPIRES_MAX = 2592000;
-const JWT_EXPIRES = (() => {
+const JWT_EXPIRES_DEFAULT: number = 86400;
+const JWT_EXPIRES_MIN: number = 300;
+const JWT_EXPIRES_MAX: number = 2592000;
+const JWT_EXPIRES: number = (() => {
   const raw = process.env.JWT_EXPIRES_IN;
   const parsed = parseInt(raw || '', 10);
   if (!Number.isFinite(parsed) || parsed <= 0) {
@@ -271,8 +422,8 @@ const JWT_EXPIRES = (() => {
 
 /* 记住密码会话有效期（秒）：勾选后签发 7 天有效的 token，绑定设备指纹。
    与 JWT_EXPIRES 同源：exp=iat+REMEMBER_EXPIRES_IN，Cookie Max-Age 亦取此值。 */
-const REMEMBER_EXPIRES_DEFAULT = 604800; // 7 天
-const REMEMBER_EXPIRES = (() => {
+const REMEMBER_EXPIRES_DEFAULT: number = 604800; // 7 天
+const REMEMBER_EXPIRES: number = (() => {
   const raw = process.env.REMEMBER_EXPIRES_IN;
   const parsed = parseInt(raw || '', 10);
   if (!Number.isFinite(parsed) || parsed <= 0) {
@@ -293,7 +444,7 @@ const REMEMBER_EXPIRES = (() => {
      这样 Nginx 配了 TLS 就自动收紧，而内网纯 HTTP 部署不会因 Secure Cookie 被浏览器丢弃而全面 401。
    - always：恒附加（仅在确定全站 HTTPS 时用）
    - never：恒不附加 */
-const COOKIE_SECURE_MODE = (() => {
+const COOKIE_SECURE_MODE: 'always' | 'never' | 'auto' = (() => {
   const v = envStr('COOKIE_SECURE', 'auto').trim().toLowerCase();
   if (['1', 'true', 'yes', 'on', 'always'].includes(v)) return 'always';
   if (['0', 'false', 'no', 'off', 'never'].includes(v)) return 'never';
@@ -303,35 +454,37 @@ const COOKIE_SECURE_MODE = (() => {
 
 /* WebSocket Origin 白名单（PUBLIC_ORIGIN）：逗号分隔多值，规范化小写并去尾部 /。
    空数组表示「仅同源」（由 router.js 的 originAllowed 按请求 Host 推导）。 */
-const ORIGIN_ALLOW_LIST = envStr('PUBLIC_ORIGIN', '')
+const ORIGIN_ALLOW_LIST: string[] = envStr('PUBLIC_ORIGIN', '')
   .split(',')
   .map((s) => s.trim().replace(/\/+$/, '').toLowerCase())
   .filter(Boolean);
 
-/* 静态目录：只服务 SPA 构建产物 dist/（旧版零依赖前端已移除）。
-   dist/ 不存在时不静默降级，由 static.js 的 serveIndex 返回 503 + 构建提示。 */
-const DIST_DIR = path.join(ROOT_DIR, 'dist');
-const PUBLIC_DIR = DIST_DIR;
+/* 静态目录：只服务 SPA 构建产物 dist/client/（旧版零依赖前端已移除）。
+   前端产物在 dist/client，后端产物在 dist/server（不会被静态服务暴露）。
+   dist/client 不存在时不静默降级，由 static.js 的 serveIndex 返回 503 + 构建提示。 */
+const DIST_DIR: string = path.join(ROOT_DIR, 'dist');
+const PUBLIC_DIR: string = path.join(DIST_DIR, 'client');
 
 /* 财务账本路径：库默认复用 Python 工具链产出的 bank-ledger/ledger.db；
    备份默认放用户主目录（.gitignore 已整目录忽略 bank-ledger，备份不进版本控制）。 */
-function expandHome(p) {
+function expandHome(p: string): string {
   if (!p) return p;
   if (p === '~' || p === '~/') return os.homedir();
   if (p.startsWith('~/') || p.startsWith('~\\')) return path.join(os.homedir(), p.slice(2));
   return p;
 }
-const LEDGER_DIR = path.join(ROOT_DIR, 'bank-ledger');
-const LEDGER_DB_PATH = path.resolve(expandHome(cfg.ledger.dbPath) || path.join(LEDGER_DIR, 'ledger.db'));
-const LEDGER_BACKUP_DIR = path.resolve(
+const LEDGER_DIR: string = path.join(ROOT_DIR, 'bank-ledger');
+const LEDGER_DB_PATH: string = path.resolve(expandHome(cfg.ledger.dbPath) || path.join(LEDGER_DIR, 'ledger.db'));
+const LEDGER_BACKUP_DIR: string = path.resolve(
   expandHome(cfg.ledger.backupDir) || path.join(os.homedir(), '.watchdog-os', 'ledger-backups')
 );
 
 /* 网络挂载父目录：每个连接的挂载点为 <MOUNTS_DIR>/<id>。该目录会被并入 fs.js 的
    FS_ROOTS 白名单，故必须与用户数据同属服务进程可写位置；默认 ~/.watchdog-os/mounts。 */
-const MOUNTS_DIR = path.resolve(expandHome(cfg.mounts.dir) || path.join(os.homedir(), '.watchdog-os', 'mounts'));
+const MOUNTS_DIR: string = path.resolve(expandHome(cfg.mounts.dir) || path.join(os.homedir(), '.watchdog-os', 'mounts'));
 
-module.exports = {
+export {
+  ROOT_DIR,
   MOUNTS_DIR,
   cfg,
   BASE,

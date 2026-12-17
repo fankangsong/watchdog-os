@@ -10,70 +10,95 @@
  *  - 失败保留上一次成功的偏差（仍按 NTP 来源），从未成功则回退系统时间；
  *  - NTP_ENABLED=false 时完全不发网络请求（测试/离线部署用）。
  */
-'use strict';
-
-const dgram = require('dgram');
-const { cfg } = require('../config');
+import * as dgram from 'node:dgram';
+import { cfg } from '../config';
 
 /** 1900-01-01 到 1970-01-01 的秒数（NTP 时间戳以 1900 为纪元） */
-const NTP_EPOCH_OFFSET_SEC = 2208988800;
-const NTP_PORT = 123;
-const QUERY_TIMEOUT_MS = 2000;
-const SYNC_INTERVAL_MS = 5 * 60 * 1000;
-const RETRY_INTERVAL_MS = 60 * 1000;
+const NTP_EPOCH_OFFSET_SEC: number = 2208988800;
+const NTP_PORT: number = 123;
+const QUERY_TIMEOUT_MS: number = 2000;
+const SYNC_INTERVAL_MS: number = 5 * 60 * 1000;
+const RETRY_INTERVAL_MS: number = 60 * 1000;
 /** 超过这个偏移量的结果视为异常（5 年），避免坏包把时钟带偏 */
-const MAX_PLAUSIBLE_OFFSET_MS = 5 * 365 * 24 * 3600 * 1000;
+const MAX_PLAUSIBLE_OFFSET_MS: number = 5 * 365 * 24 * 3600 * 1000;
+
+/** NTP 报文中写入的 64 位时间戳（以 1900 为纪元） */
+export interface NtpTimestamp {
+  sec: number;
+  frac: number;
+}
+
+/** 单次 NTP 查询结果 */
+export interface NtpQueryResult {
+  offset: number;
+  delay: number;
+  stratum: number;
+}
+
+/** GET /api/time 的时间来源 */
+export type TimeSource = 'system' | 'ntp';
+
+/** GET /api/time 的响应体：权威 UTC 毫秒 + 校时元数据（NTP 快照接口） */
+export interface TimeSnapshot {
+  nowMs: number;
+  timeZone: string;
+  source: TimeSource;
+  offsetMs: number;
+  delayMs: number | null;
+  stratum: number | null;
+  syncedAt: string | null;
+}
 
 /* ---------- 时区 ---------- */
-function resolveTimeZone(tz) {
+function resolveTimeZone(tz: string | undefined): string {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return tz;
+    return tz as string;
   } catch {
     if (tz) console.warn(`[time] TIME_ZONE="${tz}" 不是合法 IANA 时区，回退 Asia/Shanghai`);
     return 'Asia/Shanghai';
   }
 }
-const TIME_ZONE = resolveTimeZone(cfg.time.timeZone);
+const TIME_ZONE: string = resolveTimeZone(cfg.time.timeZone);
 
 /* ---------- 校时状态 ---------- */
-let offsetMs = 0;
-let delayMs = null;
-let stratum = null;
-let syncedAt = null;
-let source = 'system';
-let timer = null;
-let inFlight = false;
+let offsetMs: number = 0;
+let delayMs: number | null = null;
+let stratum: number | null = null;
+let syncedAt: number | null = null;
+let source: TimeSource = 'system';
+let timer: NodeJS.Timeout | null = null;
+let inFlight: boolean = false;
 
-function schedule(ms) {
+function schedule(ms: number): void {
   if (timer) clearTimeout(timer);
   timer = setTimeout(syncOnce, ms);
   // 校时定时器不应单独撑住事件循环（服务本身由 HTTP server 撑着）
   if (typeof timer.unref === 'function') timer.unref();
 }
 
-function msToNtp(ms) {
+function msToNtp(ms: number): NtpTimestamp {
   const sec = Math.floor(ms / 1000) + NTP_EPOCH_OFFSET_SEC;
   const frac = Math.round((ms % 1000) / 1000 * 0x100000000);
   return { sec, frac };
 }
 
-function ntpToMs(buf, at) {
+function ntpToMs(buf: Buffer, at: number): number {
   const sec = buf.readUInt32BE(at) - NTP_EPOCH_OFFSET_SEC;
   const frac = buf.readUInt32BE(at + 4);
   return sec * 1000 + Math.round(frac / 0x100000000 * 1000);
 }
 
 /** 发一次 NTP 查询，resolve { offset, delay, stratum } */
-function queryNtp() {
+function queryNtp(): Promise<NtpQueryResult> {
   return new Promise((resolve, reject) => {
-    let socket;
-    let watchdogGuard = null;
+    let socket: dgram.Socket | undefined;
+    let watchdogGuard: NodeJS.Timeout | null = null;
     let done = false;
-    const finish = (fn, value) => {
+    const finish = <T>(fn: (value: T) => void, value: T): void => {
       if (done) return;
       done = true;
-      clearTimeout(watchdogGuard);
+      if (watchdogGuard) clearTimeout(watchdogGuard);
       try { if (socket) socket.close(); } catch { /* socket 可能已关闭 */ }
       fn(value);
     };
@@ -95,7 +120,7 @@ function queryNtp() {
       finish(reject, new Error(`NTP ${cfg.time.ntpHost} 超时（${QUERY_TIMEOUT_MS}ms）`));
     }, QUERY_TIMEOUT_MS);
 
-    socket.once('message', (res) => {
+    socket.once('message', (res: Buffer) => {
       if (res.length < 48) {
         return finish(reject, new Error('NTP 响应报文过短'));
       }
@@ -111,10 +136,10 @@ function queryNtp() {
       }
       finish(resolve, { offset, delay, stratum: res[1] });
     });
-    socket.once('error', (e) => finish(reject, e));
+    socket.once('error', (e: Error) => finish(reject, e));
 
     try {
-      socket.send(req, NTP_PORT, cfg.time.ntpHost, (err) => {
+      socket.send(req, NTP_PORT, cfg.time.ntpHost, (err: Error | null) => {
         if (err) finish(reject, err);
       });
     } catch (e) {
@@ -123,7 +148,7 @@ function queryNtp() {
   });
 }
 
-async function syncOnce() {
+async function syncOnce(): Promise<void> {
   if (inFlight) return;
   inFlight = true;
   try {
@@ -138,10 +163,11 @@ async function syncOnce() {
       `delay=${delayMs.toFixed(1)}ms stratum=${stratum}`
     );
     schedule(SYNC_INTERVAL_MS);
-  } catch (e) {
+  } catch (e: unknown) {
     // 保留上次成功的 offset；从未成功则 offset 仍为 0（即系统时间）
+    const err = e as { message?: unknown };
     source = syncedAt ? 'ntp' : 'system';
-    console.warn(`[time] NTP 校时失败（${(e && e.message) || e}），${syncedAt ? '沿用上次结果' : '回退系统时间'}`);
+    console.warn(`[time] NTP 校时失败（${(err && err.message) || e}），${syncedAt ? '沿用上次结果' : '回退系统时间'}`);
     schedule(RETRY_INTERVAL_MS);
   } finally {
     inFlight = false;
@@ -149,7 +175,7 @@ async function syncOnce() {
 }
 
 /** 在 HTTP 监听建立后调用；失败只 warn，绝不影响主服务 */
-function startTimeSync() {
+export function startTimeSync(): void {
   if (!cfg.time.ntpEnabled) {
     console.log('[time] NTP 校时已禁用（NTP_ENABLED=false），使用系统时间');
     return;
@@ -157,13 +183,14 @@ function startTimeSync() {
   console.log(`[time] NTP 校时启动：host=${cfg.time.ntpHost} 时区=${TIME_ZONE}`);
   try {
     syncOnce();
-  } catch (e) {
-    console.warn('[time] NTP 校时启动异常（不影响其他接口）:', (e && e.message) || e);
+  } catch (e: unknown) {
+    const err = e as { message?: unknown };
+    console.warn('[time] NTP 校时启动异常（不影响其他接口）:', (err && err.message) || e);
   }
 }
 
 /** GET /api/time 的响应体：权威 UTC 毫秒 + 校时元数据 */
-function getTimeSnapshot() {
+export function getTimeSnapshot(): TimeSnapshot {
   return {
     nowMs: Date.now() + offsetMs,
     timeZone: TIME_ZONE,
@@ -174,5 +201,3 @@ function getTimeSnapshot() {
     syncedAt: syncedAt ? new Date(syncedAt).toISOString() : null,
   };
 }
-
-module.exports = { startTimeSync, getTimeSnapshot };

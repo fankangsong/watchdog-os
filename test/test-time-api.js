@@ -27,7 +27,7 @@ function ok(name, cond, extra = '') {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+const child = spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
   cwd: ROOT,
   env: {
     ...process.env,

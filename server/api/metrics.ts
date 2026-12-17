@@ -6,18 +6,159 @@
  */
 'use strict';
 
-const https = require('https'); // 仅 fetchWanIp 使用（公网 IP 查询走 HTTPS）
-const fsp = require('fs').promises;
-const os = require('os');
-const path = require('path');
-const { cfg } = require('../config');
-const { runCmd } = require('../lib/http');
+import * as https from 'https'; // 仅 fetchWanIp 使用（公网 IP 查询走 HTTPS）
+import * as fsp from 'fs/promises';
+import * as os from 'os';
+import * as path from 'path';
+import type { IncomingMessage } from 'http';
+import { cfg } from '../config';
+import { runCmd } from '../lib/http';
 
 const IS_LINUX = os.platform() === 'linux';
 
-function readCpuTimes() {
+/* ---------- 数据形状（就近声明，编译期擦除） ---------- */
+
+/** CPU 占用快照：usage 为整机百分比，cores 为每核百分比 */
+export interface CpuUsage {
+  usage: number;
+  cores: number[];
+  loadavg: number[] | null;
+}
+
+/** CPU 单次采样的累计时间（用于前后两次差值折算占用率） */
+interface CpuTimes {
+  idle: number;
+  total: number;
+}
+
+/** readCpuTimes() 的返回：每核累计时间 + 全机合计 */
+interface CpuTimesSnapshot {
+  cores: CpuTimes[];
+  idle: number;
+  total: number;
+}
+
+/** 内存占用快照（total/used/free 单位字节） */
+export interface MemInfo {
+  total: number;
+  used: number;
+  free: number;
+  usagePct: number;
+}
+
+/** Swap 占用快照（total/used 单位字节） */
+export interface SwapInfo {
+  total: number;
+  used: number;
+  usagePct: number;
+}
+
+/** 单个温度探头 */
+export interface TempInfo {
+  label: string;
+  temp: number;
+}
+
+/** 单个磁盘挂载点占用 */
+export interface DiskInfo {
+  mount: string;
+  total: number;
+  free: number;
+  used: number;
+  usagePct: number;
+  error?: string;
+}
+
+/** docker ps / docker stats 合并后的单个容器 */
+export interface DockerContainerInfo {
+  id: string;
+  name: string;
+  image: string;
+  status: string;
+  cpu?: string;
+  mem?: string;
+  memPct?: string;
+  net?: string;
+  block?: string;
+  pids?: string;
+}
+
+/** Docker 采集结果 */
+export interface DockerInfo {
+  available: boolean;
+  containers: DockerContainerInfo[];
+  error?: string;
+}
+
+/** 单个进程条目 */
+export interface ProcessInfo {
+  pid: number;
+  user: string;
+  cpuPct: number;
+  memPct: number;
+  mem: number;
+  etime: string;
+  cmd: string;
+}
+
+/** 进程列表采集结果 */
+export interface ProcessesInfo {
+  available: boolean;
+  list: ProcessInfo[];
+  total?: number | null;
+  error?: string;
+}
+
+/** 一次 CPU / 内存采样点（state.history 最近 120 个点） */
+export interface MetricsSnapshot {
+  t: number;
+  cpu: number;
+  mem: number;
+}
+
+/** 主机静态信息 + 动态 IP（IP 由后台异步填充） */
+interface HostInfo {
+  hostname: string;
+  platform: string;
+  release: string;
+  arch: string;
+  cpuModel: string;
+  cpuCount: number;
+  totalMem: number;
+  uptime: number;
+  lanIp: string[];
+  wanIp: string | null;
+}
+
+/** 打印机采集快照（字段由 printer 模块填充，这里仅描述共享 state 中的容器形状） */
+export interface PrinterState {
+  available?: boolean;
+  printers?: unknown[];
+  activeJobs?: unknown[];
+  history?: unknown[];
+  error?: string;
+  collectedAt?: number;
+  [key: string]: unknown;
+}
+
+/** 完整 state 快照形状（/api/metrics 原样返回） */
+export interface SystemState {
+  cpu: CpuUsage;
+  mem: MemInfo | null;
+  swap: SwapInfo | null;
+  temps: TempInfo[];
+  disks: DiskInfo[];
+  docker: DockerInfo;
+  processes: ProcessesInfo;
+  printer: PrinterState;
+  history: MetricsSnapshot[];
+  host: HostInfo;
+  collectedAt: number | null;
+}
+
+function readCpuTimes(): CpuTimesSnapshot {
   const cpus = os.cpus();
-  const cores = cpus.map((c) => {
+  const cores: CpuTimes[] = cpus.map((c) => {
     const t = c.times;
     return { idle: t.idle, total: t.user + t.nice + t.sys + t.idle + t.irq };
   });
@@ -28,16 +169,16 @@ function readCpuTimes() {
   };
 }
 
-let prevCpu = null;
-function sampleCpu() {
+let prevCpu: CpuTimesSnapshot | null = null;
+function sampleCpu(): CpuUsage {
   const snap = readCpuTimes();
-  const out = { usage: 0, cores: [], loadavg: IS_LINUX ? os.loadavg() : null };
+  const out: CpuUsage = { usage: 0, cores: [], loadavg: IS_LINUX ? os.loadavg() : null };
   if (prevCpu) {
     const dt = snap.total - prevCpu.total;
     const di = snap.idle - prevCpu.idle;
     if (dt > 0) out.usage = +(((dt - di) / dt) * 100).toFixed(1);
     out.cores = snap.cores.map((c, i) => {
-      const p = prevCpu.cores[i];
+      const p = prevCpu!.cores[i];
       if (!p) return 0;
       const d = c.total - p.total;
       return d > 0 ? +(((d - (c.idle - p.idle)) / d) * 100).toFixed(1) : 0;
@@ -49,24 +190,24 @@ function sampleCpu() {
   return out;
 }
 
-async function readMem() {
+async function readMem(): Promise<{ mem: MemInfo; swap: SwapInfo | null }> {
   if (IS_LINUX) {
     try {
       const txt = await fsp.readFile('/proc/meminfo', 'utf8');
-      const info = {};
+      const info: Record<string, number> = {};
       for (const line of txt.split('\n')) {
         const m = line.match(/^(\w+):\s+(\d+)/);
         if (m) info[m[1]] = +m[2] * 1024; // kB -> B
       }
       const total = info.MemTotal || 0;
       const available = info.MemAvailable != null ? info.MemAvailable : info.MemFree || 0;
-      const mem = {
+      const mem: MemInfo = {
         total,
         used: total - available,
         free: available,
         usagePct: total ? +(((total - available) / total) * 100).toFixed(1) : 0,
       };
-      let swap = null;
+      let swap: SwapInfo | null = null;
       if (info.SwapTotal > 0) {
         const sUsed = info.SwapTotal - (info.SwapFree || 0);
         swap = {
@@ -91,8 +232,8 @@ async function readMem() {
   };
 }
 
-async function readTemps() {
-  const temps = [];
+async function readTemps(): Promise<TempInfo[]> {
+  const temps: TempInfo[] = [];
   if (IS_LINUX) {
     try {
       // 优先 hwmon（含 CPU/主板等带标签的温度）
@@ -148,8 +289,8 @@ async function readTemps() {
   return temps;
 }
 
-async function readDisks() {
-  const disks = [];
+async function readDisks(): Promise<DiskInfo[]> {
+  const disks: DiskInfo[] = [];
   for (const mount of cfg.diskMounts) {
     try {
       const s = await fsp.statfs(mount);
@@ -171,14 +312,14 @@ async function readDisks() {
   return disks;
 }
 
-async function readDocker() {
+async function readDocker(): Promise<DockerInfo> {
   const psOut = await runCmd('docker', [
     'ps', '--format', '{{.ID}}|{{.Names}}|{{.Image}}|{{.Status}}',
   ]);
   if (psOut === null) {
     return { available: false, containers: [], error: 'Docker command unavailable or no permission' };
   }
-  const containers = psOut
+  const containers: DockerContainerInfo[] = psOut
     .trim()
     .split('\n')
     .filter(Boolean)
@@ -190,7 +331,7 @@ async function readDocker() {
     'stats', '--no-stream', '--format',
     '{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}|{{.MemPerc}}|{{.NetIO}}|{{.BlockIO}}|{{.PIDs}}',
   ]);
-  const statsMap = {};
+  const statsMap: Record<string, { cpu: string; mem: string; memPct: string; net: string; block: string; pids: string }> = {};
   if (statsOut) {
     for (const l of statsOut.trim().split('\n').filter(Boolean)) {
       const [name, cpu, mem, memPct, net, block, pids] = l.split('|');
@@ -205,18 +346,18 @@ async function readDocker() {
 
 /* ---------------- 进程列表 ---------------- */
 const CORE_COUNT = Math.max(1, os.cpus().length);
-let prevProcCpu = {}; // pid -> 累计 CPU 秒（Windows 增量计算用）
+let prevProcCpu: Record<number, number> = {}; // pid -> 累计 CPU 秒（Windows 增量计算用）
 let prevProcAt = 0;
 
-async function readProcesses() {
-  const topN = Math.max(1, parseInt(cfg.processTopN, 10) || 50);
+async function readProcesses(): Promise<ProcessesInfo> {
+  const topN = Math.max(1, parseInt(String(cfg.processTopN), 10) || 50);
   if (IS_LINUX) {
     // ps 直接输出累计 CPU%，按其排序
     const out = await runCmd('ps', [
       '-eo', 'pid,user,pcpu,pmem,rss,etime,args', '--sort=-pcpu', '--no-headers',
     ]);
     if (out === null) return { available: false, list: [], error: 'ps command unavailable' };
-    const list = [];
+    const list: ProcessInfo[] = [];
     for (const line of out.split('\n')) {
       const m = line.match(/^\s*(\d+)\s+(\S+)\s+([\d.]+)\s+([\d.]+)\s+(\d+)\s+(\S+)\s*(.*)$/);
       if (!m) continue;
@@ -246,8 +387,8 @@ async function readProcesses() {
   if (out === null) return { available: false, list: [], error: 'PowerShell process query failed' };
   const now = Date.now();
   const dtSec = prevProcAt ? Math.max(1, (now - prevProcAt) / 1000) : 0;
-  const cur = {};
-  const list = [];
+  const cur: Record<number, number> = {};
+  const list: ProcessInfo[] = [];
   const totalMem = os.totalmem() || 1;
   for (const line of out.split('\n')) {
     const parts = line.trim().split('|');
@@ -281,8 +422,8 @@ async function readProcesses() {
 /* ---------------- 状态快照与后台采样 ---------------- */
 
 /* 局域网 IPv4 列表（排除回环与内部地址） */
-function getLanIps() {
-  const list = [];
+function getLanIps(): string[] {
+  const list: string[] = [];
   const nifs = os.networkInterfaces();
   for (const name of Object.keys(nifs || {})) {
     for (const n of nifs[name] || []) {
@@ -293,22 +434,22 @@ function getLanIps() {
 }
 
 /* 公网 IP 候选端点（依次尝试，取第一个可用） */
-const WAN_IP_ENDPOINTS = [
+const WAN_IP_ENDPOINTS: string[] = [
   'https://api.ipify.org',
   'https://icanhazip.com',
   'https://ipinfo.io/ip',
 ];
 
 /* 公网 IP：成功才写入，全部失败则静默等待下次重试 */
-function fetchWanIp() {
+function fetchWanIp(): void {
   let idx = 0;
-  const tryNext = () => {
+  const tryNext = (): void => {
     if (idx >= WAN_IP_ENDPOINTS.length) return;
     const url = WAN_IP_ENDPOINTS[idx++];
-    const req = https.get(url, { timeout: 6000 }, (res) => {
+    const req = https.get(url, { timeout: 6000 }, (res: IncomingMessage) => {
       let body = '';
       res.setEncoding('utf8');
-      res.on('data', (c) => {
+      res.on('data', (c: string) => {
         body += c;
         if (body.length > 64) req.destroy();
       });
@@ -324,7 +465,7 @@ function fetchWanIp() {
   tryNext();
 }
 
-const state = {
+const state: SystemState = {
   cpu: { usage: 0, cores: [], loadavg: null },
   mem: null,
   swap: null,
@@ -349,7 +490,7 @@ const state = {
   collectedAt: null,
 };
 
-async function collectCore() {
+async function collectCore(): Promise<void> {
   state.cpu = sampleCpu();
   const m = await readMem();
   state.mem = m.mem;
@@ -364,7 +505,7 @@ async function collectCore() {
 }
 
 /** 启动全部后台采集定时器（入口调用一次；语义与原 server.js 模块加载期行为一致） */
-function startCollectTimers() {
+function startCollectTimers(): void {
   collectCore();
   setInterval(collectCore, Math.max(500, cfg.collectInterval));
   readTemps().then((t) => (state.temps = t));
@@ -384,4 +525,4 @@ function startCollectTimers() {
   }, 600000);
 }
 
-module.exports = { state, startCollectTimers };
+export { state, startCollectTimers };

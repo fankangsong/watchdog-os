@@ -72,7 +72,7 @@ function rawGet(hostPort, rawPath) {
     process.exit(0);
   }
 
-  const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  const child = spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
     env: {
       ...process.env,

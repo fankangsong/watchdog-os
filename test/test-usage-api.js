@@ -86,7 +86,7 @@ function startMock(port, mode) {
 }
 
 async function startServer(env) {
-  const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  const child = spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
     env: { ...process.env, PORT: String(PORT), PASSWORD, JWT_SECRET, BASE_PATH: '/', ...env },
     stdio: ['ignore', 'ignore', 'inherit'],

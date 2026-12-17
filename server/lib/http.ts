@@ -4,11 +4,12 @@
  */
 'use strict';
 
-const crypto = require('crypto');
-const { execFile } = require('child_process');
+import * as crypto from 'crypto';
+import { execFile } from 'child_process';
+import type { Req, Res, Cookies, ResponseBody } from '../types';
 
-function send(res, status, body, headers) {
-  const h = Object.assign({ 'Cache-Control': 'no-store' }, headers || {});
+function send(res: Res, status: number, body: ResponseBody, headers?: Record<string, string>): void {
+  const h: Record<string, string> = Object.assign({ 'Cache-Control': 'no-store' }, headers || {});
   if (typeof body === 'object' && !(body instanceof Buffer)) {
     h['Content-Type'] = 'application/json; charset=utf-8';
     body = JSON.stringify(body);
@@ -17,14 +18,14 @@ function send(res, status, body, headers) {
   res.end(body);
 }
 
-function redirect(res, location) {
+function redirect(res: Res, location: string): void {
   res.writeHead(302, { Location: location, 'Cache-Control': 'no-store' });
   res.end();
 }
 
 /** 解析 Cookie 为对象：单pair 的百分号解码失败时保留原始值，本函数保证不抛异常 */
-function parseCookies(req) {
-  const out = {};
+function parseCookies(req: Req): Cookies {
+  const out: Cookies = {};
   const raw = req.headers.cookie;
   if (!raw) return out;
   for (const pair of raw.split(';')) {
@@ -42,18 +43,18 @@ function parseCookies(req) {
   return out;
 }
 
-function safeEqual(a, b) {
+function safeEqual(a: unknown, b: unknown): boolean {
   const ba = Buffer.from(String(a));
   const bb = Buffer.from(String(b));
   if (ba.length !== bb.length) return false;
   return crypto.timingSafeEqual(ba, bb);
 }
 
-function readBody(req, limit = 4096) {
-  return new Promise((resolve, reject) => {
+function readBody(req: Req, limit = 4096): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
     let size = 0;
-    const chunks = [];
-    req.on('data', (c) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => {
       size += c.length;
       if (size > limit) return reject(new Error('body too large'));
       chunks.push(c);
@@ -63,12 +64,12 @@ function readBody(req, limit = 4096) {
   });
 }
 
-function runCmd(cmd, args, timeout = 8000) {
-  return new Promise((resolve) => {
+function runCmd(cmd: string, args: string[], timeout = 8000): Promise<string | null> {
+  return new Promise<string | null>((resolve) => {
     execFile(cmd, args, { timeout, windowsHide: true }, (err, stdout) => {
       resolve(err ? null : stdout);
     });
   });
 }
 
-module.exports = { send, redirect, parseCookies, safeEqual, readBody, runCmd };
+export { send, redirect, parseCookies, safeEqual, readBody, runCmd };

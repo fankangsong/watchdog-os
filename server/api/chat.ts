@@ -4,10 +4,25 @@
  */
 'use strict';
 
-const http = require('http');
-const https = require('https');
-const { cfg } = require('../config');
-const { send } = require('../lib/http');
+import * as http from 'http';
+import * as https from 'https';
+import type { IncomingMessage } from 'http';
+import { cfg } from '../config';
+import { send } from '../lib/http';
+import type { Req, Res, JsonObject } from '../types';
+
+/* ---------- 数据形状 ---------- */
+
+/** 聊天补全请求体（仅关心 model 注入；其余字段原样透传上游） */
+export interface ChatProxyRequest extends JsonObject {
+  model?: string;
+}
+
+/** Hermes 上游返回体（2xx JSON 收集后重序列化透传，字段由上游决定） */
+export interface HermesResult extends JsonObject {}
+
+/** Sessions API 子操作，由 router 的路径白名单解析后传入 */
+export type SessionKind = 'list' | 'meta' | 'messages' | 'delete';
 
 /** 会话 ID 白名单：仅字母数字开头的 id/uuid 形态，拒绝路径注入 */
 const SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -17,7 +32,7 @@ const SESSIONS_TIMEOUT_MS = 15000;
 /**
  * Sessions API 上游 Bearer：优先专用 apiServerKey（API_SERVER_KEY），为空回退 chat apiKey
  */
-function hermesAuthKey() {
+function hermesAuthKey(): string {
   return cfg.hermes.apiServerKey || cfg.hermes.apiKey;
 }
 
@@ -30,9 +45,9 @@ function hermesAuthKey() {
  *  - 超时 → 504；连接类错误（ECONNREFUSED 等）→ 503；上游 4xx/5xx → 原样透传
  *  - apiKey 仅用于构造上游 Authorization 头，不写入任何响应
  */
-function proxyHermesChat(req, res, bodyBuf) {
+function proxyHermesChat(req: Req, res: Res, bodyBuf: Buffer): void {
   const h = cfg.hermes;
-  let upstreamUrl;
+  let upstreamUrl: URL;
   try {
     upstreamUrl = new URL('/v1/chat/completions', h.baseUrl);
   } catch {
@@ -44,14 +59,14 @@ function proxyHermesChat(req, res, bodyBuf) {
   // model 处理：客户端未传时注入 config.model，传了则以客户端为准
   let payload = bodyBuf;
   try {
-    const j = JSON.parse(bodyBuf.toString('utf8') || '{}');
+    const j = JSON.parse(bodyBuf.toString('utf8') || '{}') as ChatProxyRequest;
     if (j && typeof j === 'object' && !j.model) {
       j.model = h.model;
       payload = Buffer.from(JSON.stringify(j), 'utf8');
     }
   } catch { /* 非 JSON 请求体原样透传，由上游报错并透传 */ }
 
-  const headers = {
+  const headers: Record<string, string | number> = {
     'Content-Type': 'application/json',
     'Content-Length': payload.length,
   };
@@ -73,12 +88,12 @@ function proxyHermesChat(req, res, bodyBuf) {
       headers,
       timeout: h.timeoutMs,
     },
-    (upRes) => {
+    (upRes: IncomingMessage) => {
       const status = upRes.statusCode || 502;
       // 上游 4xx/5xx：整体收集后原样透传状态码与 body
       if (status >= 400) {
-        const chunks = [];
-        upRes.on('data', (c) => chunks.push(c));
+        const chunks: Buffer[] = [];
+        upRes.on('data', (c: Buffer) => chunks.push(c));
         upRes.on('end', () => {
           send(res, status, Buffer.concat(chunks), {
             'Content-Type': upRes.headers['content-type'] || 'application/json; charset=utf-8',
@@ -88,7 +103,7 @@ function proxyHermesChat(req, res, bodyBuf) {
         return;
       }
       // 2xx：流式/非流式统一逐块 pipe（SSE 透传），透传上游 Content-Type 与会话 ID
-      const respHeaders = {
+      const respHeaders: Record<string, string> = {
         'Content-Type': upRes.headers['content-type'] || 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
       };
@@ -110,7 +125,7 @@ function proxyHermesChat(req, res, bodyBuf) {
     else res.destroy();
   });
   // 连接类错误（ECONNREFUSED / EHOSTUNREACH / ETIMEDOUT 等）→ 503
-  upReq.on('error', (e) => {
+  upReq.on('error', (e: Error) => {
     if (res.headersSent || res.writableEnded) {
       res.destroy();
       return;
@@ -130,10 +145,10 @@ function proxyHermesChat(req, res, bodyBuf) {
  *  - 上游 204/空 body → 规整 200 {ok:true}；2xx JSON 收集-重序列化透传；4xx/5xx 原样透传
  *  - 超时 → 504；连接类错误 → 503
  */
-function proxyHermesSessions(req, res, kind, id, search) {
+function proxyHermesSessions(req: Req, res: Res, kind: SessionKind, id: string | null, search: string): void {
   const h = cfg.hermes;
   const method = kind === 'delete' ? 'DELETE' : 'GET';
-  let upstreamUrl;
+  let upstreamUrl: URL;
   try {
     let path = '/api/sessions';
     if (id) path += `/${encodeURIComponent(id)}`;
@@ -144,7 +159,7 @@ function proxyHermesSessions(req, res, kind, id, search) {
   }
   const isHttps = upstreamUrl.protocol === 'https:';
   const lib = isHttps ? https : http;
-  const headers = {};
+  const headers: Record<string, string> = {};
   const authKey = hermesAuthKey();
   if (authKey) headers.Authorization = `Bearer ${authKey}`; // 仅构造上游头，不回写任何响应
 
@@ -158,10 +173,10 @@ function proxyHermesSessions(req, res, kind, id, search) {
       headers,
       timeout: SESSIONS_TIMEOUT_MS,
     },
-    (upRes) => {
+    (upRes: IncomingMessage) => {
       const status = upRes.statusCode || 502;
-      const chunks = [];
-      upRes.on('data', (c) => chunks.push(c));
+      const chunks: Buffer[] = [];
+      upRes.on('data', (c: Buffer) => chunks.push(c));
       upRes.on('end', () => {
         const body = Buffer.concat(chunks);
         // 上游鉴权失败 → 502（绝不透传 401，防误登出）
@@ -181,7 +196,7 @@ function proxyHermesSessions(req, res, kind, id, search) {
         // 2xx：JSON 重序列化透传（非法 JSON 原文透传，由前端适配器容错）
         let out = body.toString('utf8');
         try {
-          out = JSON.stringify(JSON.parse(out));
+          out = JSON.stringify(JSON.parse(out) as HermesResult);
         } catch {
           /* 保留原文 */
         }
@@ -199,7 +214,7 @@ function proxyHermesSessions(req, res, kind, id, search) {
     else res.destroy();
   });
   // 连接类错误（ECONNREFUSED / EHOSTUNREACH / ETIMEDOUT 等）→ 503
-  upReq.on('error', (e) => {
+  upReq.on('error', (e: Error) => {
     if (res.headersSent || res.writableEnded) {
       res.destroy();
       return;
@@ -209,4 +224,4 @@ function proxyHermesSessions(req, res, kind, id, search) {
   upReq.end();
 }
 
-module.exports = { proxyHermesChat, proxyHermesSessions };
+export { proxyHermesChat, proxyHermesSessions };

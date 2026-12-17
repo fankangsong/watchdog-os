@@ -38,7 +38,7 @@ async function waitPortFree() {
   }
 }
 function startServer(extra) {
-  return spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
     env: { ...process.env, PORT: String(PORT), PASSWORD, JWT_SECRET, BASE_PATH: '/', PRINTER_INTERVAL: '600000', TERMINAL_ENABLED: '0', ...extra },
     stdio: ['ignore', 'ignore', 'ignore'],
@@ -59,7 +59,8 @@ function post(url, H, body, raw) {
 }
 
 /* A. 进程内：命令拼装 + 入参校验（都在触达 CUPS 之前返回，不执行任何管理命令） */
-const { resumePrinter, controlPrinterJob, buildJobCommand } = require('../server/api/printer');
+require('tsx/cjs'); // 让 CJS 测试进程可直接 require 后端 .ts 源码
+const { resumePrinter, controlPrinterJob, buildJobCommand } = require('../server/api/printer.ts');
 async function unitTests() {
   ok('unit hold cmd', eq(buildJobCommand('hold', '42'), { cmd: 'lp', args: ['-i', '42', '-H', 'hold'] }));
   ok('unit resume cmd', eq(buildJobCommand('resume', '42'), { cmd: 'lp', args: ['-i', '42', '-H', 'resume'] }));

@@ -47,7 +47,7 @@ async function waitHealth() {
 
 /** 起一个服务实例；draftsEnv 覆盖草稿相关配置（重启清理测试用） */
 function startServer(draftsEnv = {}) {
-  return spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
     env: {
       ...process.env,
@@ -65,7 +65,12 @@ function startServer(draftsEnv = {}) {
 async function stopServer(child) {
   child.kill('SIGTERM');
   for (let i = 0; i < 50; i++) {
-    if (child.exitCode !== null || child.signalCode) return;
+    if (child.exitCode !== null || child.signalCode) break;
+    await sleep(100);
+  }
+  // tsx 启动/退出较慢：等端口真正释放，避免重启后 waitHealth 命中旧进程
+  for (let i = 0; i < 100; i++) {
+    try { await fetch(`${BASE}/api/health`); } catch { return; }
     await sleep(100);
   }
 }
@@ -257,7 +262,14 @@ function writeRawDraft(id, meta, content) {
     child = startServer({ DRAFT_RETENTION_DAYS: '30', DRAFT_MAX_ENTRIES: '3' });
     ok('server health after restart', await waitHealth());
 
-    const afterGc = await (await fetch(`${BASE}/api/drafts`, { headers: H })).json();
+    // startDrafts() 是 listen 后的 fire-and-forget 异步清理；tsx 启动时 health 可能先于清理完成，
+    // 轮询直到条目数收敛（<=3）再断言，避免竞态导致的偶发失败。
+    let afterGc;
+    for (let i = 0; i < 30; i++) {
+      afterGc = await (await fetch(`${BASE}/api/drafts`, { headers: H })).json();
+      if (afterGc.drafts.length <= 3) break;
+      await sleep(100);
+    }
     const ids = afterGc.drafts.map((d) => d.id);
     ok('expired draft pruned', !ids.includes('1'.repeat(40)), ids.length + ' left');
     ok('maxEntries enforced', ids.length === 3, String(ids.length));

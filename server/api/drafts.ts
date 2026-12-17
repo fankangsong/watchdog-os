@@ -11,27 +11,74 @@
  * 写 / 删按 path 寻址（编辑器手里只有 path），读取按 id（恢复对话框用列表返回的 id）。
  * 存储格式与原子性见 lib/drafts.js；进入本模块前 router 已完成 checkAuth。
  */
-'use strict';
+import type { Req, Res } from '../types';
+import { readBody, send } from '../lib/http';
+import { cfg } from '../config';
+import * as store from '../lib/drafts';
 
-const { readBody, send } = require('../lib/http');
-const { cfg } = require('../config');
-const store = require('../lib/drafts');
+/** 源文件当前状态（lib/drafts 的 diskState 返回值） */
+export interface DraftDiskState {
+  exists: boolean;
+  mtime: number | null;
+}
 
-const ID_PATH_RE = /^\/api\/drafts\/([0-9a-f]{40})$/;
+/** 草稿头部元数据（不含正文） */
+export interface DraftMeta {
+  path: string;
+  name: string;
+  size: number;
+  updatedAt: number;
+  baseMtime: number | null;
+}
+
+/** 草稿条目（列表 / 写入返回） */
+export interface DraftEntry extends DraftMeta {
+  id: string;
+}
+
+/** 列表条目：附源文件 disk 状态，不含正文 */
+export interface DraftWithDisk extends DraftEntry {
+  disk: DraftDiskState;
+}
+
+/** 单条草稿：含正文原文 */
+export interface DraftDetail extends DraftEntry {
+  content: string;
+}
+
+export interface DraftLimits {
+  maxBytes: number;
+  maxEntries: number;
+  retentionDays: number;
+}
+
+export interface DraftWriteInput {
+  path: string;
+  content: string;
+  baseMtime: number | null;
+}
+
+/** store.draftKey 的归一化结果：path 用于展示，id 为 sha1 键 */
+export interface DraftKey {
+  path: string;
+  id: string;
+}
+
+const ID_PATH_RE: RegExp = /^\/api\/drafts\/([0-9a-f]{40})$/;
 
 /** 初始化（建目录 + 清理残留 / 过期 / 超条数）；失败只 warn，不影响编辑器保存 */
-async function startDrafts() {
+export async function startDrafts(): Promise<void> {
   await store.startDrafts();
 }
 
-async function draftsRoute(req, res, p, url) {
+export async function draftsRoute(req: Req, res: Res, p: string, url: URL): Promise<void> {
   const method = req.method || 'GET';
   const q = url.searchParams;
 
   /* ---- 集合级：列表 / 写入 / 按路径删除 / 全部丢弃 ---- */
   if (p === '/api/drafts') {
     if (method === 'GET') {
-      const drafts = await store.listDrafts();
+      const drafts: DraftWithDisk[] = await store.listDrafts();
       return send(res, 200, {
         drafts,
         limits: {
@@ -44,9 +91,9 @@ async function draftsRoute(req, res, p, url) {
     }
 
     if (method === 'PUT') {
-      const key = store.draftKey(q.get('path'));
+      const key: DraftKey | null = store.draftKey(q.get('path'));
       if (!key) return send(res, 400, { error: 'Invalid path' });
-      let body;
+      let body = '';
       try {
         body = await readBody(req, store.MAX_TEXT + 1);
       } catch {
@@ -57,12 +104,13 @@ async function draftsRoute(req, res, p, url) {
       }
       const raw = q.get('baseMtime');
       const baseMtime = raw == null || raw.trim() === '' ? null : parseInt(raw, 10);
-      const meta = await store.writeDraft({
+      const meta: DraftEntry | null = await store.writeDraft({
         path: key.path,
         content: body,
         baseMtime: Number.isFinite(baseMtime) ? baseMtime : null,
-      }).catch((e) => {
-        if (e && e.code === 'EBADPATH') return null;
+      }).catch((e: unknown) => {
+        const err = e as { code?: unknown };
+        if (err && err.code === 'EBADPATH') return null;
         throw e;
       });
       if (!meta) return send(res, 400, { error: 'Invalid path' });
@@ -72,7 +120,7 @@ async function draftsRoute(req, res, p, url) {
     if (method === 'DELETE') {
       const rawPath = q.get('path');
       if (rawPath == null) return send(res, 200, { ok: true, deleted: await store.deleteAllDrafts() });
-      const key = store.draftKey(rawPath);
+      const key: DraftKey | null = store.draftKey(rawPath);
       if (!key) return send(res, 400, { error: 'Invalid path' });
       return send(res, 200, { ok: true, deleted: await store.deleteDraftByPath(key.path) });
     }
@@ -85,9 +133,9 @@ async function draftsRoute(req, res, p, url) {
   if (m) {
     const id = m[1];
     if (method === 'GET') {
-      const draft = await store.readDraft(id);
+      const draft: DraftDetail | null = await store.readDraft(id);
       if (!draft) return send(res, 404, { error: 'Draft not found' });
-      const disk = await store.diskState(draft.path);
+      const disk: DraftDiskState = await store.diskState(draft.path);
       return send(res, 200, { ...draft, disk });
     }
     if (method === 'DELETE') {
@@ -98,5 +146,3 @@ async function draftsRoute(req, res, p, url) {
 
   return send(res, 404, { error: 'not found' });
 }
-
-module.exports = { draftsRoute, startDrafts };

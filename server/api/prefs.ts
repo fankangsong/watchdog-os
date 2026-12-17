@@ -10,15 +10,61 @@
  * PUT 为部分合并语义：仅清洗并更新请求中出现的合法字段，未传字段保留原值
  * （区别于 /api/fs/favorites 的全量替换）。
  */
-'use strict';
+import type { JsonObject, Req, Res } from '../types';
+import { readBody, send } from '../lib/http';
+import { loadUserData, saveUserData, DATA_FILE } from '../lib/userdata';
 
-const { readBody, send } = require('../lib/http');
-const { loadUserData, saveUserData, DATA_FILE } = require('../lib/userdata');
+export interface BooleanPrefRule {
+  type: 'boolean';
+}
+
+export interface StringPrefRule {
+  type: 'string';
+  max: number;
+}
+
+export interface IntPrefRule {
+  type: 'int';
+  min: number;
+  max: number;
+}
+
+export type PrefRule = BooleanPrefRule | StringPrefRule | IntPrefRule;
+
+export interface PrefSchema {
+  [key: string]: PrefRule;
+}
+
+export type PrefScope = 'editor' | 'finder';
+
+/** 清洗后的偏好条目：只保留字段表允许的类型 */
+export interface SanitizedPrefs {
+  [key: string]: boolean | string | number;
+}
+
+export interface EditorPrefs {
+  wordWrap?: boolean;
+  showPreview?: boolean;
+  theme?: string;
+  fontSize?: number;
+  fontFamily?: string;
+}
+
+export interface FinderPrefs {
+  showFavoritesSidebar?: boolean;
+  showHiddenFiles?: boolean;
+}
+
+/** data.json 中本模块占用的顶层键形状 */
+export interface UserPreferences {
+  editor?: EditorPrefs;
+  finder?: FinderPrefs;
+}
 
 /* 各作用域的字段表：只描述「类型 + 长度/范围」，不复制前端的枚举白名单
    （主题 id 与字体栈来自前端的 EDITOR_THEMES / EDITOR_FONTS，服务端复制一份必然漂移；
    未知枚举值由前端读取时回退默认，服务端只保证不写入超长 / 类型错误的数据）。 */
-const PREF_SCHEMAS = {
+const PREF_SCHEMAS: Record<PrefScope, PrefSchema> = {
   editor: {
     wordWrap: { type: 'boolean' },
     showPreview: { type: 'boolean' },
@@ -33,11 +79,12 @@ const PREF_SCHEMAS = {
 };
 
 /** 清洗：从任意输入中提取符合字段表的键（未设置 / 类型或范围不符的键不出现） */
-function sanitizePrefs(schema, raw) {
-  const out = {};
+function sanitizePrefs(schema: PrefSchema, raw: unknown): SanitizedPrefs {
+  const out: SanitizedPrefs = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  const source = raw as Record<string, unknown>;
   for (const [key, rule] of Object.entries(schema)) {
-    const v = raw[key];
+    const v = source[key];
     if (rule.type === 'boolean') {
       if (typeof v === 'boolean') out[key] = v;
       continue;
@@ -59,11 +106,11 @@ function sanitizePrefs(schema, raw) {
 }
 
 /** 偏好 API 分发（进入前已完成 checkAuth，路径均已剥离 BASE 前缀） */
-async function prefsRoute(req, res, p) {
+export async function prefsRoute(req: Req, res: Res, p: string): Promise<void> {
   const method = req.method || 'GET';
 
   const m = /^\/api\/prefs\/([a-z0-9_-]+)$/.exec(p);
-  const scope = m && Object.prototype.hasOwnProperty.call(PREF_SCHEMAS, m[1]) ? m[1] : null;
+  const scope = m && Object.prototype.hasOwnProperty.call(PREF_SCHEMAS, m[1]) ? (m[1] as PrefScope) : null;
   if (!scope) return send(res, 404, { error: 'not found' });
   const schema = PREF_SCHEMAS[scope];
 
@@ -73,9 +120,9 @@ async function prefsRoute(req, res, p) {
     return send(res, 200, { [scope]: sanitizePrefs(schema, data[scope]), file: DATA_FILE });
   }
   if (method === 'PUT') {
-    let body = null;
+    let body: JsonObject | null = null;
     try {
-      body = JSON.parse(await readBody(req, 64 * 1024));
+      body = JSON.parse(await readBody(req, 64 * 1024)) as JsonObject;
     } catch {
       return send(res, 400, { error: 'Invalid request body' });
     }
@@ -91,5 +138,3 @@ async function prefsRoute(req, res, p) {
 
   return send(res, 404, { error: 'not found' });
 }
-
-module.exports = { prefsRoute };

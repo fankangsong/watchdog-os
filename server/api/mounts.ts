@@ -21,28 +21,90 @@
  */
 'use strict';
 
-const fs = require('fs');
-const fsp = require('fs').promises;
-const path = require('path');
-const { execFile } = require('child_process');
-const { cfg, MOUNTS_DIR } = require('../config');
-const { loadUserData, saveUserData, DATA_DIR } = require('../lib/userdata');
-const { readBody, send } = require('../lib/http');
+import fs from 'node:fs';
+import { promises as fsp } from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { cfg, MOUNTS_DIR, ROOT_DIR } from '../config';
+import { loadUserData, saveUserData, DATA_DIR } from '../lib/userdata';
+import { readBody, send } from '../lib/http';
+import type { Req, Res, JsonObject } from '../types';
+
+/** 持久化到 data.json 的连接配置（不含密码；_password 仅校验中间态内部传递） */
+export interface MountConfig {
+  id: string;
+  name: string;
+  protocol: string;
+  username: string;
+  domain: string;
+  autoMount: boolean;
+  createdAt: number;
+  host?: string;
+  share?: string;
+  url?: string;
+  _password?: string;
+}
+
+/** publicConn 输出的公开连接信息（密码与凭据路径永不回传） */
+export interface MountInfo {
+  id: string;
+  name: string;
+  protocol: string;
+  host: string;
+  share: string;
+  domain: string;
+  url: string;
+  username: string;
+  autoMount: boolean;
+  createdAt: number;
+  mountPoint: string;
+}
+
+/** 能力矩阵 */
+export interface MountCaps {
+  platform: NodeJS.Platform;
+  supported: boolean;
+  reasons: string[];
+  missing: string[];
+  sudoersOk: boolean;
+  helper: string;
+  mountsDir: string;
+  engines: { smb: boolean; webdav: boolean };
+}
+
+/** GET /api/mounts 响应数据形状 */
+export interface MountsState {
+  connections: Array<MountInfo & { mounted: boolean }>;
+  caps: MountCaps;
+}
+
+/** execFile 轻量执行结果 */
+interface RunResult {
+  ok: boolean;
+  stdout: string;
+  stderr: string;
+}
+
+/** 挂载 / 卸载结果（error 仅失败时存在） */
+interface MountResult {
+  ok: boolean;
+  error?: string;
+}
 
 const CRED_DIR = path.join(DATA_DIR, 'mount-creds');
-const HELPER = path.join(__dirname, '..', '..', 'scripts', 'mount-helper.sh');
+const HELPER = path.join(ROOT_DIR, 'scripts', 'mount-helper.sh');
 const STORE_KEY = 'mounts';
 const MAX_CONNECTIONS = 100;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /* ---------- 工具 ---------- */
 
-function newId() {
+function newId(): string {
   return 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
 }
 
 /** 只保留公开字段，密码与凭据文件路径永不回传 */
-function publicConn(c) {
+function publicConn(c: MountConfig): MountInfo {
   return {
     id: c.id,
     name: c.name,
@@ -59,17 +121,17 @@ function publicConn(c) {
 }
 
 /** 传输层错误 → HTTP 状态码（业务校验错误统一由调用点 send 400） */
-function fail(res, e) {
-  const msg = (e && e.message) || String(e);
-  return send(res, 500, { error: msg });
+function fail(res: Res, e: unknown): void {
+  const msg = (e as Error | null)?.message || String(e);
+  send(res, 500, { error: msg });
 }
 
-function readJsonBody(req) {
-  return readBody(req, 32 * 1024).then((t) => JSON.parse(t || '{}'));
+function readJsonBody(req: Req): Promise<JsonObject> {
+  return readBody(req, 32 * 1024).then((t) => JSON.parse(t || '{}') as JsonObject);
 }
 
 /** 轻量异步命令执行：返回 { ok, stdout, stderr }，永不抛（超时 / 不存在视为 ok:false） */
-function run(cmd, args, timeout) {
+function run(cmd: string, args: string[], timeout?: number): Promise<RunResult> {
   return new Promise((resolve) => {
     execFile(cmd, args, { timeout: timeout || cfg.mounts.timeoutMs, windowsHide: true }, (err, stdout, stderr) => {
       resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || '') });
@@ -79,36 +141,38 @@ function run(cmd, args, timeout) {
 
 /* ---------- 配置存储 ---------- */
 
-async function loadConns() {
+async function loadConns(): Promise<MountConfig[]> {
   const data = await loadUserData();
   const list = data[STORE_KEY];
-  return Array.isArray(list) ? list.filter((c) => c && typeof c === 'object' && ID_RE.test(String(c.id))) : [];
+  return Array.isArray(list)
+    ? (list as MountConfig[]).filter((c) => c && typeof c === 'object' && ID_RE.test(String(c.id)))
+    : [];
 }
 
-async function saveConns(list) {
-  await saveUserData({ [STORE_KEY]: list });
+async function saveConns(list: MountConfig[]): Promise<void> {
+  await saveUserData({ [STORE_KEY]: list as unknown as JsonObject[string] });
 }
 
-async function credPath(id) {
+async function credPath(id: string): Promise<string> {
   return path.join(CRED_DIR, id + '.cred');
 }
 
 /** 写凭据文件：目录 700、文件 600（root 可读；普通用户读不到） */
-async function writeCred(id, password) {
+async function writeCred(id: string, password: unknown): Promise<void> {
   await fsp.mkdir(CRED_DIR, { recursive: true, mode: 0o700 });
   const file = await credPath(id);
   await fsp.writeFile(file, String(password), { mode: 0o600, encoding: 'utf8' });
   await fsp.chmod(file, 0o600).catch(() => {});
 }
 
-async function deleteCred(id) {
+async function deleteCred(id: string): Promise<void> {
   await fsp.unlink(await credPath(id)).catch(() => {});
 }
 
 /* ---------- 输入校验 ---------- */
 
 /** 校验连接器字段；返回规范化后的连接对象，或抛 Error（消息即给用户看的提示） */
-function validateConn(body, existing) {
+function validateConn(body: JsonObject, existing: MountConfig | null): MountConfig {
   if (!body || typeof body !== 'object') throw new Error('Invalid request body');
   const protocol = String(body.protocol || (existing && existing.protocol) || '').toLowerCase();
   if (protocol !== 'smb' && protocol !== 'webdav') throw new Error('protocol must be smb or webdav');
@@ -120,7 +184,7 @@ function validateConn(body, existing) {
   const domain = String(body.domain != null ? body.domain : existing ? existing.domain : '').trim().slice(0, 128);
   const autoMount = body.autoMount != null ? !!body.autoMount : existing ? !!existing.autoMount : false;
 
-  const conn = {
+  const conn: MountConfig = {
     id: existing ? existing.id : newId(),
     name,
     protocol,
@@ -141,7 +205,7 @@ function validateConn(body, existing) {
   } else {
     let url = String(body.url != null ? body.url : existing ? existing.url : '').trim();
     if (!url) throw new Error('WebDAV URL is required');
-    let parsed;
+    let parsed: URL;
     try {
       parsed = new URL(url);
     } catch {
@@ -164,7 +228,7 @@ function validateConn(body, existing) {
 /* ---------- 能力探测 ---------- */
 
 /** 同步判断某可执行文件是否存在于 PATH（零依赖） */
-function which(bin) {
+function which(bin: string): boolean {
   const parts = String(process.env.PATH || '').split(path.delimiter);
   for (const d of parts) {
     if (!d) continue;
@@ -180,10 +244,10 @@ function which(bin) {
  * 能力矩阵（不触发挂载，只读探测）：
  *  platform / supported / reasons[] / missing[] / sudo / helper / engines{smb,webdav}
  */
-async function caps() {
+async function caps(): Promise<MountCaps> {
   const linux = process.platform === 'linux';
-  const reasons = [];
-  const missing = [];
+  const reasons: string[] = [];
+  const missing: string[] = [];
   if (!linux) reasons.push('native mount is only supported on Linux');
 
   const hasMount = which('mount');
@@ -238,8 +302,8 @@ async function caps() {
  * 每个挂载点在 /proc/mounts 里第二列是转义后的路径（\040 表示空格等），
  * 我们的挂载点 id 是纯 slug 无空格，故直接字符串比较即可。
  */
-async function mountedSet() {
-  const out = new Set();
+async function mountedSet(): Promise<Set<string>> {
+  const out = new Set<string>();
   if (process.platform !== 'linux') return out;
   try {
     const txt = await fsp.readFile('/proc/mounts', 'utf8');
@@ -257,7 +321,7 @@ async function mountedSet() {
  * 列连接 + 实时状态。返回 { connections: [...], caps }。
  * 每项含 mounted:boolean，不含 password。
  */
-async function listPayload() {
+async function listPayload(): Promise<MountsState> {
   const [conns, mounted, c] = await Promise.all([loadConns(), mountedSet(), caps()]);
   return {
     connections: conns.map((x) => ({ ...publicConn(x), mounted: mounted.has(path.join(MOUNTS_DIR, x.id)) })),
@@ -268,7 +332,7 @@ async function listPayload() {
 /* ---------- 挂载 / 卸载 ---------- */
 
 /** 供启动恢复 / 单个连接挂载；返回 { ok, error? } */
-async function doMount(conn) {
+async function doMount(conn: MountConfig): Promise<MountResult> {
   const mp = path.join(MOUNTS_DIR, conn.id);
   await fsp.mkdir(mp, { recursive: true });
   const args = [HELPER, 'mount', conn.protocol, mp];
@@ -277,14 +341,14 @@ async function doMount(conn) {
     // UNC 形如 //host/share（helper 负责拼 vers/domain 等选项，凭据从 cred 文件读）
     args.push('//' + conn.host + '/' + conn.share, cred, conn.domain || '', conn.username || '');
   } else {
-    args.push(conn.url, cred, conn.username || '');
+    args.push(conn.url!, cred, conn.username || '');
   }
   const r = await run('sudo', ['-n', ...args]);
   if (!r.ok) return { ok: false, error: (r.stderr || r.stdout || 'mount failed').trim().slice(0, 500) };
   return { ok: true };
 }
 
-async function doUnmount(conn) {
+async function doUnmount(conn: MountConfig): Promise<MountResult> {
   const mp = path.join(MOUNTS_DIR, conn.id);
   const r = await run('sudo', ['-n', HELPER, 'umount', mp]);
   if (!r.ok) return { ok: false, error: (r.stderr || r.stdout || 'umount failed').trim().slice(0, 500) };
@@ -292,7 +356,7 @@ async function doUnmount(conn) {
 }
 
 /** 启动恢复：对标记为 autoMount 的连接逐个尝试挂载（失败只 warn，不影响服务启动） */
-async function startMounts() {
+async function startMounts(): Promise<void> {
   try {
     const c = await caps();
     if (!c.supported) {
@@ -306,17 +370,17 @@ async function startMounts() {
         const r = await doMount(conn);
         console.log(`[mounts] ${r.ok ? 'mounted' : 'FAILED'} ${conn.name} (${conn.id})${r.error ? ': ' + r.error : ''}`);
       } catch (e) {
-        console.warn(`[mounts] auto mount ${conn.id} 异常:`, (e && e.message) || e);
+        console.warn(`[mounts] auto mount ${conn.id} 异常:`, (e as Error | null)?.message || e);
       }
     }
   } catch (e) {
-    console.warn('[mounts] 初始化失败（不影响其他接口）:', (e && e.message) || e);
+    console.warn('[mounts] 初始化失败（不影响其他接口）:', (e as Error | null)?.message || e);
   }
 }
 
 /* ---------- 路由 ---------- */
 
-async function mountsRoute(req, res, p, url) {
+async function mountsRoute(req: Req, res: Res, p: string, url: URL): Promise<void> {
   const method = req.method || 'GET';
   try {
     /* GET /api/mounts/caps：能力矩阵（信息性，任何状态都 200） */
@@ -331,7 +395,7 @@ async function mountsRoute(req, res, p, url) {
 
     /* POST /api/mounts：新建连接 */
     if (p === '/api/mounts' && method === 'POST') {
-      let body;
+      let body: JsonObject;
       try {
         body = await readJsonBody(req);
       } catch {
@@ -339,11 +403,11 @@ async function mountsRoute(req, res, p, url) {
       }
       const conns = await loadConns();
       if (conns.length >= MAX_CONNECTIONS) return send(res, 409, { error: 'Too many connections' });
-      let conn;
+      let conn: MountConfig;
       try {
         conn = validateConn(body, null);
       } catch (e) {
-        return send(res, 400, { error: e.message });
+        return send(res, 400, { error: (e as Error).message });
       }
       const pwd = conn._password;
       delete conn._password;
@@ -360,17 +424,17 @@ async function mountsRoute(req, res, p, url) {
       const conns = await loadConns();
       const idx = conns.findIndex((c) => c.id === id);
       if (idx < 0) return send(res, 404, { error: 'Connection not found' });
-      let body;
+      let body: JsonObject;
       try {
         body = await readJsonBody(req);
       } catch {
         return send(res, 400, { error: 'Invalid request body' });
       }
-      let conn;
+      let conn: MountConfig;
       try {
         conn = validateConn(body, conns[idx]);
       } catch (e) {
-        return send(res, 400, { error: e.message });
+        return send(res, 400, { error: (e as Error).message });
       }
       conn.id = id; // 锚定，杜绝改 id
       const pwd = conn._password;
@@ -427,14 +491,5 @@ async function mountsRoute(req, res, p, url) {
   }
 }
 
-module.exports = {
-  mountsRoute,
-  caps,
-  listPayload,
-  startMounts,
-  mountedSet,
-  MOUNTS_DIR,
-  CRED_DIR,
-  HELPER,
-  _test: { validateConn, publicConn, newId, ID_RE },
-};
+export { mountsRoute, caps, listPayload, startMounts, mountedSet, MOUNTS_DIR, CRED_DIR, HELPER };
+export const _test = { validateConn, publicConn, newId, ID_RE };

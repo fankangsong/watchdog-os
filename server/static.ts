@@ -2,14 +2,30 @@
  * 静态资源服务：MIME 表与文件读取回包。
  * 从 server.js 原样搬移（原 636-659 行），函数体不变。
  */
-'use strict';
+import type { Res } from './types';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { PUBLIC_DIR } from './config';
+import { send } from './lib/http';
 
-const fs = require('fs');
-const path = require('path');
-const { PUBLIC_DIR } = require('./config');
-const { send } = require('./lib/http');
+/** 扩展名 → Content-Type 映射 */
+export interface MimeMap {
+  [ext: string]: string;
+}
 
-const MIME = {
+/** serveFile 的服务参数 */
+export interface StaticFileParams {
+  res: Res;
+  filename: string;
+}
+
+/** servePwaFile 的服务参数 */
+export interface PwaFileParams {
+  res: Res;
+  relPath: string;
+}
+
+export const MIME: MimeMap = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
@@ -25,10 +41,10 @@ const MIME = {
   '.map': 'application/json; charset=utf-8',
 };
 
-function serveFile(res, filename) {
+export function serveFile(res: Res, filename: string): void {
   const fp = path.join(PUBLIC_DIR, filename);
   if (!fp.startsWith(PUBLIC_DIR)) return send(res, 403, { error: 'forbidden' });
-  fs.readFile(fp, (err, data) => {
+  fs.readFile(fp, (err: NodeJS.ErrnoException | null, data: Buffer) => {
     if (err) return send(res, 404, { error: 'not found' });
     send(res, 200, data, { 'Content-Type': MIME[path.extname(fp)] || 'application/octet-stream' });
   });
@@ -39,9 +55,9 @@ function serveFile(res, filename) {
  * dist/ 缺失（未构建）时返回 503 与可执行的修复提示，而不是 404 白屏 ——
  * 后者会被误判成 basePath 配错或路由被 Nginx 拦掉。
  */
-function serveIndex(res) {
+export function serveIndex(res: Res): void {
   const fp = path.join(PUBLIC_DIR, 'index.html');
-  fs.readFile(fp, (err, data) => {
+  fs.readFile(fp, (err: NodeJS.ErrnoException | null, data: Buffer) => {
     if (err) {
       const html =
         '<!doctype html><html><head><meta charset="utf-8"><title>WatchDog OS</title></head>' +
@@ -68,17 +84,17 @@ function serveIndex(res) {
  * - 图标：内容不变（换图标必改构建），长缓存 immutable。
  * 路径白名单：仅 /manifest.webmanifest、/sw.js、/icons/<单段文件名>（防目录穿越）。
  */
-const PWA_FILES = new Set(['manifest.webmanifest', 'sw.js']);
-const PWA_ICON_RE = /^icons\/[A-Za-z0-9._-]+\.png$/;
+const PWA_FILES: Set<string> = new Set(['manifest.webmanifest', 'sw.js']);
+const PWA_ICON_RE: RegExp = /^icons\/[A-Za-z0-9._-]+\.png$/;
 
-function servePwaFile(res, relPath) {
+export function servePwaFile(res: Res, relPath: string): void {
   if (!PWA_FILES.has(relPath) && !PWA_ICON_RE.test(relPath)) {
     return send(res, 404, { error: 'not found' });
   }
   const fp = path.join(PUBLIC_DIR, relPath);
   if (!fp.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, { error: 'forbidden' });
   const immutable = relPath.startsWith('icons/');
-  fs.readFile(fp, (err, data) => {
+  fs.readFile(fp, (err: NodeJS.ErrnoException | null, data: Buffer) => {
     if (err) return send(res, 404, { error: 'not found' });
     send(res, 200, data, {
       'Content-Type': MIME[path.extname(fp)] || 'application/octet-stream',
@@ -86,5 +102,3 @@ function servePwaFile(res, relPath) {
     });
   });
 }
-
-module.exports = { MIME, serveFile, serveIndex, servePwaFile };

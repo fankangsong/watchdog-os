@@ -6,39 +6,66 @@
  */
 'use strict';
 
-const crypto = require('crypto');
-const os = require('os');
-const {
+import * as crypto from 'crypto';
+import * as os from 'os';
+import type { Duplex } from 'stream';
+import type { Socket } from 'net';
+import {
   cfg, BASE, COOKIE_NAME, DEVICE_COOKIE_NAME, JWT_SECRET,
   JWT_EXPIRES, REMEMBER_EXPIRES, COOKIE_SECURE_MODE, ORIGIN_ALLOW_LIST,
-} = require('./config');
-const { send, redirect, safeEqual, readBody, parseCookies } = require('./lib/http');
-const { signJwt, checkAuth, deviceDigest } = require('./lib/auth');
-const { state } = require('./api/metrics');
-const { printTestPage, printFile, resumePrinter, controlPrinterJob, getPrinterHistory } = require('./api/printer');
-const { serveFile, serveIndex, servePwaFile } = require('./static');
-const terminal = require('./api/terminal');
-const runner = require('./api/runner');
-const blog = require('./api/blog');
-const { proxyHermesChat, proxyHermesSessions } = require('./api/chat');
-const { getDeepseekUsage, getBigmodelUsage } = require('./api/usage');
-const { getTimeSnapshot } = require('./api/time');
-const { fsRoute } = require('./api/fs');
-const { mountsRoute } = require('./api/mounts');
-const archive = require('./api/archive');
-const { prefsRoute } = require('./api/prefs');
-const { draftsRoute } = require('./api/drafts');
-const audit = require('./api/audit');
+} from './config';
+import { send, redirect, safeEqual, readBody, parseCookies } from './lib/http';
+import { signJwt, checkAuth, deviceDigest } from './lib/auth';
+import { state } from './api/metrics';
+import { printTestPage, printFile, resumePrinter, controlPrinterJob, getPrinterHistory } from './api/printer';
+import { serveFile, serveIndex, servePwaFile } from './static';
+import { ttydReady, ttydError, proxyTerminalToken, proxyTerminalWs } from './api/terminal';
+import { runnerStatusPayload, startRunnerJob, stopRunnerJob, currentJob } from './api/runner';
+import blog = require('./api/blog');
+import { proxyHermesChat, proxyHermesSessions } from './api/chat';
+import { getDeepseekUsage, getBigmodelUsage } from './api/usage';
+import { getTimeSnapshot } from './api/time';
+import { fsRoute } from './api/fs';
+import { mountsRoute } from './api/mounts';
+import { archiveRoute } from './api/archive';
+import { prefsRoute } from './api/prefs';
+import { draftsRoute } from './api/drafts';
+import { logUnauthorized, logLogin, logLogout, auditRoute } from './api/audit';
+import type { Req, Res, JwtPayload } from './types';
+import type { PrintRequest, PrinterOpError, PrinterOpSuccess } from './api/printer';
+import type { RunnerJob } from './api/runner';
+
+/** 登录请求体（宽松解析，鉴权时逐项校验；字段类型刻意放宽以承接 JSON.parse 的任意输入） */
+export interface LoginBody {
+  username?: unknown;
+  password?: unknown;
+  remember?: unknown;
+}
+
+/** printer 写接口返回形状（成功 { ok } 或失败 { error, detail }，供路由统一判定状态码） */
+export type PrinterOpOutcome = PrinterOpSuccess | PrinterOpError;
+
+/** printer 模块返回的 error → HTTP 状态码映射（所有 printer 写接口共用；未列出的按 500） */
+export interface PrinterErrorStatus {
+  [error: string]: number;
+}
+
+/** runner / blog 任务启动返回（成功带 job，失败带 error/detail；兼容两分支的可选字段） */
+export interface JobStartOutcome {
+  error?: string;
+  detail?: string;
+  job?: RunnerJob | null;
+}
 
 /**
  * 本次登录响应是否为会话 Cookie 附加 Secure 属性（COOKIE_SECURE 三态：auto / always / never）。
  * auto：仅当请求本身走 HTTPS 时附加——覆盖 Nginx 等反代终结 TLS（X-Forwarded-Proto / X-Forwarded-Ssl），
  * 同时避免内网纯 HTTP 部署因 Secure Cookie 被浏览器直接丢弃而出现「登录成功但后续全部 401」。
  */
-function cookieSecureFor(req) {
+function cookieSecureFor(req: Req): boolean {
   if (COOKIE_SECURE_MODE === 'always') return true;
   if (COOKIE_SECURE_MODE === 'never') return false;
-  if (req.socket && req.socket.encrypted) return true;
+  if (req.socket && (req.socket as { encrypted?: boolean }).encrypted) return true;
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
   if (proto === 'https') return true;
   return String(req.headers['x-forwarded-ssl'] || '').trim().toLowerCase() === 'on';
@@ -49,10 +76,10 @@ function cookieSecureFor(req) {
  * 规则：缺失 Origin 放行（curl、测试脚本等非浏览器客户端必须可用）→ 命中 PUBLIC_ORIGIN 放行
  * → 否则按同源推导（http://<Host> 或 https://<Host>，兼容反代终结 TLS）。
  */
-function originAllowed(req) {
+function originAllowed(req: Req): boolean {
   const origin = req.headers.origin;
   if (!origin) return true;
-  const norm = (s) => String(s || '').trim().replace(/\/+$/, '').toLowerCase();
+  const norm = (s: unknown): string => String(s || '').trim().replace(/\/+$/, '').toLowerCase();
   const o = norm(origin);
   if (ORIGIN_ALLOW_LIST.includes(o)) return true;
   const host = String(req.headers.host || '').toLowerCase();
@@ -61,7 +88,7 @@ function originAllowed(req) {
 }
 
 /** printer 模块返回的 error → HTTP 状态码（所有 printer 写接口共用；未列出的按 500） */
-const PRINTER_ERROR_STATUS = {
+const PRINTER_ERROR_STATUS: PrinterErrorStatus = {
   'Bad printer name': 400,
   'Bad paper size': 400,
   'Bad color mode': 400,
@@ -94,12 +121,12 @@ const PRINTER_PATHS = [
  * 响应体与 WWW-Authenticate 头保持原样（既有测试与前端依赖此契约）；
  * 日志写入是 fire-and-forget，任何失败都不可能改变 401 的结果。
  */
-function unauthorized(req, res) {
-  audit.logUnauthorized(req);
+function unauthorized(req: Req, res: Res): void {
+  logUnauthorized(req);
   return send(res, 401, { error: 'Unauthorized' }, { 'WWW-Authenticate': 'Bearer' });
 }
 
-async function route(req, res, url) {
+async function route(req: Req, res: Res, url: URL): Promise<void> {
   let p = url.pathname;
   // 剥离 basePath 前缀
   if (BASE !== '/') {
@@ -128,11 +155,11 @@ async function route(req, res, url) {
     const startedAt = Date.now();
     // 注意：失败分支含 600ms 防爆破延迟，durationMs 会偏大——这是刻意保留的人工耗时，便于识别撞库节奏
     const elapsed = () => Date.now() - startedAt;
-    let body;
+    let body: LoginBody;
     try {
-      body = JSON.parse((await readBody(req)) || '{}');
+      body = JSON.parse((await readBody(req)) || '{}') as LoginBody;
     } catch {
-      audit.logLogin(req, { ok: false, reason: 'bad-body', status: 400, durationMs: elapsed() });
+      logLogin(req, { ok: false, reason: 'bad-body', status: 400, durationMs: elapsed() });
       return send(res, 400, { error: 'Invalid request body' });
     }
     // 用户名：安全约束完全由部署者决定——LOGIN_USERNAME 未配置时不启用用户名校验（兼容只传 password 的老客户端），
@@ -141,7 +168,7 @@ async function route(req, res, url) {
     const rawUser = String(body.username == null || body.username === '' ? '' : body.username);
     if (usernameRequired) {
       if (!/^[A-Za-z0-9_.-]{1,64}$/.test(rawUser)) {
-        audit.logLogin(req, { ok: false, reason: 'bad-username', status: 400, durationMs: elapsed() });
+        logLogin(req, { ok: false, reason: 'bad-username', status: 400, durationMs: elapsed() });
         return send(res, 400, { error: 'Invalid username' });
       }
     }
@@ -152,8 +179,8 @@ async function route(req, res, url) {
       crypto.createHash('sha256').update(cfg.password).digest('hex')
     );
     if (!userOk || !passOk) {
-      await new Promise((r) => setTimeout(r, 600)); // 简单防爆破，用户名/密码失败统一延迟避免区分
-      audit.logLogin(req, {
+      await new Promise<void>((r) => setTimeout(r, 600)); // 简单防爆破，用户名/密码失败统一延迟避免区分
+      logLogin(req, {
         ok: false,
         reason: passOk ? 'bad-username' : 'bad-password',
         status: 401,
@@ -165,13 +192,13 @@ async function route(req, res, url) {
     const did = parseCookies(req)[DEVICE_COOKIE_NAME] || '';
     if (remember && !did) {
       // 记住密码必须绑定设备：无设备 ID 时拒绝签发，避免 token 脱离设备被复用
-      audit.logLogin(req, { ok: false, reason: 'missing-device', status: 400, durationMs: elapsed() });
+      logLogin(req, { ok: false, reason: 'missing-device', status: 400, durationMs: elapsed() });
       return send(res, 400, { error: 'Device identifier required' });
     }
     const iat = Math.floor(Date.now() / 1000);
     const ttl = remember ? REMEMBER_EXPIRES : JWT_EXPIRES;
     // 未配置用户名时 sent sub 保持原有系统标识，不凭空制造一个内置账号名
-    const payload = { sub: rawUser || cfg.username || 'sysprobe', iat, exp: iat + ttl };
+    const payload: JwtPayload = { sub: rawUser || cfg.username || 'sysprobe', iat, exp: iat + ttl };
     if (remember) {
       const dfp = deviceDigest(req);
       // pwd 仅为因子声明（证明会话经由密码校验签发）；绝不存明文，也不参与 checkAuth 校验
@@ -192,7 +219,7 @@ async function route(req, res, url) {
     // Secure 让会话 Cookie 只走 HTTPS；auto 模式下仅 HTTPS 请求附加（见 cookieSecureFor）
     if (cookieSecureFor(req)) attrs.push('Secure');
     const cookie = attrs.join('; ');
-    audit.logLogin(req, { ok: true, reason: 'ok', status: 200, durationMs: elapsed() });
+    logLogin(req, { ok: true, reason: 'ok', status: 200, durationMs: elapsed() });
     // 不回传 token：会话凭据只存在于 HttpOnly Cookie，避免落入响应体 / 代理日志
     return send(res, 200, { ok: true, expiresIn: ttl }, { 'Set-Cookie': cookie });
   }
@@ -219,19 +246,20 @@ async function route(req, res, url) {
     //  job：      { printer, jobId, action }              队列任务暂停/恢复/取消/删除
     if (req.method !== 'POST') return send(res, 404, { error: 'not found' });
     if (!cfg.printer.enabled) return send(res, 503, { error: 'Printer disabled' });
-    let body;
+    let body: PrintRequest;
     try {
-      body = JSON.parse((await readBody(req)) || '{}');
+      body = JSON.parse((await readBody(req)) || '{}') as PrintRequest;
     } catch {
       return send(res, 400, { error: 'Invalid request body' });
     }
-    let r;
-    if (p === '/api/printer/test-page') r = await printTestPage(body.printer);
+    let r: PrinterOpOutcome;
+    if (p === '/api/printer/test-page') r = await printTestPage(body.printer as string);
     else if (p === '/api/printer/print') r = await printFile(body);
-    else if (p === '/api/printer/resume') r = await resumePrinter(body.printer);
+    else if (p === '/api/printer/resume') r = await resumePrinter(body.printer as string);
     else r = await controlPrinterJob(body);
-    const status = PRINTER_ERROR_STATUS[r.error] || 500;
-    if (r.error) return send(res, status, { error: r.error, detail: r.detail || '' });
+    const opErr = r as PrinterOpError;
+    const status = PRINTER_ERROR_STATUS[opErr.error] || 500;
+    if (opErr.error) return send(res, status, { error: opErr.error, detail: opErr.detail || '' });
     return send(res, 200, r);
   }
 
@@ -240,7 +268,7 @@ async function route(req, res, url) {
      前端每次轮询都 401、用户只能在「登录页 ↔ 401」之间打转（退出登录必须能兜住这种状态）。
      审计只在会话有效时记录——未授权的登出请求可能只是撞库噪声，不该污染登录审计。 */
   if (p === '/api/logout') {
-    if (checkAuth(req)) audit.logLogout(req);
+    if (checkAuth(req)) logLogout(req);
     const attrs = [`${COOKIE_NAME}=`, `Path=${BASE}`, 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
     if (cookieSecureFor(req)) attrs.push('Secure');
     return send(res, 200, { ok: true }, { 'Set-Cookie': attrs.join('; ') });
@@ -266,10 +294,10 @@ async function route(req, res, url) {
     }
     if (!cfg.terminal.enabled) return send(res, 503, { error: 'Terminal disabled' });
     // 终端已启用但 ttyd 尚未就绪（未安装 / 端口被占用 / 正在重试）：明确区分于“未启用”
-    if (!terminal.ttydReady()) {
-      return send(res, 503, { error: 'Terminal unavailable', detail: terminal.ttydError() || 'ttyd 正在启动' });
+    if (!ttydReady()) {
+      return send(res, 503, { error: 'Terminal unavailable', detail: ttydError() || 'ttyd 正在启动' });
     }
-    if (p === '/api/terminal/token') return terminal.proxyTerminalToken(req, res);
+    if (p === '/api/terminal/token') return proxyTerminalToken(req, res);
     return send(res, 404, { error: 'not found' });
   }
 
@@ -279,7 +307,7 @@ async function route(req, res, url) {
     if (!checkAuth(req)) {
       return unauthorized(req, res);
     }
-    return archive.archiveRoute(req, res, p, url);
+    return archiveRoute(req, res, p, url);
   }
 
   /* ---- 文件管理 API（零依赖 fs 操作，统一 JWT 鉴权）---- */
@@ -320,7 +348,7 @@ async function route(req, res, url) {
     if (!checkAuth(req)) {
       return unauthorized(req, res);
     }
-    return audit.auditRoute(req, res, p, url);
+    return auditRoute(req, res, p, url);
   }
 
   /* ---- Runner API（脚本任务触发，统一 JWT 鉴权）---- */
@@ -334,21 +362,21 @@ async function route(req, res, url) {
       let lines = parseInt(q.get('lines') || '300', 10);
       if (!Number.isFinite(lines) || lines < 1) lines = 300;
       lines = Math.min(lines, 2000);
-      return send(res, 200, runner.runnerStatusPayload(lines));
+      return send(res, 200, runnerStatusPayload(lines));
     }
     if (!cfg.runner.enabled || !cfg.runner.scriptPath) {
       return send(res, 503, { error: 'Runner disabled' });
     }
     if (p === '/api/runner/start' && req.method === 'POST') {
-      const r = runner.startRunnerJob();
+      const r: JobStartOutcome = startRunnerJob();
       if (r.error === 'Job already running') return send(res, 409, { error: r.error, job: r.job });
       if (r.error === 'Script not found') return send(res, 400, { error: r.error });
       if (r.error) return send(res, 500, { error: r.error, detail: r.detail || '' });
-      return send(res, 200, { ok: true, jobId: r.job.id, startedAt: r.job.startedAt, script: r.job.script });
+      return send(res, 200, { ok: true, jobId: r.job!.id, startedAt: r.job!.startedAt, script: r.job!.script });
     }
     if (p === '/api/runner/stop' && req.method === 'POST') {
-      if (!runner.stopRunnerJob()) return send(res, 409, { error: 'No job running' });
-      return send(res, 200, { ok: true, job: runner.currentJob() });
+      if (!stopRunnerJob()) return send(res, 409, { error: 'No job running' });
+      return send(res, 200, { ok: true, job: currentJob() });
     }
     return send(res, 404, { error: 'not found' });
   }
@@ -370,11 +398,11 @@ async function route(req, res, url) {
       return send(res, 503, { error: 'Blog disabled' });
     }
     if (p === '/api/blog/start' && req.method === 'POST') {
-      const r = blog.startJob();
+      const r: JobStartOutcome = blog.startJob();
       if (r.error === 'Job already running') return send(res, 409, { error: r.error, job: r.job });
       if (r.error === 'Script not found') return send(res, 400, { error: r.error });
       if (r.error) return send(res, 500, { error: r.error, detail: r.detail || '' });
-      return send(res, 200, { ok: true, jobId: r.job.id, startedAt: r.job.startedAt, script: r.job.script });
+      return send(res, 200, { ok: true, jobId: r.job!.id, startedAt: r.job!.startedAt, script: r.job!.script });
     }
     if (p === '/api/blog/stop' && req.method === 'POST') {
       if (!blog.stopJob()) return send(res, 409, { error: 'No job running' });
@@ -398,7 +426,7 @@ async function route(req, res, url) {
     }
     if (!cfg.hermes.enabled) return send(res, 503, { error: 'Hermes chat disabled' });
     if (p === '/api/chat/completions' && req.method === 'POST') {
-      let body;
+      let body: string;
       try {
         body = await readBody(req, 8 * 1024 * 1024); // 聊天消息（可能含图片 base64）允许较大 body
       } catch {
@@ -414,7 +442,7 @@ async function route(req, res, url) {
       }
       const m = sub.match(/^\/([^/]+)(\/messages)?$/);
       if (m) {
-        let id;
+        let id = '';
         try {
           id = decodeURIComponent(m[1]);
         } catch {
@@ -452,7 +480,9 @@ async function route(req, res, url) {
     if (!checkAuth(req)) {
       return unauthorized(req, res);
     }
-    const { ledgerRoute } = require('./api/ledger');
+    const { ledgerRoute } = (await import('./api/ledger')) as unknown as {
+      ledgerRoute: (req: Req, res: Res, p: string, url: URL) => void | Promise<void>;
+    };
     return ledgerRoute(req, res, p, url);
   }
 
@@ -481,7 +511,7 @@ async function route(req, res, url) {
  * 真实原因掩盖掉（浏览器只报 WebSocket connection failed）；明确的状态码可在
  * 浏览器 Network 面板与外代日志里直接看到，是排障第一手线索。
  */
-function rejectUpgrade(socket, status, reason) {
+function rejectUpgrade(socket: Duplex, status: number, reason: string): void {
   try {
     socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
   } catch {
@@ -492,9 +522,9 @@ function rejectUpgrade(socket, status, reason) {
 
 /** WebSocket 升级：仅放行鉴权后的终端代理路径（与 route() 相同的 BASE 前缀剥离逻辑）。
  *  401 优先于 503/403（与 HTTP 路由一致：未通过鉴权者无法据此探测终端配置）。 */
-function handleUpgrade(req, socket) {
+function handleUpgrade(req: Req, socket: Duplex): void {
   try {
-    const url = new URL(req.url, 'http://localhost');
+    const url = new URL(req.url!, 'http://localhost');
     let p = url.pathname;
     if (BASE !== '/') {
       if (p === BASE || p === BASE + '/') p = '/';
@@ -504,16 +534,16 @@ function handleUpgrade(req, socket) {
     if (p !== '/api/terminal/ws') return rejectUpgrade(socket, 404, 'Not Found');
     // 鉴权在前、来源校验在后：未通过鉴权者无法据此探测 Origin 配置
     if (!checkAuth(req)) {
-      audit.logUnauthorized(req);
+      logUnauthorized(req);
       return rejectUpgrade(socket, 401, 'Unauthorized');
     }
     if (!cfg.terminal.enabled) return rejectUpgrade(socket, 503, 'Terminal disabled');
-    if (!terminal.ttydReady()) return rejectUpgrade(socket, 503, 'Terminal unavailable');
+    if (!ttydReady()) return rejectUpgrade(socket, 503, 'Terminal unavailable');
     if (!originAllowed(req)) return rejectUpgrade(socket, 403, 'Origin not allowed');
-    terminal.proxyTerminalWs(req, socket, url.search);
+    proxyTerminalWs(req, socket as Socket, url.search);
   } catch {
     socket.destroy();
   }
 }
 
-module.exports = { route, handleUpgrade };
+export { route, handleUpgrade };

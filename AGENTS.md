@@ -8,7 +8,7 @@
 
 - 版本：2.0.0，许可证：MIT
 - 前端：React 19 + TypeScript + Vite，桌面 UI 基于 Classicy（规范见下节）
-- 后端：`server/index.js` —— **零依赖** Node.js 原生 HTTP 服务（无 Express 等框架）
+- 后端：`server/index.ts` —— **零依赖** Node.js 原生 HTTP 服务（无 Express 等框架）
 - 部署：支持 basePath 子路径（如 `/tkp/`），可置于 Nginx 反向代理之后；Linux 下通过 systemd（`run.sh` 管理 `watchdog-os` 服务）
 
 ## Classicy 设计规范（唯一事实来源）
@@ -23,10 +23,10 @@
 ## 常用命令
 
 ```bash
-npm run dev       # 启动 Vite 开发服务器（端口 5173，/api 代理到 127.0.0.1:3000）
-npm run build     # 构建产物到 dist/
-npm run preview   # 预览构建产物
-npm start         # 启动生产后端（node server/index.js，默认端口 3000；需先配好 PASSWORD 与 JWT_SECRET）
+pnpm dev          # 同时起后端（tsx 直跑 server/index.ts，3000）与 Vite（5173，/api 代理到后端）
+pnpm run build    # 前端编译到 dist/client，后端编译到 dist/server
+pnpm preview      # 预览前端构建产物
+pnpm start        # 运行构建产物 node dist/server/index.js（需先 build；需配好 PASSWORD 与 JWT_SECRET）
 npm run secret:rotate                 # 生成新 JWT_SECRET 并写回 .env（-- --dry-run 只生成不写；轮换后所有会话失效，需重启服务）
 node scripts/check-commit-env.mjs     # 提交前检查 .env 中的值 / 硬编码密钥（.githooks/pre-commit 自动调用）
 node test/test-fs-api.js            # 文件管理 API 冒烟测试（自起自停 server 子进程）
@@ -59,10 +59,10 @@ $env:PASSWORD='<访问密码>'; node test/test-basepath.js    # basePath 子路�
 # 1. 编译（一次即可；源码 tools/mock-ttyd.cs，使用系统自带 C# 编译器）
 C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /out:tools\ttyd.exe tools\mock-ttyd.cs
 
-# 2. 启动服务（server/index.js 会自动把 tools\ttyd.exe 当作 ttyd 拉起，监听 127.0.0.1:7681）
+# 2. 启动服务（server/index.ts 会自动把 tools\ttyd.exe 当作 ttyd 拉起，监听 127.0.0.1:7681）
 $env:PASSWORD='test123'; $env:JWT_SECRET='dev-only-secret-0123456789abcdef0123456789'; $env:TERMINAL_ENABLED='true'
 $env:TTYD_PATH='d:\fankangsong\watchdog-os\tools\ttyd.exe'
-node server/index.js
+node --import tsx server/index.ts
 ```
 
 然后访问 Dashboard 打开 Terminal 窗口，输入字符会被 mock 回显（`mock-ttyd shell ready` 横幅）。
@@ -71,7 +71,7 @@ node server/index.js
 
 ### Windows 本地联调终端功能（WSL 运行真实 ttyd）
 
-比 mock 更接近生产：WSL 发行版（如 Ubuntu）内安装真实 ttyd，由 server/index.js 经 `wsl.exe` 拉起（`TTYD_WSL=1` / `terminal.wsl`，仅 Windows 生效，此时忽略 `TTYD_PATH`）。WSL2 会把 WSL 内监听的端口自动转发到 Windows 的 `127.0.0.1`，后端代理无需任何改动：
+比 mock 更接近生产：WSL 发行版（如 Ubuntu）内安装真实 ttyd，由 server/index.ts 经 `wsl.exe` 拉起（`TTYD_WSL=1` / `terminal.wsl`，仅 Windows 生效，此时忽略 `TTYD_PATH`）。WSL2 会把 WSL 内监听的端口自动转发到 Windows 的 `127.0.0.1`，后端代理无需任何改动：
 
 ```powershell
 # 1. WSL 内安装 ttyd（apt 或免 sudo 的静态二进制二选一）
@@ -81,18 +81,18 @@ wsl -e bash -lc 'mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/ttyd https:
 
 # 2. 启动服务（.env 加 TTYD_WSL=true，或临时设环境变量）
 $env:PASSWORD='test123'; $env:JWT_SECRET='dev-only-secret-0123456789abcdef0123456789'; $env:TERMINAL_ENABLED='true'; $env:TTYD_WSL='true'
-node server/index.js
+node --import tsx server/index.ts
 ```
 
 - 实际启动命令为 `bash -lc 'pkill -x ttyd 2>/dev/null; exec ttyd -W "$@"' -i 127.0.0.1 -p <port> <ttydArgs...>`：先清理 WSL 内残留的 ttyd（server 被强杀后会遗留占用端口，下次启动自愈），再以登录环境拉起（`~/.profile` 的 PATH 生效，`~/.local/bin/ttyd` 可见）；`-W` 必需（ttyd 1.7.x 起默认只读，不加则键盘输入无效），要求 WSL 内 ttyd ≥ 1.7.x
 - 终端 shell 由 `ttydArgs` 决定（默认 `["bash"]`），工作目录为项目目录（wsl.exe 继承 Windows cwd）；建议 `["bash", "-l"]` 对齐 ssh 登录环境
-- ⚠️ `pkill` 不分端口：同机同时运行多个「负责拉起 ttyd 的 server/index.js 实例」（含 WSL 内原生运行的）会互相清理对方 ttyd 形成乒乓重启，请只跑一个实例
+- ⚠️ `pkill` 不分端口：同机同时运行多个「负责拉起 ttyd 的 server/index.ts 实例」（含 WSL 内原生运行的）会互相清理对方 ttyd 形成乒乓重启，请只跑一个实例
 
 注意：项目同时存在 `package-lock.json` 和 `pnpm-lock.yaml`，优先使用 **npm**。
 
 ## 后端配置
 
-**配置的唯一来源是项目根目录的 `.env`**（由 `server/config.js` 的 `loadEnv()` 读入 `process.env`，同名真实环境变量优先）。解析规则：**未设置与空串一律视为「未设置」并回退默认值**，非法值打 `[warn]` 后回落。（历史文档提到的 `config.example.json` 目前并不在仓库中，字段总览以 `.env.example` 为准。）
+**配置的唯一来源是项目根目录的 `.env`**（由 `server/config.ts` 的 `loadEnv()` 读入 `process.env`，同名真实环境变量优先）。解析规则：**未设置与空串一律视为「未设置」并回退默认值**，非法值打 `[warn]` 后回落。（历史文档提到的 `config.example.json` 目前并不在仓库中，字段总览以 `.env.example` 为准。）
 
 配置项分组（完整清单见 `.env.example`）：
 
@@ -120,21 +120,21 @@ node server/index.js
 
 > **生产部署**：配置只认 `.env`，systemd 建议加 `EnvironmentFile=/root/watchdog-os/.env`；`.env` 不在版本控制内，需手工维护。
 
-> **新增配置项的规矩**：在 `server/config.js` 里用 `envStr` / `envInt` / `envBool` / `envJsonArray` / `envClampedInt` 声明（不要裸写 `process.env.X`，否则空串与非法值会静默污染配置），并同步更新 `.env.example`（当前仓库无 `config.example.json`，不必新建）。
+> **新增配置项的规矩**：在 `server/config.ts` 里用 `envStr` / `envInt` / `envBool` / `envJsonArray` / `envClampedInt` 声明（不要裸写 `process.env.X`，否则空串与非法值会静默污染配置），并同步更新 `.env.example`（当前仓库无 `config.example.json`，不必新建）。
 
 Runner（脚本任务构建）：由 `RUNNER_ENABLED` / `RUNNER_SCRIPT` / `RUNNER_SHELL` / `RUNNER_MAX_LOG_BYTES` 控制，`RUNNER_SCRIPT` 为必配的脚本绝对路径且只接受服务端配置（客户端不可传路径）；日志写 `data/runner.log`（超过 `RUNNER_MAX_LOG_BYTES` 归档为 `.old`）。
 
-登录审计日志：`server/api/audit.js` 把登录成功/失败、登出、受保护接口 401 按**本地日期**分文件写 `~/.watchdog-os/login-log/YYYY-MM-DD.jsonl`，保留 `LOGIN_LOG_RETENTION_DAYS` 天（启动时 + 跨天首次写入时清理）。三条硬约束：① 只记请求元信息，**绝不记录密码 / 哈希 / Cookie / Authorization**；② 写入 fire-and-forget，落盘失败只 `[warn]`，不得影响登录结果；③ 同 IP + 同路径 401 在 `LOGIN_LOG_401_DEDUPE_SEC` 窗口内合并为一条（登录失败不合并），否则前端页面级轮询在会话失效后会把日志刷爆并淹没真实撞墙信号。审查入口是桌面应用 `Audit Log`（`src/apps/AuditApp.tsx`，数据源 `GET /api/audit/login-log`，导出 `GET /api/audit/login-log.csv`）。完整字段、统计口径与异常判定见 `docs/login-audit-log.md`。
+登录审计日志：`server/api/audit.ts` 把登录成功/失败、登出、受保护接口 401 按**本地日期**分文件写 `~/.watchdog-os/login-log/YYYY-MM-DD.jsonl`，保留 `LOGIN_LOG_RETENTION_DAYS` 天（启动时 + 跨天首次写入时清理）。三条硬约束：① 只记请求元信息，**绝不记录密码 / 哈希 / Cookie / Authorization**；② 写入 fire-and-forget，落盘失败只 `[warn]`，不得影响登录结果；③ 同 IP + 同路径 401 在 `LOGIN_LOG_401_DEDUPE_SEC` 窗口内合并为一条（登录失败不合并），否则前端页面级轮询在会话失效后会把日志刷爆并淹没真实撞墙信号。审查入口是桌面应用 `Audit Log`（`src/apps/AuditApp.tsx`，数据源 `GET /api/audit/login-log`，导出 `GET /api/audit/login-log.csv`）。完整字段、统计口径与异常判定见 `docs/login-audit-log.md`。
 
-编辑器草稿（`server/api/drafts.js` + `server/lib/drafts.js`）：编辑中的未保存内容自动缓存到 `~/.watchdog-os/drafts/`（`DRAFT_DIR` 可覆盖），**不写 data.json**——正文最大 2MB，而 `saveUserData` 每次整体重读 + 重写 + 全量常驻内存，打字期每 2s 一次的写入会把偏好文件反复刷盘，且没有按条淘汰 / 过期的能力。每个草稿是一个自描述文件：`WDDRAFT/1\n{JSON 头}\n正文原文`，**不维护独立索引**——单文件让元数据与正文同生共死，配合「临时文件 + rename」原子写，崩溃最多残留 `.tmp`（启动清理）；列表只短读前 16KB 头部，正文一个字节都不读。API（全部先过 `checkAuth`）：`GET /api/drafts`（列表 + 源文件 `disk` 状态，不含正文）/ `GET /api/drafts/:id`（含正文）/ `PUT /api/drafts?path=&baseMtime=`（body 为 UTF-8 原文，>2MB 413）/ `DELETE ?path=`（幂等）/ `DELETE /:id` / `DELETE`（全部丢弃）。写 / 删走全局串行链（保证「保存成功后删」不会被在途写覆盖），读不进链。路径只作 sha1 键（win32 小写归一），**从不拼进文件名**，故无穿越面；**不校验 `FS_ROOTS`**（该 API 不读写目标路径，限制它只会让收窄根目录后的历史草稿删不掉）。容量：单份 2MB、`DRAFT_MAX_ENTRIES` 条、`DRAFT_RETENTION_DAYS` 天，启动时强制清理 + 每次写后节流 10 分钟清理。前端调度在 `src/editorDraft.ts`（2s 防抖 / 15s 不饿死 / 单飞合并 / 同内容去重 / 先写后删 / 失败暂停不刷请求），恢复**只由用户显式选择**（窗口首次打开提醒一次 + File > Restore Draft…），不自动载入。
+编辑器草稿（`server/api/drafts.ts` + `server/lib/drafts.ts`）：编辑中的未保存内容自动缓存到 `~/.watchdog-os/drafts/`（`DRAFT_DIR` 可覆盖），**不写 data.json**——正文最大 2MB，而 `saveUserData` 每次整体重读 + 重写 + 全量常驻内存，打字期每 2s 一次的写入会把偏好文件反复刷盘，且没有按条淘汰 / 过期的能力。每个草稿是一个自描述文件：`WDDRAFT/1\n{JSON 头}\n正文原文`，**不维护独立索引**——单文件让元数据与正文同生共死，配合「临时文件 + rename」原子写，崩溃最多残留 `.tmp`（启动清理）；列表只短读前 16KB 头部，正文一个字节都不读。API（全部先过 `checkAuth`）：`GET /api/drafts`（列表 + 源文件 `disk` 状态，不含正文）/ `GET /api/drafts/:id`（含正文）/ `PUT /api/drafts?path=&baseMtime=`（body 为 UTF-8 原文，>2MB 413）/ `DELETE ?path=`（幂等）/ `DELETE /:id` / `DELETE`（全部丢弃）。写 / 删走全局串行链（保证「保存成功后删」不会被在途写覆盖），读不进链。路径只作 sha1 键（win32 小写归一），**从不拼进文件名**，故无穿越面；**不校验 `FS_ROOTS`**（该 API 不读写目标路径，限制它只会让收窄根目录后的历史草稿删不掉）。容量：单份 2MB、`DRAFT_MAX_ENTRIES` 条、`DRAFT_RETENTION_DAYS` 天，启动时强制清理 + 每次写后节流 10 分钟清理。前端调度在 `src/editorDraft.ts`（2s 防抖 / 15s 不饿死 / 单飞合并 / 同内容去重 / 先写后删 / 失败暂停不刷请求），恢复**只由用户显式选择**（窗口首次打开提醒一次 + File > Restore Draft…），不自动载入。
 
 ## 会话鉴权安全约定
 
 - **无默认口令**：`PASSWORD` 未配置时进程直接退出（内置默认口令会让「以为改了配置」的部署直接暴露在局域网）。
 - **只认 Cookie**：`checkAuth` 仅从 HttpOnly 会话 Cookie 取令牌，**不接受** `Authorization: Bearer` / `x-auth-token`（令牌不应脱离浏览器使用）。脚本化调用请从 `/api/login` 的 `Set-Cookie` 取 `name=value` 段放到 `Cookie` 头。
-- **会话探测走专用公开接口 `/api/auth/check`**（`server/router.js` 公开段 + `src/api.ts` 的 `probeAuth`）：恒 `200 { authenticated: boolean }`，不产生 401、不写审计、不返回主机名（匿名面不扩大——它只回答「你自己带来的 Cookie 是否有效」）。**不要**再拿 `/api/metrics` 之类受保护接口当探测：登录页访客每次打开都会落一条 `unauthorized` 审计（把「自己刷新页面」混进撞库信号），且已登录时白拉整份 metrics 响应体（含 history / processes / docker / printer）。探测在响应异常 / 网络异常时按「已登录」处理，交由后续接口自然报错。
+- **会话探测走专用公开接口 `/api/auth/check`**（`server/router.ts` 公开段 + `src/api.ts` 的 `probeAuth`）：恒 `200 { authenticated: boolean }`，不产生 401、不写审计、不返回主机名（匿名面不扩大——它只回答「你自己带来的 Cookie 是否有效」）。**不要**再拿 `/api/metrics` 之类受保护接口当探测：登录页访客每次打开都会落一条 `unauthorized` 审计（把「自己刷新页面」混进撞库信号），且已登录时白拉整份 metrics 响应体（含 history / processes / docker / printer）。探测在响应异常 / 网络异常时按「已登录」处理，交由后续接口自然报错。
 - **令牌不回传**：`/api/login` 响应体只有 `{ ok, expiresIn }`，token 仅存在于 `Set-Cookie`；Cookie 属性为 `Path=BASE; HttpOnly; SameSite=Lax` + 按策略追加的 `Secure`。
-- **记住密码 = 长期 token + 设备绑定**：勾选后签发 `REMEMBER_EXPIRES_IN`（默认 7 天）的 token，payload 含 `sub`（用户名）、`dfp`（设备指纹摘要）、`pwd`（密码因子摘要）、`rmb:true`；**绝不写入明文密码**（JWT 只是 base64url 编码，拿到 token 即可解码）。设备 ID 由前端 `src/device.ts` 生成并写入 JS 可读 Cookie `sp_did`（localStorage `wd-device-id` 为权威源，跨登出保留），`deviceDigest(req)`（`server/lib/auth.js`）从 `sp_did` 经 `HMAC-SHA256(JWT_SECRET)` 派生摘要——**登录签发与 `checkAuth` 必须共用此函数**，否则字节级不一致会导致 7 天免登失效。仅当 token 带 `dfp` 时 `checkAuth` 才校验设备，故普通 token 与只传 `{password}` 的老客户端完全兼容。无 `sp_did` 却勾选记住密码 → 400 + 审计 `missing-device`。设备绑定防的是「token 被单独拷到另一台机器」；`sp_did` 是 JS 可读的，会话不可吊销的取舍依旧成立。前端 `ensureDeviceCookie()` 必须在 `main.tsx` 首屏渲染前**同步**调用（不能放 useEffect），否则持有 remember token 的用户首次 `probeAuth()` 会被误判未登录。
+- **记住密码 = 长期 token + 设备绑定**：勾选后签发 `REMEMBER_EXPIRES_IN`（默认 7 天）的 token，payload 含 `sub`（用户名）、`dfp`（设备指纹摘要）、`pwd`（密码因子摘要）、`rmb:true`；**绝不写入明文密码**（JWT 只是 base64url 编码，拿到 token 即可解码）。设备 ID 由前端 `src/device.ts` 生成并写入 JS 可读 Cookie `sp_did`（localStorage `wd-device-id` 为权威源，跨登出保留），`deviceDigest(req)`（`server/lib/auth.ts`）从 `sp_did` 经 `HMAC-SHA256(JWT_SECRET)` 派生摘要——**登录签发与 `checkAuth` 必须共用此函数**，否则字节级不一致会导致 7 天免登失效。仅当 token 带 `dfp` 时 `checkAuth` 才校验设备，故普通 token 与只传 `{password}` 的老客户端完全兼容。无 `sp_did` 却勾选记住密码 → 400 + 审计 `missing-device`。设备绑定防的是「token 被单独拷到另一台机器」；`sp_did` 是 JS 可读的，会话不可吊销的取舍依旧成立。前端 `ensureDeviceCookie()` 必须在 `main.tsx` 首屏渲染前**同步**调用（不能放 useEffect），否则持有 remember token 的用户首次 `probeAuth()` 会被误判未登录。
 - **WS 来源校验**：终端 WS 升级在鉴权之后额外校验 `Origin`（缺 `Origin` 放行以兼容 curl / 脚本；跨站来源一律拒绝）。反向代理或跨协议访问时显式配置 `PUBLIC_ORIGIN`（逗号分隔多域名）。**升级被拒时返回明确 HTTP 状态（401/403/503）而非静默断开**——静默 destroy 会被反代翻成 502 Bad Gateway，把「Origin 不匹配」掩盖成“连接失败”，是排障第一手线索；浏览器 Network 面板可直接看到被拒的状态码
 - **签名校验固定 HS256**：`verifyJwt` 不读取 `header.alg`（`alg:none` 与 RS256→HS256 混淆攻击因此不成立），签名用 `timingSafeEqual` 常数时间比较，`exp` 必须为有限数字。
 - **会话不可吊销**（已知取舍）：`/api/logout` 只清 Cookie，服务端无会话表，泄露的 token 在 `JWT_EXPIRES_IN` 内始终有效。缩短有效期是当前唯一的缓解手段。
@@ -198,7 +198,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 
 ### 终端模块（TerminalApp + ttyd）
 
-- `server/index.js` 启动时按 `terminal` 配置节 spawn ttyd 子进程（仅监听 127.0.0.1），收到 SIGTERM/SIGINT 时先 SIGTERM 清理子进程；ttyd 启动失败（未安装 / 端口被占用等）不会禁用终端，而是透传其 stderr 诊断信息并按 5s→60s 退避自动重试（主服务不受影响）
+- `server/index.ts` 启动时按 `terminal` 配置节 spawn ttyd 子进程（仅监听 127.0.0.1），收到 SIGTERM/SIGINT 时先 SIGTERM 清理子进程；ttyd 启动失败（未安装 / 端口被占用等）不会禁用终端，而是透传其 stderr 诊断信息并按 5s→60s 退避自动重试（主服务不受影响）
 - **ttyd 启动与主服务硬解耦**（曾出现「ttyd 起不来，其他接口全 500」的误判）：`server.listen()` 先于一切后台模块，`terminal.startTerminal()` 延后一个 tick 并包 try/catch；另有进程级兜底——`uncaughtException` / `unhandledRejection` 打印堆栈后保持服务（60s 内连续崩溃 ≥10 次才退出交 systemd 重启），`server.on('error')` 对 EADDRINUSE 给出可操作的报错（含清理命令）而非裸堆栈。结论：ttyd 不可用时只有 `/api/terminal/*` 返回 503，其余接口必须照常 200
 - ⚠️ **WSL 模式排障**：`wsl.exe -e bash -lc ...` 退出码 `4294967295`（0xFFFFFFFF）= WSL 侧根本没起来（未安装任何发行版等），并非 ttyd 自身问题；本机可 `wsl -l -v` 确认。修法：安装发行版 + WSL 内装 ttyd，或本地联调改用 mock（`TTYD_WSL=false` + `TTYD_PATH=tools\ttyd.exe`）
 - ⚠️ **dev 模式「接口全 500」的另一常见源**：`vite.config.ts` 的 /api 代理目标跟随 `.env` 的 `PORT`（默认 3000）；后端实际端口与代理不一致时 Vite 会对所有 /api 返回 500，而后端其实健康
@@ -213,7 +213,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 
 ### Runner（脚本任务构建，RunnerApp + `/api/runner/*`）
 
-- 后端 `server/index.js` 以 `spawn(shell, [脚本名])`（cwd 为脚本所在目录；用相对名 + cwd 而非绝对路径，兼容 Windows Git Bash 的 POSIX 路径限制）执行服务端配置的脚本（生产为 running_page 的 `build.sh`），stdout/stderr 合并落盘 `data/runner.log`，构建开始写分隔头、结束写 `[exit code N]`；同时只允许一个任务（内存单槽锁，重复触发 409），`SIGINT/SIGTERM/exit` 时对运行中任务 SIGTERM
+- 后端 `server/index.ts` 以 `spawn(shell, [脚本名])`（cwd 为脚本所在目录；用相对名 + cwd 而非绝对路径，兼容 Windows Git Bash 的 POSIX 路径限制）执行服务端配置的脚本（生产为 running_page 的 `build.sh`），stdout/stderr 合并落盘 `data/runner.log`，构建开始写分隔头、结束写 `[exit code N]`；同时只允许一个任务（内存单槽锁，重复触发 409），`SIGINT/SIGTERM/exit` 时对运行中任务 SIGTERM
 - API（统一 `checkAuth`，401 优先）：`POST /api/runner/start`（立即返回不阻塞；未启用 503 `Runner disabled`、重复 409、脚本不存在 400）、`GET /api/runner/status?lines=N`（信息性接口，未启用也 200 返回 `enabled:false`；含 running/job/last 摘要与日志尾部，lines 上限 2000）、`POST /api/runner/stop`（SIGTERM 中断，空闲 409）
 - 安全约定：脚本路径只来自服务端配置（`.env` 的 `RUNNER_SCRIPT`），客户端不可传路径；能触发 = 能登录（与终端/文件管理同级鉴权）
 - 前端 `RunnerApp`：状态区（Idle/Running/上次结果）+ Build/Stop 按钮 + 等宽日志区；轮询间隔运行中 2s、空闲 10s，新日志自动滚底
@@ -230,10 +230,10 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 
 ### Files（文件管理器，原 Macintosh HD）/ 文本编辑器（FinderApp / EditorApp + `/api/fs/*`)
 
-- 后端 `server/api/fs.js` 的 `/api/fs/*` 全部零依赖实现且统一走 `checkAuth`：`list`（列目录，不传 path 返回允许根列表）、`read`（文本读取，2MB 上限 + NUL 字节二进制嗅探）、`raw`（原始流：仅图片内联供 `<img>` 预览，其余一律 `attachment` 下载防内联 XSS）、`write`（PUT 文本保存；`?create=1` 为新建语义，已存在返回 409）、`upload`（POST raw body 流式上传，50MB 上限，`?overwrite=1` 覆盖）、`mkdir` / `delete`（递归）/ `rename`、`copy`（POST `{ path, dir }` 递归复制文件/目录：同名**不覆盖**，按 Finder 惯例自动追加 ` copy` / ` copy 2` 后缀——扩展名前插入；目标目录位于源目录内部（含自身）时 400 防递归；根目录禁止复制；符号链接按链接本身复制，Windows 无权限时回退复制目标内容；失败清理半截副本）、`favorites`（GET/PUT，持久化到用户目录 `~/.watchdog-os/data.json`——与项目目录解耦，同步脚本/重部署不丢收藏；经 `server/lib/userdata.js` 合并写：保留文件内其它键，临时文件 + rename 原子写）
+- 后端 `server/api/fs.ts` 的 `/api/fs/*` 全部零依赖实现且统一走 `checkAuth`：`list`（列目录，不传 path 返回允许根列表）、`read`（文本读取，2MB 上限 + NUL 字节二进制嗅探）、`raw`（原始流：仅图片内联供 `<img>` 预览，其余一律 `attachment` 下载防内联 XSS）、`write`（PUT 文本保存；`?create=1` 为新建语义，已存在返回 409）、`upload`（POST raw body 流式上传，50MB 上限，`?overwrite=1` 覆盖）、`mkdir` / `delete`（递归）/ `rename`、`copy`（POST `{ path, dir }` 递归复制文件/目录：同名**不覆盖**，按 Finder 惯例自动追加 ` copy` / ` copy 2` 后缀——扩展名前插入；目标目录位于源目录内部（含自身）时 400 防递归；根目录禁止复制；符号链接按链接本身复制，Windows 无权限时回退复制目标内容；失败清理半截副本）、`favorites`（GET/PUT，持久化到用户目录 `~/.watchdog-os/data.json`——与项目目录解耦，同步脚本/重部署不丢收藏；经 `server/lib/userdata.ts` 合并写：保留文件内其它键，临时文件 + rename 原子写）
 - 安全约定：所有路径经 `path.resolve` 规范化并校验在允许根内（`FS_ROOTS` 环境变量可覆盖，默认 Windows 为项目盘符 + C 盘、POSIX 为 `/`）；根目录禁止删除/重命名/复制；文件名清洗只取 basename
 - ⚠️ **Windows ReFS/Dev Drive 坑**：刚写入文件的 `stat.size` 可能是预分配值（元数据延迟），`raw` 接口因此**不设 Content-Length**（chunked 读到 EOF）；`list` 的大小列在 Dev Drive 上刚写入时也可能短暂虚高，生产 Linux 无此问题
-- **压缩 / 解压**（`server/api/archive.js` + `src/components/ArchiveDialog.tsx`）：右键菜单与 File 菜单的 `Extract…`（单个 `.zip` / `.tar.gz` / `.tgz`）与 `Compress…`（任意选中条目，格式 zip / tar.gz）
+- **压缩 / 解压**（`server/api/archive.ts` + `src/components/ArchiveDialog.tsx`）：右键菜单与 File 菜单的 `Extract…`（单个 `.zip` / `.tar.gz` / `.tgz`）与 `Compress…`（任意选中条目，格式 zip / tar.gz）
   - **协议：单请求 NDJSON 流**（`POST /api/fs/archive/extract|compress`，`Content-Type: application/x-ndjson`）。前端 `fsExtract` / `fsCompress` 返回 `{ promise, abort }`（与 `fsUpload` 同形），`await` 到 `done` 帧即完成，进度由 `progress` 帧实时回调——**没有 job id、没有轮询、没有 `/job` 接口**。取消 = `AbortController.abort()`，服务端 `res.on('close')` 杀进程并清理 `.wdpart-*`
   - **工具能力按探测分派，不按 OS 硬编码**：Windows 必须用 `%SystemRoot%\System32\tar.exe`（bsdtar，zip/tar.gz 通吃）；PATH 上的 `tar` 常是 Git 的 **GNU tar（不支持 zip）**，所以先跑 `--version` 判 `bsdtar`/`libarchive` 再决定；macOS 的 `/usr/bin/tar` 就是 bsdtar；Linux 用 tar + unzip / zip，busybox 的 `unzip` 不支持 `-Z1`，列表走「`-Z1` → `unzip -l` 解析 → total 未知」三级降级。能力不足时菜单项置灰，`GET /api/fs/archive/caps` 的 `hint` 给出对应安装命令
   - **进度**：先列条目拿 `total`，再按工具 verbose 输出逐行计数（`processed` 封顶 `total`，`percent` 封顶 99，完成才 100）。stdout 与 stderr **都**喂计数器（busybox tar 的 `-v` 走 stderr），取两者 max 而非求和，避免两路重复输出时翻倍
@@ -245,7 +245,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
   - **Windows 风格 zip**：FAT host 的归档即使带 UTF-8 标志，Debian 的 Info-ZIP 仍可能按 OEM 解码成 `ф╕нцЦЗ`。列表阶段若条目名能干净按 UTF-8 解出（无 U+FFFD）且 `unzip -h` 表明支持 `-O`，解压时追加 `-O UTF-8`；GBK 名会含 U+FFFD → 不加，保持原样（要正确解 GBK 仍需人工 `-O CP936`）
   - **可观测**：每条归档命令 spawn 前打 `[archive] spawn <cmd> <args>`，失败另打 `[archive] <extract|compress> (<via>) failed: exit=… <stderr 尾部>`，`journalctl -u watchdog-os` 可直接复现
   - ⚠️ 并发为单槽（第二个请求 409 `BUSY`）；反代需 `X-Accel-Buffering: no`（已下发）+ 2s 心跳，否则进度会攒到最后一次性出现；zip 内非 UTF-8 文件名在 Linux 下可能乱码（依赖发行版 unzip 是否支持 `-O`，不做自动转码）；页面刷新/断网会丢失进行中的任务（单请求模型固有代价，服务端会杀进程并清 staging）
-- **网络挂载 SMB / WebDAV**（`server/api/mounts.js` + `src/mountsStore.ts` + `src/components/NetworkDialog.tsx` + `scripts/mount-helper.sh`，详见 `docs/NETWORK_MOUNTS.md`）：Files 侧栏 Network 分区把远程共享挂到本机 `<MOUNTS_DIR>/<id>` 后即普通本地目录，Files 全部 `node:fs` 操作天然可用（前端零感知）。后端 `/api/mounts`（list/create/update/delete/mount/unmount + `/caps`）统一 `checkAuth`；连接配置存 `~/.watchdog-os/data.json` 的 `mounts` 键（**不含密码**），密码单独存 `~/.watchdog-os/mount-creds/<id>.cred`（600），任何响应都不回传密码。挂载经 `sudo -n mount-helper.sh` 提权，sudoers 只白名单该脚本、脚本内二次校验（挂载点必须是 MOUNTS_DIR 直接子目录且 id 为 slug，UNC/URL 协议/host 白名单，禁 URL 内嵌凭据）——**参数一律 execFile 数组传递，无 shell 拼接**。`<MOUNTS_DIR>` 在 `fs.js` 里并入 `FS_ROOTS`（Windows 下跳过，原生挂载仅 Linux），根列表把已挂载连接显示为网络磁盘条目。caps 只读探测区分「平台不支持/工具缺/cifs-davfs 缺/sudoers 未配」，状态读 `/proc/mounts` 无需 sudo；前端 store 8s 轮询发现掉线。启动恢复仅针对 autoMount 连接（内部 try/catch，无 sudoers 时只 warn 不阻断启动）。
+- **网络挂载 SMB / WebDAV**（`server/api/mounts.ts` + `src/mountsStore.ts` + `src/components/NetworkDialog.tsx` + `scripts/mount-helper.sh`，详见 `docs/NETWORK_MOUNTS.md`）：Files 侧栏 Network 分区把远程共享挂到本机 `<MOUNTS_DIR>/<id>` 后即普通本地目录，Files 全部 `node:fs` 操作天然可用（前端零感知）。后端 `/api/mounts`（list/create/update/delete/mount/unmount + `/caps`）统一 `checkAuth`；连接配置存 `~/.watchdog-os/data.json` 的 `mounts` 键（**不含密码**），密码单独存 `~/.watchdog-os/mount-creds/<id>.cred`（600），任何响应都不回传密码。挂载经 `sudo -n mount-helper.sh` 提权，sudoers 只白名单该脚本、脚本内二次校验（挂载点必须是 MOUNTS_DIR 直接子目录且 id 为 slug，UNC/URL 协议/host 白名单，禁 URL 内嵌凭据）——**参数一律 execFile 数组传递，无 shell 拼接**。`<MOUNTS_DIR>` 在 `fs.js` 里并入 `FS_ROOTS`（Windows 下跳过，原生挂载仅 Linux），根列表把已挂载连接显示为网络磁盘条目。caps 只读探测区分「平台不支持/工具缺/cifs-davfs 缺/sudoers 未配」，状态读 `/proc/mounts` 无需 sudo；前端 store 8s 轮询发现掉线。启动恢复仅针对 autoMount 连接（内部 try/catch，无 sudoers 时只 warn 不阻断启动）。
   - ⚠️ **测试隔离坑**：`os.homedir()` 在 Windows 读 `USERPROFILE`、POSIX 读 `HOME`，自起服务做 userdata 隔离必须**两个都设**为临时目录，否则测试数据写进真实 `~/.watchdog-os/data.json`（`test/test-mounts-api.js` 已同时设置并在前后清理）
 - 前端 `FinderApp`：默认图标视图（大图标 + 下方名称）/ 列表视图（ClassicyTable 多选：名称/大小/修改时间/权限，目录行内联展开），View 菜单切换并持久化。文件操作三路等价——**菜单栏**、**右键菜单**、**快捷键**：
   - **Edit 菜单自建并内联实现**（操作对象是文件选择而非文本框，不用 `useClassicyEditMenu`）：Cut ⌘X / Copy ⌘C / Paste ⌘V / Select All ⌘A / Delete… ⌘⌫（Delete 键同效），置灰规则按选中态/剪贴板/当前目录
@@ -256,13 +256,13 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
   - 上传用 XHR 出进度条，预览为独立 ClassicyWindow（图片内联 / Markdown 渲染可切源码 / 文本只读高亮）
   - 收藏夹：`src/favoritesStore.ts` 外部 store（`useSyncExternalStore` 订阅，经 `/api/fs/favorites` 持久化到 `~/.watchdog-os/data.json`，多窗口共享）。添加入口三处：右键文件夹条目（Add / Remove from Favorites）、右键空白处（当前目录）、工具栏 Favorites 按钮；菜单栏 Go 之后有 Favorites 菜单组（Open Favorites + 收藏路径列表 + Add/Remove Current Folder）。⚠️ 曾出现「添加 B 覆盖了刚添加的 A」（docs/tasks.md）：服务端 favorites 是**全量替换**语义，而旧 store 的变更既不与首次加载互等、提交也不串行、过期 GET 响应还会后落地覆盖新状态。现所有变更先进串行队列、队列内 `await ensureLoaded()` 后基于最新状态计算 next（加载失败则原样报错，不盲写），加载响应带世代号防过期覆盖；回归测试 `node test/test-favorites-store.mjs`。**收藏夹侧栏默认展开**（首次打开 Files 即「盘符根列表 + Favorites 目录」双栏）：显隐状态在 `src/finderPrefs.ts` 外部 store，经 `GET/PUT /api/prefs/finder` 持久化到 `~/.watchdog-os/data.json` 的 `finder` 键（键缺失 = 展开），工具栏最左侧 Sidebar 图标按钮与 Favorites 菜单的 Show/Hide 项共用同一状态；侧栏仍只在主窗口渲染（次窗口菜单项置灰）。View 菜单的 Show Hidden Files 也走同一 store，落 `finder.showHiddenFiles`（缺省 false），回归测试 `node test/test-finder-prefs-store.mjs`。浏览主体抽为 `src/apps/FinderBrowser.tsx`（按 `winId` + `initialPath` 多实例）：`FinderApp` 持主窗口（`fm-main`）、收藏夹列表窗口（`fm-favorites`，ClassicyTable，双击/Open 新开文件夹窗口）与收藏目标文件夹窗口注册表（`folderWinId(path)` 按路径生成 id，同路径复用仅聚焦）
 - 前端 `EditorApp`：CodeMirror 6（`@codemirror/lang-*` 按扩展名动态 import，社区主题 `@uiw/codemirror-theme-*`：Dracula / GitHub Dark / GitHub Light / VSCode Dark），保存（Ctrl/Cmd+S）/撤销/重做/查找（Mod-F），Markdown 分栏预览（marked + DOMPurify）。**全部偏好**（主题/字号/字体/Word Wrap/Show Preview）经 `GET/PUT /api/prefs/editor` 持久化到服务端（挂载拉取 + 去重推送；本地已变更时本地胜出；服务端缺该键时只有非默认值才推送，老用户 localStorage 值一次性迁移），localStorage 只作首屏兜底。⚠️ **脏标记由 `content !== baseline` 派生**，不再用布尔：CodeEditor 的外部 value 同步会触发一次 `onChange`，布尔标记会被「打开文件」本身误置为脏（并生成空草稿）。整篇替换（打开 / 恢复 / 丢草稿）`docSeq+1` 重建 `EditorState`，且外部同步标 `Transaction.addToHistory.of(false)`——否则撤销栈跨文档串味、打开文件后一次 Ctrl+Z 会退回空串。未保存关闭有 `onBeforeClose` veto 确认（选「不保存」会先 flush 草稿再关窗）。编辑中的未保存内容自动缓存为草稿（见「编辑器草稿」节），窗口首次打开提醒一次 + File > Restore Draft… 手动入口；恢复后内容区顶部提示条给「保存到文件 / 丢弃草稿」，磁盘已变更 / 源文件不可读时明确警示。
-- 用户偏好 API（`server/api/prefs.js` 的 `GET/PUT /api/prefs/:scope`，统一 `checkAuth` 401 优先）：各应用偏好落盘 `~/.watchdog-os/data.json` 的同名顶层键（经 `lib/userdata.js` 合并写，与 favorites 键互不覆盖）。作用域为 `PREF_SCHEMAS` **字段表**（早期只有布尔数组，现为「键 → 类型 + 长度/范围」）：`editor`（`wordWrap`/`showPreview` 布尔、`theme` ≤32 字符串、`fontFamily` ≤64 字符串、`fontSize` 10~24 整数）、`finder`（`showFavoritesSidebar` / `showHiddenFiles` 布尔），未列出的路径一律 404。**服务端不校验枚举值**（合法主题 / 字体栈来自前端 `EDITOR_THEMES` / `EDITOR_FONTS`，复制到服务端必然漂移），前端读取时按枚举回退；`fontFamily` 会进入 CodeMirror 主题 CSS，前端必须白名单校验。GET 仅返回白名单内且类型合法的键（未设置的不出现）**并回传 `file`（真实落盘路径）供设置面板展示**；PUT 为**部分合并**语义（区别于 favorites 的全量替换）：请求体 `{ <scope>: { … } }` 经字段表清洗后与磁盘现有值合并，未传字段不丢（老客户端只推布尔不会清掉类型化字段）；非法/超大 body（>64KB）400，未知路径/方法 404。
+- 用户偏好 API（`server/api/prefs.ts` 的 `GET/PUT /api/prefs/:scope`，统一 `checkAuth` 401 优先）：各应用偏好落盘 `~/.watchdog-os/data.json` 的同名顶层键（经 `lib/userdata.js` 合并写，与 favorites 键互不覆盖）。作用域为 `PREF_SCHEMAS` **字段表**（早期只有布尔数组，现为「键 → 类型 + 长度/范围」）：`editor`（`wordWrap`/`showPreview` 布尔、`theme` ≤32 字符串、`fontFamily` ≤64 字符串、`fontSize` 10~24 整数）、`finder`（`showFavoritesSidebar` / `showHiddenFiles` 布尔），未列出的路径一律 404。**服务端不校验枚举值**（合法主题 / 字体栈来自前端 `EDITOR_THEMES` / `EDITOR_FONTS`，复制到服务端必然漂移），前端读取时按枚举回退；`fontFamily` 会进入 CodeMirror 主题 CSS，前端必须白名单校验。GET 仅返回白名单内且类型合法的键（未设置的不出现）**并回传 `file`（真实落盘路径）供设置面板展示**；PUT 为**部分合并**语义（区别于 favorites 的全量替换）：请求体 `{ <scope>: { … } }` 经字段表清洗后与磁盘现有值合并，未传字段不丢（老客户端只推布尔不会清掉类型化字段）；非法/超大 body（>64KB）400，未知路径/方法 404。
 - 编辑器偏好同步（`src/editorPrefs.ts` 纯逻辑 + `EditorApp` 接线）：**必须按字段合并**——`mutated` 记录用户本会话亲自改过的字段（这些字段 hydration 不覆盖），其余字段照常采用服务端值；早期实现用一个全局布尔「本地已变更」直接跳过整轮 hydration，导致「GET 还没回来就点了 Word Wrap」时后续所有字段都不再同步、改动也永远不推送。`hydrated` 必须是 **state 并进入推送 effect 依赖**（放 ref 里不会触发重跑）。GET 失败重试一次后仍要放开 hydrated，让后续变更能推送；PUT 失败重试一次。设置面板底部展示 `偏好已保存到 <file>`（来自 GET 的 `file`），可直接确认落盘位置。
 - 跨应用联动：`src/editorBridge.ts` 的 `openInEditor(path)` —— 记录 pendingPath + dispatch `ClassicyAppOpen`/`ClassicyWindowOpen` + DOM 事件双通道（挂载消费 pending、已挂载走事件），避免竞态
 
 ### Chat（ChatApp + `/api/chat/*`：聊天代理 + hermes Sessions 转发）
 
-- 后端 `server/api/chat.js` 两个转发函数，路由在 `server/router.js` 的 chat 块（先 watchdog JWT `checkAuth` 401，再 `hermes.enabled` 503）：
+- 后端 `server/api/chat.ts` 两个转发函数，路由在 `server/router.ts` 的 chat 块（先 watchdog JWT `checkAuth` 401，再 `hermes.enabled` 503）：
   - `proxyHermesChat`：`POST /api/chat/completions` → 上游 `POST {baseUrl}/v1/chat/completions`（流式 SSE 逐块 pipe 透传，非流式收集回传）。**双向透传 `X-Hermes-Session-Id` 头**：客户端请求头（白名单正则校验后）转发上游，让 hermes 把多轮记入同一 transcript；上游 2xx 响应头回显给前端（前端据此把新会话关联到服务端 transcript）
   - `proxyHermesSessions`：`/api/chat/sessions`（列表，转发 query）· `/api/chat/sessions/{id}`（元数据 / DELETE）· `/api/chat/sessions/{id}/messages`（历史，带 `inline_images=false`）→ 上游 `/api/sessions*`。超时 15s（快操作，区别于 chat 的 300s）
   - **上游 401/403 必须映射 502**：前端 `request()` 把 watchdog 自身 401 当登出信号（Unauthorized），而 Sessions API 的 401 表示服务端 `hermes.apiServerKey` 配错，透传会导致误登出
@@ -283,7 +283,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 
 ### 时间（ClockApp + `/api/time`：NTP 校时表盘）
 
-- 解决「每次手动同步时间、时区不对」：服务端 `server/api/time.js` 用 Node 内置 `dgram` 做轻量 NTP 客户端（RFC5905，首字节 `0x1B`，t1~t4 算 offset/delay），启动即异步首校、成功每 5 分钟重校、失败 1 分钟重试并保留上次偏差（从未成功则回退系统时间，source=`system`）。配置 `TIME_ZONE`（默认 Asia/Shanghai）/ `NTP_HOST`（默认 pool.ntp.org）/ `NTP_ENABLED`（默认 true，测试可关网络）
+- 解决「每次手动同步时间、时区不对」：服务端 `server/api/time.ts` 用 Node 内置 `dgram` 做轻量 NTP 客户端（RFC5905，首字节 `0x1B`，t1~t4 算 offset/delay），启动即异步首校、成功每 5 分钟重校、失败 1 分钟重试并保留上次偏差（从未成功则回退系统时间，source=`system`）。配置 `TIME_ZONE`（默认 Asia/Shanghai）/ `NTP_HOST`（默认 pool.ntp.org）/ `NTP_ENABLED`（默认 true，测试可关网络）
 - `GET /api/time` 为**公开接口**（非敏感，不写审计）：返回 `{ nowMs: Date.now()+offset, timeZone, source, offsetMs, delayMs, stratum, syncedAt }`；`index.js` 在 listen 后调 `startTimeSync()`，失败只 warn，不影响其他接口
 - 前端 `ClockApp.tsx`：用「请求前 `sentAt` / 响应后 `receivedAt` / `rtt`」算 `offset = nowMs + rtt/2 - receivedAt`（NTP 式单边估算），之后 `Date.now()+offset` 驱动 200ms 走时——**秒针按秒跳动**（不做毫秒插值，与数字秒数同步跳变），分/时针随秒缓动；每 60s 自动重同步，失败沿用上次 offset 不跳回本地时间。数字与日期用 `Intl.DateTimeFormat` **显式 timeZone** 渲染，不受浏览器时区影响；应用内可切常见 IANA 时区（默认取服务器时区）。样式 `sp-clock-` 前缀，图标 `clock.svg`（`tools/pixel-icon.py` 的 `build_clock()` 生成）
 - 回归测试 `node test/test-time-api.js`（NTP_ENABLED=false 关网络，断言公开可取 / 字段 / 时间前进 / 时区合法），11 项
@@ -300,9 +300,9 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 
 ### 重要注意事项
 
-1. **静态资源只有 `dist/` 一个来源**（旧版零依赖前端 `public/` 已删除）：`server/config.js` 的 `PUBLIC_DIR` 恒等于 `dist/`，`router.js` 只放行 `/assets/*`，其余路径 404；`dist/` 缺失时 `static.js` 的 `serveIndex` 返回 503 + 「先 `npm run build`」提示页（不静默降级）。新增静态资源走根 `index.html` 引用让 Vite 打进 `assets/`，并保持 `vite.config.ts` 的 `publicDir: false`。
+1. **前端静态资源只有 `dist/client/` 一个来源**（旧版零依赖前端 `public/` 已删除）：`server/config.ts` 的 `PUBLIC_DIR` 恒等于 `dist/client`（后端产物在 `dist/server`，不会被静态服务暴露），`router.ts` 只放行 `/assets/*`，其余路径 404；`dist/client/` 缺失时 `static.ts` 的 `serveIndex` 返回 503 + 「先 `pnpm build`」提示页（不静默降级）。新增静态资源走根 `index.html` 引用让 Vite 打进 `assets/`，并保持 `vite.config.ts` 的 `publicDir: false`。
 2. **`base: './'`**：构建产物使用相对路径，SPA 可在任意 basePath 子路径下直接运行。改动 `vite.config.ts` 时保持此行为。
-3. **`server/index.js` 零依赖**：只使用 Node.js 内置模块，不要引入第三方 npm 依赖。
+3. **`server/index.ts` 零运行时依赖**：只使用 Node.js 内置模块，不要引入第三方 npm 运行时依赖（TypeScript / tsx / @types/node 仅开发依赖）。
 4. **鉴权**：会话校验（`checkAuth`，只认 HttpOnly Cookie）贯穿 REST API 与 WS 升级；静态页面无鉴权（SPA 入口对所有人返回同一份 `index.html`，登录态由前端 `probeAuth()` 调公开的 `/api/auth/check` 判定后切换）。新增需要鉴权的接口时用 `checkAuth` 而非自建校验。
 5. **basePath**：后端与前端均需支持子路径部署，新增 API 路由时注意挂载在 `BASE` 前缀之下。
 6. **Node 版本**：`engines` 要求 `>=18.15`。
@@ -371,7 +371,7 @@ const appMenu: ClassicyMenuItem[] = useMemo(
 
 - 前端使用 TypeScript + React 函数组件 + Hooks；类型定义尽量内联在文件中。
 - UI 遵循 [docs/classicy-design-guide.md](docs/classicy-design-guide.md)：原生风格、不覆盖组件库视觉、颜色字体来自主题。
-- 后端 `server/index.js` 为 CommonJS（`require`），保持模块化、零依赖风格，注释使用中文。
+- 后端 `server/index.ts` 用 ESM 风格 `import/export`，由 `tsc` 编译为 CommonJS 产物（`dist/server/*.js`），保持模块化、零运行时依赖风格，注释使用中文。
 - 提交信息与代码注释均使用中文。
 
 ## 验证

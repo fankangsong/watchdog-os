@@ -4,15 +4,16 @@
  */
 'use strict';
 
-const crypto = require('crypto');
-const { COOKIE_NAME, DEVICE_COOKIE_NAME, JWT_SECRET } = require('../config');
-const { parseCookies, safeEqual } = require('./http');
+import * as crypto from 'crypto';
+import { COOKIE_NAME, DEVICE_COOKIE_NAME, JWT_SECRET } from '../config';
+import { parseCookies, safeEqual } from './http';
+import type { Req, JwtPayload } from '../types';
 
-function b64url(s) {
+function b64url(s: string): string {
   return Buffer.from(s).toString('base64url');
 }
 
-function signJwt(payload) {
+function signJwt(payload: JwtPayload): string {
   const header = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const body = b64url(JSON.stringify(payload));
   const sig = crypto
@@ -23,7 +24,7 @@ function signJwt(payload) {
 }
 
 /** 校验 JWT：签名正确且未过期 → 返回 payload，否则 null */
-function verifyJwt(token) {
+function verifyJwt(token: string): JwtPayload | null {
   try {
     const parts = String(token).split('.');
     if (parts.length !== 3) return null;
@@ -36,7 +37,7 @@ function verifyJwt(token) {
     if (sig.length !== expect.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expect))) {
       return null;
     }
-    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as JwtPayload;
     // exp 必须是有限数字：非数字（含字符串 'abc'）比较会得到 NaN 而被判为「未过期」，须显式拦掉
     if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) return null;
     if (payload.exp <= Math.floor(Date.now() / 1000)) return null;
@@ -52,7 +53,7 @@ function verifyJwt(token) {
  * 仅用 sp_did（随机 UUID），不掺 UA / 语言 —— 浏览器升级或改语言不应导致 7 天内意外登出。
  * 空 ID 也产出稳定摘要；「缺失设备」由调用方单独拦截（避免空值签发绕开设备绑定）。
  */
-function deviceDigest(req) {
+function deviceDigest(req: Req): string {
   const did = parseCookies(req)[DEVICE_COOKIE_NAME] || '';
   return crypto.createHmac('sha256', JWT_SECRET).update('wd-dfp|' + did).digest('hex');
 }
@@ -66,7 +67,7 @@ function deviceDigest(req) {
  * 不校验 pwd：pwd 仅为「token 体现密码因子」的声明，实际绑定由 dfp + JWT 签名提供，
  * 保持既有「改密码不影响已签发 token」语义。
  */
-function checkAuth(req) {
+function checkAuth(req: Req): boolean {
   const cookies = parseCookies(req);
   const payload = verifyJwt(cookies[COOKIE_NAME] || '');
   if (!payload) return false;
@@ -77,4 +78,4 @@ function checkAuth(req) {
   return true;
 }
 
-module.exports = { b64url, signJwt, verifyJwt, checkAuth, deviceDigest };
+export { b64url, signJwt, verifyJwt, checkAuth, deviceDigest };

@@ -17,32 +17,39 @@
  *  - static.js        静态资源服务
  *  - router.js        API 路由分发与 WS 升级处理
  *
- * 启动：node server/index.js   （或 npm start）
+ * 启动：pnpm dev（tsx 直跑本 TS 源码）；生产先 pnpm build 再 pnpm start（跑 dist/server/index.js）
  * 配置：项目根目录的 .env（唯一来源，同名环境变量优先）
  */
 'use strict';
 
-const http = require('http');
-const { cfg, BASE } = require('./config');
-const { send } = require('./lib/http');
-const { state, startCollectTimers } = require('./api/metrics');
-const { startPrinterTimer, startPrinterHistoryTimer } = require('./api/printer');
-const terminal = require('./api/terminal');
-const runner = require('./api/runner');
-const blog = require('./api/blog');
-const audit = require('./api/audit');
-const drafts = require('./api/drafts');
-const archive = require('./api/archive');
-const mounts = require('./api/mounts');
-const { route, handleUpgrade } = require('./router');
-const { startTimeSync } = require('./api/time');
+import * as http from 'http';
+import { cfg, BASE } from './config';
+import { send } from './lib/http';
+import { state, startCollectTimers } from './api/metrics';
+import { startPrinterTimer, startPrinterHistoryTimer } from './api/printer';
+import { startTerminal, stopTerminal, cleanupSync as terminalCleanupSync } from './api/terminal';
+import { stopRunnerJob } from './api/runner';
+import blog = require('./api/blog');
+import { startAudit, flushPending } from './api/audit';
+import { startDrafts } from './api/drafts';
+import { stopArchiveJob, cleanupSync as archiveCleanupSync } from './api/archive';
+import { startMounts } from './api/mounts';
+import { route, handleUpgrade } from './router';
+import { startTimeSync } from './api/time';
+import type { Req, Res } from './types';
 
-const server = http.createServer(async (req, res) => {
+/** 兼容 strict 下 catch(unknown)：保持原 (x && x.field) || x 的取值语义 */
+function errField(x: unknown, field: 'message' | 'stack'): unknown {
+  const o = x as { message?: unknown; stack?: unknown } | null | undefined;
+  return (o && o[field]) || x;
+}
+
+const server = http.createServer(async (req: Req, res: Res) => {
   try {
-    const url = new URL(req.url, 'http://localhost');
+    const url = new URL(req.url!, 'http://localhost');
     await route(req, res, url);
   } catch (e) {
-    send(res, 500, { error: String((e && e.message) || e) });
+    send(res, 500, { error: String(errField(e, 'message')) });
   }
 });
 
@@ -51,7 +58,7 @@ server.on('upgrade', handleUpgrade);
 /** 监听错误（端口被占用等）：给出可操作提示后退出。
  *  不加该监听时 EADDRINUSE 以裸堆栈崩溃（曾表现「重启后服务莫名不见、接口全失联」） */
 server.on('error', (e) => {
-  if (e && e.code === 'EADDRINUSE') {
+  if (e && (e as NodeJS.ErrnoException).code === 'EADDRINUSE') {
     console.error(
       `[fatal] 端口 ${cfg.port} 已被占用，无法监听（${cfg.host}）。请先停止旧实例；` +
         `Windows 可用：Get-NetTCPConnection -LocalPort ${cfg.port} | ` +
@@ -78,24 +85,24 @@ startPrinterHistoryTimer();
 startTimeSync();
 // 登录审计：建目录 + 清理过期日文件；失败只 warn（日志不可写时登录照常，只是没有审计记录）
 try {
-  audit.startAudit();
+  startAudit();
 } catch (e) {
-  console.warn('[warn] 登录审计日志初始化失败（不影响其他接口）:', (e && e.message) || e);
+  console.warn('[warn] 登录审计日志初始化失败（不影响其他接口）:', errField(e, 'message'));
 }
 // 编辑器草稿：建目录 + 清理残留临时文件 / 过期 / 超条数；失败只 warn（编辑器保存照常）
-drafts.startDrafts().catch((e) => {
-  console.warn('[warn] 草稿目录初始化失败（不影响编辑器保存）:', (e && e.message) || e);
+startDrafts().catch((e: unknown) => {
+  console.warn('[warn] 草稿目录初始化失败（不影响编辑器保存）:', errField(e, 'message'));
 });
 // ttyd 再延后一个 tick 并包 try/catch：即使 spawn 同步抛错也只记 warn，不影响已开始的监听
 setImmediate(() => {
   try {
-    terminal.startTerminal();
+    startTerminal();
   } catch (e) {
-    console.warn('[warn] ttyd 启动异常，终端暂不可用（不影响其他接口）:', (e && e.message) || e);
+    console.warn('[warn] ttyd 启动异常，终端暂不可用（不影响其他接口）:', errField(e, 'message'));
   }
   // 网络挂载恢复：仅恢复标记 autoMount 的连接；能力探测/挂载全部内部 try/catch，
   // 无 sudoers / 无 cifs-utils 时只 warn，服务照常启动（Windows 开发机同样安全跳过）
-  void mounts.startMounts();
+  void startMounts();
 });
 
 /* 进程级兜底：后台路径（采集定时器 / ttyd 子进程 / runner / 代理回调）的未捕获异常
@@ -105,14 +112,14 @@ const ASYNC_CRASH_WINDOW_MS = 60000; // 崩溃计数窗口
 const ASYNC_CRASH_LIMIT = 10; // 窗口内达到该次数即退出
 let asyncCrashCount = 0;
 let asyncCrashWindowStart = Date.now();
-function onAsyncCrash(origin, err) {
+function onAsyncCrash(origin: string, err: unknown): void {
   const now = Date.now();
   if (now - asyncCrashWindowStart > ASYNC_CRASH_WINDOW_MS) {
     asyncCrashWindowStart = now;
     asyncCrashCount = 0;
   }
   asyncCrashCount += 1;
-  console.error(`[fatal] 未捕获异常（${origin}），服务保持运行：`, (err && err.stack) || err);
+  console.error(`[fatal] 未捕获异常（${origin}），服务保持运行：`, errField(err, 'stack'));
   if (asyncCrashCount >= ASYNC_CRASH_LIMIT) {
     console.error(`[fatal] ${ASYNC_CRASH_WINDOW_MS / 1000}s 内连续崩溃 ${asyncCrashCount} 次，退出并交由 systemd 重启`);
     process.exit(1);
@@ -123,23 +130,23 @@ process.on('unhandledRejection', (e) => onAsyncCrash('unhandledRejection', e));
 
 /** 退出前清理 ttyd / runner / 归档子进程（systemd stop / Ctrl-C） */
 let shuttingDown = false;
-function shutdown() {
+function shutdown(): void {
   if (shuttingDown) return;
   shuttingDown = true;
-  terminal.stopTerminal();
-  if (runner.stopRunnerJob()) { /* 任务已 SIGTERM */ }
+  stopTerminal();
+  if (stopRunnerJob()) { /* 任务已 SIGTERM */ }
   if (blog.stopJob()) { /* 构建已 SIGTERM */ }
-  if (archive.stopArchiveJob()) { /* 归档任务已终止 */ }
+  if (stopArchiveJob()) { /* 归档任务已终止 */ }
   process.exit(0);
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 process.on('exit', () => {
-  terminal.cleanupSync();
-  try { runner.stopRunnerJob(); } catch { /* 已退出忽略 */ }
+  terminalCleanupSync();
+  try { stopRunnerJob(); } catch { /* 已退出忽略 */ }
   try { blog.stopJob(); } catch { /* 已退出忽略 */ }
   // 归档：同步杀子进程 + 清理 .wdpart-* 半成品（异步来不及）
-  try { archive.cleanupSync(); } catch { /* 已退出忽略 */ }
+  try { archiveCleanupSync(); } catch { /* 已退出忽略 */ }
   // 审计日志：把 401 去重窗口里未落盘的计数同步写出（异步队列此时已来不及）
-  try { audit.flushPending(true); } catch { /* 落盘失败不影响退出 */ }
+  try { flushPending(true); } catch { /* 落盘失败不影响退出 */ }
 });

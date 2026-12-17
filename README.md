@@ -3,7 +3,7 @@
 系统探针监控面板（Classicy 桌面风格）：CPU / 内存 / 交换分区 / 硬件温度 / 磁盘使用率 / Docker 容器 / 进程列表 / 打印机，另含网页终端、文件管理器、文本编辑器、脚本任务构建与 AI 聊天代理。
 
 - **前端**：React 19 + TypeScript + Vite，UI 组件库 classicy（仿 Mac OS 9 桌面风格）
-- **后端**：`server/index.js` —— **零第三方依赖**的 Node.js 原生 HTTP 服务
+- **后端**：`server/index.ts`（TypeScript 源码，编译产物在 `dist/server/index.js`）—— **零第三方运行时依赖**的 Node.js 原生 HTTP 服务
 - **部署**：支持 `basePath` 子路径（如 `/tkp/`），可置于 Nginx 反向代理之后；Linux 下通过 systemd 常驻
 
 ## 环境要求
@@ -11,7 +11,8 @@
 | 项 | 要求 |
 |---|---|
 | Node.js | `>=18.15`（开发环境 v22.x） |
-| 包管理器 | npm（仓库同时存在 `package-lock.json` 与 `pnpm-lock.yaml`，**请用 npm**） |
+| 包管理器 | pnpm（仓库使用 `pnpm-lock.yaml`，请用 `pnpm install` / `pnpm run`） |
+| TypeScript | 前后端均为 TS/TSX：`src/**` 编译进 `dist/client`，`server/**` 编译进 `dist/server` |
 | 操作系统 | Windows / Linux / macOS；Linux 下额外需 systemd（`run.sh`） |
 | 可选 | `ttyd`（网页终端）、`bash`（Runner）、CUPS（打印机） |
 
@@ -30,18 +31,17 @@
 
 ```bash
 # 1. 安装依赖
-npm install
+pnpm install
 
 # 2. 准备配置（唯一来源是 .env）
 cp .env.example .env         # 按注释填写 PASSWORD 与 JWT_SECRET
 
-# 3. 开发模式：先起后端（另开一个终端），再起前端热更新
-npm start                    # 后端 3000 端口
-npm run dev                  # 前端 5173 端口，/api 自动代理到后端
+# 3. 开发模式：后端 tsx 直跑 TS 源码（3000），前端 Vite 热更新（5173），/api 自动代理
+pnpm dev                     # 一个命令同时起前后端
 
 # 4. 生产模式
-npm run build                # 构建前端到 dist/
-npm start                    # 单进程同时提供 API 与页面
+pnpm build                   # 前端编译到 dist/client，后端编译到 dist/server
+pnpm start                   # 运行 dist/server/index.js，单进程同时提供 API 与页面
 ```
 
 启动后访问 <http://localhost:3000>（开发模式为 <http://localhost:5173>），输入 `PASSWORD` 登录。
@@ -56,10 +56,11 @@ npm start                    # 单进程同时提供 API 与页面
 
 | 命令 | 说明 |
 |---|---|
-| `npm run dev` | 启动 Vite 开发服务器（端口 5173，`/api` 代理到 `127.0.0.1:3000`，需另行运行 `npm start` 提供后端） |
-| `npm run build` | 构建前端产物到 `dist/` |
-| `npm run preview` | 本地预览构建产物 |
-| `npm start` | 启动生产后端（`node server/index.js`） |
+| `pnpm dev` | 同时启动后端（`tsx watch server/index.ts`，3000）与 Vite（5173，`/api` 代理到后端） |
+| `pnpm typecheck` | 前后端 TypeScript 类型检查（不产出文件） |
+| `pnpm build` | `vite build` 产出前端到 `dist/client`，`tsc` 产出后端到 `dist/server` |
+| `pnpm preview` | 本地预览前端构建产物 |
+| `pnpm start` | 运行构建产物 `node dist/server/index.js`（需先 `pnpm build`） |
 
 ### `run.sh` —— Linux systemd 服务管理
 
@@ -219,7 +220,7 @@ run.sh               # Linux systemd 服务管理
 ```ini
 [Service]
 EnvironmentFile=/root/watchdog-os/.env
-ExecStart=/usr/bin/node /root/watchdog-os/server/index.js
+ExecStart=/usr/bin/node /root/watchdog-os/dist/server/index.js
 ```
 
 **配置改了不生效**

@@ -30,7 +30,8 @@ const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abc
    所以必须先注入测试用环境变量，再 require。 */
 process.env.PASSWORD = process.env.PASSWORD || PASSWORD;
 process.env.JWT_SECRET = process.env.JWT_SECRET || JWT_SECRET;
-const { __test: archiveInternals } = require('../server/api/archive');
+require('tsx/cjs'); // 让 CJS 测试进程可直接 require 后端 .ts 源码
+const { __test: archiveInternals } = require('../server/api/archive.ts');
 
 let passed = 0;
 let failed = 0;
@@ -176,7 +177,7 @@ async function waitHealth(base) {
 }
 
 function startServer(port, fsRoot, extraEnv = {}) {
-  return spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
     env: {
       ...process.env,

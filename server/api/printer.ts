@@ -17,15 +17,164 @@
  */
 'use strict';
 
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { execFile } = require('child_process');
-const { cfg } = require('../config');
-const { runCmd } = require('../lib/http');
-const { fsResolve, fsAllowed } = require('./fs');
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import type { ExecFileException } from 'node:child_process';
+import { cfg } from '../config';
+import { runCmd } from '../lib/http';
+import { fsResolve, fsAllowed } from './fs';
+import type { PrinterState } from './metrics';
 
-const IPP_TESTS = {
+/** USB 物理设备（sysfs 扫描结果） */
+export interface UsbDevice {
+  devicePath: string;
+  vid: string;
+  pid: string;
+  serial: string;
+  manufacturer: string;
+  product: string;
+  driverBound: boolean;
+}
+
+/** USB 匹配结果 */
+interface UsbMatch {
+  device: UsbDevice | null;
+  ambiguous: boolean;
+  detail: string;
+}
+
+/** 链路状态（含 since / lastSeen 历史，见 withHistory） */
+export interface PrinterLink {
+  state: string;
+  source: string;
+  devicePath: string;
+  driverBound: boolean;
+  serial: string;
+  ambiguous: boolean;
+  detail: string;
+  since?: number;
+  lastSeen?: number;
+}
+
+/** 打印能力层（与 link 解耦） */
+export interface PrinterReady {
+  state: string;
+  reasons: string[];
+  detail: string;
+}
+
+/** 单台打印机信息（link / ready 在 readPrinter 采样末尾补齐） */
+export interface PrinterInfo {
+  name: string;
+  model: string;
+  state: string;
+  stateReasons: string;
+  stateMessage: string;
+  accepting: boolean;
+  queuedJobCount: number;
+  deviceUri: string;
+  transport: string;
+  usbConfigured: boolean;
+  usbConnected: boolean;
+  link?: PrinterLink;
+  ready?: PrinterReady;
+}
+
+/** 打印任务（活动队列与历史共用形状） */
+export interface PrintJob {
+  id: string;
+  printer: string;
+  name: string;
+  user: string;
+  host: string;
+  state: string;
+  sizeKB: number;
+  createdMs: number;
+  completedMs: number | null;
+}
+
+/** 打印历史条目（与 PrintJob 同形，独立命名便于前端/调用方引用） */
+export interface PrinterHistoryEntry extends PrintJob {}
+
+/** 链路探测描述 */
+export interface PrinterProbe {
+  method: string;
+  durationMs: number;
+  degraded: boolean;
+  error: string;
+}
+
+/** readPrinter 采集快照（可用与不可用两种形态） */
+export interface PrinterSnapshot {
+  available: boolean;
+  collectedAt?: number;
+  probe: PrinterProbe;
+  printers: PrinterInfo[];
+  activeJobs: PrintJob[];
+  history?: PrintJob[];
+  error: string;
+  [key: string]: unknown;
+}
+
+/** 打印相关写接口的请求体 */
+export interface PrintRequest {
+  path?: string;
+  printer?: string;
+  paperSize?: string;
+  colorMode?: string;
+  pageRange?: string;
+  jobId?: string;
+  action?: string;
+}
+
+/** 打印操作失败返回 */
+export interface PrinterOpError {
+  error: string;
+  detail?: string;
+}
+
+/** 打印操作成功返回 */
+export interface PrinterOpSuccess {
+  ok: true;
+  printer: string;
+  jobId?: string;
+  requestId?: string;
+  title?: string;
+  pageRange?: string;
+  action?: string;
+}
+
+type PrinterOpResult = PrinterOpSuccess | PrinterOpError;
+
+/** readPrinterHistory 返回 */
+interface PrinterHistoryResult {
+  collectedAt: number;
+  history: PrintJob[];
+  error: string;
+}
+
+/** ipptool 测试文件规格 */
+interface IppTestSpec {
+  op: string;
+  uri?: string;
+  extra?: string[];
+  attrs: string;
+}
+
+/** execFile 封装结果 */
+interface RunResult {
+  ok: boolean;
+  code: string | number;
+  out: string;
+  errText: string;
+}
+
+/** ipptool 属性分组（属性名 → 值） */
+type IppGroup = Record<string, string>;
+
+const IPP_TESTS: Record<string, IppTestSpec> = {
   printers: {
     op: 'CUPS-Get-Printers',
     uri: 'ipp://localhost/',
@@ -50,7 +199,7 @@ const IPP_TESTS = {
 };
 
 /* 启动时把 ipptool 测试文件写到系统临时目录（内容固定，多实例可共用同名文件） */
-function ippTestFile(key) {
+function ippTestFile(key: string): string {
   const spec = IPP_TESTS[key];
   const fp = path.join(os.tmpdir(), `watchdog-ipp-${key}.test`);
   try {
@@ -69,15 +218,15 @@ function ippTestFile(key) {
   } catch { /* 写入失败时 ipptool 调用会报错并体现为 unavailable */ }
   return fp;
 }
-const IPP_TEST_FILES = {};
+const IPP_TEST_FILES: Record<string, string> = {};
 for (const k of Object.keys(IPP_TESTS)) IPP_TEST_FILES[k] = ippTestFile(k);
 
 /** 解析 ipptool -tv 输出：仅取 [PASS]/[FAIL] 行之后的属性段，
  *  `-- separator --`（可能带缩进）分隔多个 printer/job，属性行格式为 "name (type) = value" */
-function parseIppTool(out) {
+function parseIppTool(out: string): IppGroup[] {
   const nl = out.indexOf('\n', out.indexOf('[PASS]') >= 0 ? out.indexOf('[PASS]') : 0);
   if (nl < 0) return [];
-  const groups = [{}];
+  const groups: IppGroup[] = [{}];
   for (const line of out.slice(nl + 1).split('\n')) {
     if (line.trim() === '-- separator --') {
       groups.push({});
@@ -90,7 +239,7 @@ function parseIppTool(out) {
 }
 
 /** 打印机/任务状态枚举 → 文案 */
-const IPP_PRINTER_STATES = { 3: 'idle', 4: 'processing', 5: 'stopped' };
+const IPP_PRINTER_STATES: Record<string, string> = { 3: 'idle', 4: 'processing', 5: 'stopped' };
 
 /* ================= 链路探测：USB 走 sysfs，失败才回退 lpinfo ================= */
 
@@ -113,17 +262,17 @@ const ERROR_REASONS = new Set([
   'output-area-full',
 ]);
 /** 链路状态历史：printerName → { state, since, lastSeen }。进程内状态，服务重启后 since 重新计时 */
-const linkHistory = new Map();
+const linkHistory = new Map<string, { state: string; since: number; lastSeen: number }>();
 
 /** device-uri → 连接方式 */
-function transportOf(uri) {
+function transportOf(uri: string): string {
   if (!uri) return 'other';
   if (uri.startsWith('usb://')) return 'usb';
   return /^(ipp|ipps|dnssd|socket|lpd|http|https):\/\//.test(uri) ? 'network' : 'other';
 }
 
 /** 从 device-uri 的 ?serial= 取序列号（URI 中可能是百分号编码） */
-function uriSerial(uri) {
+function uriSerial(uri: string): string {
   const m = /[?&]serial=([^&]*)/i.exec(uri || '');
   if (!m) return '';
   try {
@@ -134,7 +283,7 @@ function uriSerial(uri) {
 }
 
 /** 读 sysfs 文本；设备在枚举与读取之间被拔掉时返回空串，不视为探测失败 */
-async function readSysfs(file) {
+async function readSysfs(file: string): Promise<string> {
   try {
     return (await fs.promises.readFile(file, 'utf8')).trim();
   } catch {
@@ -142,7 +291,7 @@ async function readSysfs(file) {
   }
 }
 
-async function sysfsExists(fp) {
+async function sysfsExists(fp: string): Promise<boolean> {
   try {
     await fs.promises.access(fp);
     return true;
@@ -156,9 +305,9 @@ async function sysfsExists(fp) {
  * 只有根目录不可读时才抛错——那才是「探测手段不可用」；单台设备读不到按已拔出处理。
  * 返回 [{ devicePath, vid, pid, serial, manufacturer, product, driverBound }]
  */
-async function scanUsbPrinters() {
+async function scanUsbPrinters(): Promise<UsbDevice[]> {
   const names = await fs.promises.readdir(USB_SYSFS_DIR);
-  const found = [];
+  const found: UsbDevice[] = [];
   await Promise.all(
     names.map(async (name) => {
       // 设备节点形如 1-1.2；带 ':' 的是接口节点，usbN 是总线根目录，均跳过
@@ -203,7 +352,7 @@ async function scanUsbPrinters() {
  *  - URI 带 serial 时按 serial 精确匹配，不一致视为「插的不是这台」
  *  - URI 无 serial：唯一候选直接匹配；多候选取第一台并标记 ambiguous
  */
-function matchUsbDevice(devices, uri, usbIds) {
+function matchUsbDevice(devices: UsbDevice[], uri: string, usbIds: string[]): UsbMatch {
   const filter = usbIds && usbIds.length ? usbIds : null;
   const pool = filter ? devices.filter((d) => filter.includes(`${d.vid}:${d.pid}`)) : devices;
   const serial = uriSerial(uri);
@@ -223,7 +372,7 @@ function matchUsbDevice(devices, uri, usbIds) {
 }
 
 /** sysfs 匹配结果 → link 对象 */
-function linkFromMatch(m) {
+function linkFromMatch(m: UsbMatch): PrinterLink {
   if (!m.device) {
     return {
       state: 'disconnected',
@@ -247,7 +396,7 @@ function linkFromMatch(m) {
 }
 
 /** 未知态：探测手段不可用（≠ 没插），前端用灰色展示 */
-function unknownLink(source, detail) {
+function unknownLink(source: string, detail: string): PrinterLink {
   return {
     state: 'unknown',
     source,
@@ -263,11 +412,11 @@ function unknownLink(source, detail) {
  * 探测 USB 打印机链路。返回 { probe, links }：probe 说明本次用了什么手段、耗时、是否降级。
  * sysfs 根目录不可读 → auto 模式回退 lpinfo 并置 degraded；两者都失败才是 unknown。
  */
-async function probeUsbLinks(printers) {
+async function probeUsbLinks(printers: PrinterInfo[]): Promise<{ probe: PrinterProbe; links: Map<string, PrinterLink> }> {
   const started = Date.now();
   const usbPrinters = printers.filter((p) => p.usbConfigured);
-  const probe = { method: 'none', durationMs: 0, degraded: false, error: '' };
-  const links = new Map();
+  const probe: PrinterProbe = { method: 'none', durationMs: 0, degraded: false, error: '' };
+  const links = new Map<string, PrinterLink>();
   if (usbPrinters.length === 0) {
     probe.durationMs = Date.now() - started;
     return { probe, links };
@@ -284,7 +433,7 @@ async function probeUsbLinks(printers) {
       probe.durationMs = Date.now() - started;
       return { probe, links };
     } catch (e) {
-      probe.error = `sysfs 不可读：${(e && e.message) || e}`;
+      probe.error = `sysfs 不可读：${(e as Error | null)?.message || e}`;
       probe.degraded = mode === 'auto';
       if (mode === 'sysfs') {
         for (const p of usbPrinters) links.set(p.name, unknownLink('sysfs', probe.error));
@@ -305,7 +454,7 @@ async function probeUsbLinks(printers) {
     for (const p of usbPrinters) links.set(p.name, unknownLink('none', probe.error));
     return { probe, links };
   }
-  const live = new Set();
+  const live = new Set<string>();
   for (const line of out.split('\n')) {
     const m = line.match(/^(?:direct|network)\s+(\S+)/);
     if (m) live.add(m[1]);
@@ -327,7 +476,7 @@ async function probeUsbLinks(printers) {
 }
 
 /** 记录链路状态首次出现时间（since）与最近一次确认在位时间（lastSeen） */
-function withHistory(name, link, now) {
+function withHistory(name: string, link: PrinterLink, now: number): PrinterLink {
   const prev = linkHistory.get(name);
   if (!prev || prev.state !== link.state) {
     linkHistory.set(name, {
@@ -338,12 +487,12 @@ function withHistory(name, link, now) {
   } else if (link.state === 'connected') {
     prev.lastSeen = now;
   }
-  const rec = linkHistory.get(name);
+  const rec = linkHistory.get(name)!;
   return { ...link, since: rec.since, lastSeen: rec.lastSeen };
 }
 
 /** 打印能力层：链路之外「能不能打」，与 link 解耦 */
-function deriveReady(p) {
+function deriveReady(p: PrinterInfo): PrinterReady {
   const reasons = String(p.stateReasons || '')
     .split(',')
     .map((r) => r.trim())
@@ -356,8 +505,8 @@ function deriveReady(p) {
   return { state: 'unknown', reasons, detail };
 }
 
-async function readPrinter() {
-  const fail = (msg) => ({
+async function readPrinter(): Promise<PrinterSnapshot> {
+  const fail = (msg: string): PrinterSnapshot => ({
     available: false,
     probe: { method: 'none', durationMs: 0, degraded: false, error: msg },
     printers: [],
@@ -368,11 +517,11 @@ async function readPrinter() {
   if (!cfg.printer.enabled) return fail('Printer disabled');
 
   /* 1. 打印机列表与状态 */
-  const printersOut = await runCmd('ipptool', ['-tv', IPP_TESTS.printers.uri, IPP_TEST_FILES.printers], 10000);
+  const printersOut = await runCmd('ipptool', ['-tv', IPP_TESTS.printers.uri!, IPP_TEST_FILES.printers], 10000);
   if (printersOut === null) {
     return fail('CUPS 不可用（未安装 ipptool / cupsd 未运行）');
   }
-  const printers = [];
+  const printers: PrinterInfo[] = [];
   for (const g of parseIppTool(printersOut)) {
     if (!g['printer-name']) continue;
     const uri = g['device-uri'] || '';
@@ -398,7 +547,7 @@ async function readPrinter() {
   for (const p of printers) {
     p.link = withHistory(
       p.name,
-      links.get(p.name) || { state: 'unknown', source: 'cups', detail: p.stateMessage || '' },
+      links.get(p.name) || { state: 'unknown', source: 'cups', detail: p.stateMessage || '' } as PrinterLink,
       now
     );
     p.ready = deriveReady(p);
@@ -420,14 +569,14 @@ async function readPrinter() {
 }
 
 /** Get-Jobs：必须指向具体打印机，逐台查询后由调用方合并 */
-async function readJobs(key, printerName) {
+async function readJobs(key: string, printerName: string): Promise<PrintJob[]> {
   const out = await runCmd(
     'ipptool',
     ['-tv', `ipp://localhost/printers/${encodeURIComponent(printerName)}`, IPP_TEST_FILES[key]],
     10000
   );
   if (out === null) return [];
-  const jobs = [];
+  const jobs: PrintJob[] = [];
   for (const g of parseIppTool(out)) {
     if (g['job-id'] == null) continue;
     jobs.push({
@@ -449,10 +598,10 @@ async function readJobs(key, printerName) {
  * 打印历史（GET /api/printer/history）：变化慢，独立采集、独立缓存，
  * 不再随 10s 状态轮询重复传输，也不进入 /api/metrics 的聚合响应。
  */
-async function readPrinterHistory() {
+async function readPrinterHistory(): Promise<PrinterHistoryResult> {
   const now = Date.now();
   if (!cfg.printer.enabled) return { collectedAt: now, history: [], error: 'Printer disabled' };
-  const printersOut = await runCmd('ipptool', ['-tv', IPP_TESTS.printers.uri, IPP_TEST_FILES.printers], 10000);
+  const printersOut = await runCmd('ipptool', ['-tv', IPP_TESTS.printers.uri!, IPP_TEST_FILES.printers], 10000);
   if (printersOut === null) return { collectedAt: now, history: [], error: 'CUPS 不可用（未安装 ipptool / cupsd 未运行）' };
   const names = parseIppTool(printersOut)
     .map((g) => g['printer-name'])
@@ -466,16 +615,16 @@ async function readPrinterHistory() {
 }
 
 /** 启动 printer 采集定时器并写入共享 state（入口调用；语义与原 server.js 模块加载期行为一致） */
-function startPrinterTimer(state) {
+function startPrinterTimer(state: { printer: PrinterState }): void {
   readPrinter().then((p) => (state.printer = p));
   setInterval(async () => (state.printer = await readPrinter()), Math.max(5000, cfg.printer.interval));
 }
 
 /** 历史缓存：留在模块内而不是共享 state，避免进入 /api/metrics 的聚合响应 */
-let historyCache = { collectedAt: 0, history: [], error: '' };
+let historyCache: PrinterHistoryResult = { collectedAt: 0, history: [], error: '' };
 
 /** 启动历史采集定时器：默认 60s，与 10s 状态轮询解耦 */
-function startPrinterHistoryTimer() {
+function startPrinterHistoryTimer(): void {
   const tick = async () => {
     historyCache = await readPrinterHistory();
   };
@@ -484,7 +633,7 @@ function startPrinterHistoryTimer() {
 }
 
 /** 最近一次历史采集结果（GET /api/printer/history） */
-function getPrinterHistory() {
+function getPrinterHistory(): PrinterHistoryResult {
   return historyCache;
 }
 
@@ -499,13 +648,13 @@ const PRINTER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,127}$/;
  * 供测试页流程给出第一手失败原因（如 "printer is not accepting jobs"）。
  * extraEnv 注入额外环境变量（本模块用于 LC_ALL=C 固定 lp/lpstat 输出语言，便于解析）。
  */
-function run(cmd, args, timeout, extraEnv) {
+function run(cmd: string, args: string[], timeout: number, extraEnv?: Record<string, string>): Promise<RunResult> {
   return new Promise((resolve) => {
     execFile(
       cmd,
       args,
       { timeout, windowsHide: true, env: extraEnv ? { ...process.env, ...extraEnv } : undefined },
-      (err, stdout, stderr) =>
+      (err: ExecFileException | null, stdout: string | Buffer, stderr: string | Buffer) =>
         resolve({
           ok: !err,
           code: err ? (err.code ?? err.errno ?? 1) : 0,
@@ -517,7 +666,7 @@ function run(cmd, args, timeout, extraEnv) {
 }
 
 /** PostScript 字符串转义：反斜杠与圆括号（PS 字面量定界符）；仅保留 ASCII 可打印字符 */
-function psStr(s) {
+function psStr(s: string): string {
   return String(s)
     .replace(/[^\x20-\x7e]/g, '?')
     .replace(/\\/g, '\\\\')
@@ -526,7 +675,7 @@ function psStr(s) {
 }
 
 /** 生成测试页 PostScript：边框 + 打印机/主机/时间（ISO，Courier 无中文字形）+ 可读性确认行 */
-function buildTestPagePs(printerName) {
+function buildTestPagePs(printerName: string): string {
   const L = [
     'watchdog-os Test Page',
     '',
@@ -550,7 +699,7 @@ function buildTestPagePs(printerName) {
  * 打印机存在性探测：lpstat -p <name>（存在则输出 "printer <name> ..."，否则非零退出）。
  * 返回 null 表示可用，否则返回 { error, detail }（测试页与文件打印共用同一判定）。
  */
-async function checkPrinter(name) {
+async function checkPrinter(name: string): Promise<PrinterOpError | null> {
   const st = await run('lpstat', ['-p', name], 8000, { LC_ALL: 'C' });
   if (!st.ok && st.code === 'ENOENT') {
     return { error: 'CUPS unavailable', detail: 'lpstat 不存在（未安装 CUPS）' };
@@ -569,7 +718,7 @@ async function checkPrinter(name) {
  * error 约定（由路由映射状态码）：'Bad printer name'→400、'Printer not found'→404、
  * 'CUPS unavailable'→503、其余（'Print failed' 等）→500。
  */
-async function printTestPage(printerName) {
+async function printTestPage(printerName: string): Promise<PrinterOpResult> {
   const name = String(printerName || '').trim();
   if (!PRINTER_NAME_RE.test(name)) return { error: 'Bad printer name' };
 
@@ -582,7 +731,7 @@ async function printTestPage(printerName) {
   try {
     fs.writeFileSync(file, buildTestPagePs(name), 'utf8');
   } catch (e) {
-    return { error: 'Print failed', detail: `测试页文件写入失败：${e.message}` };
+    return { error: 'Print failed', detail: `测试页文件写入失败：${(e as Error).message}` };
   }
   try {
     /* 3. lp 提交：-t 设置任务名（会体现在 Printer 面板的任务列表/历史里） */
@@ -612,7 +761,7 @@ const PRINT_PAPER_SIZES = new Set(['A4', 'A3', 'A5', 'Letter', 'Legal', 'Executi
  *  - ColorModel 是 PPD 驱动（如本机 Gutenprint）的实际选项
  * 二者语义一致（color↔RGB / monochrome↔Gray），不支持的一方会被 cupsd 忽略。
  */
-const PRINT_COLOR_MODES = {
+const PRINT_COLOR_MODES: Record<string, string[]> = {
   color: ['color', 'RGB'],
   mono: ['monochrome', 'Gray'],
 };
@@ -627,14 +776,14 @@ const PRINT_MAX_SIZE = 50 * 1024 * 1024;
  * 没有这一步，二进制（如 docx/压缩包）会被 lp 提交成功、却在过滤器阶段失败，
  * 接口误报成功而队列里是一条 aborted 作业。仅读取前 1KB，大文件不整块入内存。
  */
-async function isPrintableFile(abs) {
+async function isPrintableFile(abs: string): Promise<boolean> {
   const fh = await fs.promises.open(abs, 'r');
   try {
     const buf = Buffer.alloc(1024);
     const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
     const head = buf.subarray(0, bytesRead);
     if (head.length === 0) return true; // 空文件：打印一张空白页
-    const starts = (s) =>
+    const starts = (s: string) =>
       head.length >= s.length && head.subarray(0, s.length).equals(Buffer.from(s, 'binary'));
     if (starts('%PDF') || starts('%!PS')) return true;
     if (
@@ -660,7 +809,7 @@ async function isPrintableFile(abs) {
 }
 
 /** 拼装 lp 实参（纯函数，便于单测）：所有值都经调用方的白名单/正则校验 */
-function buildPrintArgs(name, title, paperSize, colorMode, pageRange, abs) {
+function buildPrintArgs(name: string, title: string, paperSize: string, colorMode: string, pageRange: string, abs: string): string[] {
   const [mode, model] = PRINT_COLOR_MODES[colorMode];
   const args = [
     '-d', name,
@@ -679,7 +828,7 @@ function buildPrintArgs(name, title, paperSize, colorMode, pageRange, abs) {
  * 返回 { ok, printer, jobId, requestId, title, pageRange } 或 { error, detail? }。
  * 路径校验复用 /api/fs 的 fsResolve + fsAllowed（同一套 FS_ROOTS 白名单）。
  */
-async function printFile(body) {
+async function printFile(body: PrintRequest): Promise<PrinterOpResult> {
   const name = String((body && body.printer) || '').trim();
   if (!PRINTER_NAME_RE.test(name)) return { error: 'Bad printer name' };
   const paperSize = String((body && body.paperSize) || 'A4');
@@ -698,11 +847,11 @@ async function printFile(body) {
   if (st.size > PRINT_MAX_SIZE) {
     return { error: 'File too large to print', detail: `上限 ${PRINT_MAX_SIZE / 1024 / 1024}MB` };
   }
-  let printable;
+  let printable: boolean;
   try {
     printable = await isPrintableFile(abs);
   } catch (e) {
-    return { error: 'File not readable', detail: (e && e.message) || String(e) };
+    return { error: 'File not readable', detail: (e as Error | null)?.message || String(e) };
   }
   if (!printable) {
     return {
@@ -738,7 +887,7 @@ async function printFile(body) {
  *  - cancel （取消）：cancel <id>           Cancel-Job，中止作业但保留在打印历史中
  *  - delete （删除）：cancel -x <id>        取消并删除作业数据文件（不留历史记录）
  */
-function buildJobCommand(action, jobId) {
+function buildJobCommand(action: string, jobId: string): { cmd: string; args: string[] } | null {
   switch (action) {
     case 'hold':
       return { cmd: 'lp', args: ['-i', jobId, '-H', 'hold'] };
@@ -761,14 +910,14 @@ const JOB_ID_RE = /^\d{1,10}$/;
  * cupsaccept 恢复「拒收新任务」（cupsreject 造成，printer-is-accepting-jobs=false）。
  * 两条命令都幂等，对正常打印机执行也无害；逐条执行避免同时对同一目标发两个管理请求。
  */
-async function resumePrinter(printerName) {
+async function resumePrinter(printerName: string): Promise<PrinterOpResult> {
   const name = String(printerName || '').trim();
   if (!PRINTER_NAME_RE.test(name)) return { error: 'Bad printer name' };
 
   const printerErr = await checkPrinter(name);
   if (printerErr) return printerErr;
 
-  const steps = [
+  const steps: Array<[string, string[]]> = [
     ['cupsenable', [name]],
     ['cupsaccept', [name]],
   ];
@@ -786,7 +935,7 @@ async function resumePrinter(printerName) {
  * 队列任务控制。body: { printer, jobId, action }。
  * 校验（打印机名 / 作业号 / 动作白名单）都在触达 CUPS 之前完成，避免对任意作业执行命令。
  */
-async function controlPrinterJob(body) {
+async function controlPrinterJob(body: PrintRequest): Promise<PrinterOpResult> {
   const name = String((body && body.printer) || '').trim();
   const jobId = String((body && body.jobId) || '').trim();
   const action = String((body && body.action) || '').trim();
@@ -806,7 +955,7 @@ async function controlPrinterJob(body) {
   return { ok: true, printer: name, jobId, action };
 }
 
-module.exports = {
+export {
   readPrinter,
   startPrinterTimer,
   startPrinterHistoryTimer,

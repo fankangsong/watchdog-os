@@ -6,12 +6,99 @@
  * 其中 8 个字段都是 csv.reader 解出的原始值经 strip() 后的结果，
  * 不是转分 / 脱敏 / ISO 日期后的派生值。任何偏差都会让同一笔流水被重复导入。
  */
+import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
+import { LEDGER_DIR } from '../config';
+import type { DbHandle } from './ledger-db';
+
 'use strict';
 
-const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
-const { LEDGER_DIR } = require('../config');
+/** CSV 状态机解析出的一行（lineNo 为物理起始行号）。 */
+export interface CsvRow {
+  lineNo: number;
+  row: string[];
+}
+
+/** 参与 row_hash 的 8 个原始字段（csv.reader 解出后 strip，未派生）。 */
+export interface RowHashInput {
+  dateRaw: string;
+  timeRaw: string;
+  incomeRaw: string;
+  expenseRaw: string;
+  balanceRaw: string;
+  txnType: string;
+  memoRaw: string;
+}
+
+/** 一笔解析后的流水（待导入记录）。 */
+export interface ImportResult {
+  accountNoMasked: string;
+  txnDate: string;
+  txnTime: string;
+  txnTs: string;
+  direction: string;
+  incomeCent: number;
+  expenseCent: number;
+  amountSignedCent: number;
+  balanceCent: number;
+  txnType: string;
+  memoRaw: string | null;
+  memoClean: string;
+  counterparty: string | null;
+  channel: string;
+  sourceFile: string;
+  sourceLineNo: number;
+  rowHash: string;
+  person: string | null;
+}
+
+/** 从元数据解析出的账户信息。 */
+export interface AccountInfo {
+  accountNoMasked: string;
+  cardBin: string;
+  cardTail: string;
+  cardType: string | null;
+  bankName: string;
+  currency: string;
+  sourceFile: string;
+  exportedAt: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+}
+
+/** 笔数 / 金额汇总：declared 可能缺失（null），actual 为解析实得数值。 */
+export interface CsvTotals {
+  incomeCount: number | null;
+  incomeCent: number | null;
+  expenseCount: number | null;
+  expenseCent: number | null;
+}
+
+/** parseCsv() 的完整返回形状。 */
+export interface ParsedCsv {
+  filename: string;
+  fileSha256: string;
+  account: AccountInfo;
+  declared: CsvTotals;
+  actual: CsvTotals;
+  declaredErrors: string[];
+  chainErrors: string[];
+  warnings: string[];
+  txns: ImportResult[];
+  skippedLines: number;
+}
+
+/** parseCsv() 的可选参数。 */
+export interface ParseCsvOptions {
+  filename?: string;
+  piiNames?: string[];
+}
+
+/** Python 工具链配置片段（只读取 privacy.pii_names）。 */
+interface PiiConfig {
+  privacy?: { pii_names?: unknown };
+}
 
 const HEADER_FIRST_FIELD = '交易日期';
 const CHANNEL_PREFIX = new Set([
@@ -24,12 +111,12 @@ const PERSON_STOP = new Set([
 ]);
 const PERSON_EXCLUDE_WORDS = ['公司', '支付', '超市', '银行', '基金', '便利', '餐厅', '科技', '服务', '商户'];
 
-function clean(v) {
+export function clean(v: unknown): string {
   return String(v == null ? '' : v).trim();
 }
 
 /** 金额（元字符串）→ 整数分；不用浮点，避免 IEEE754 误差。 */
-function toCent(text) {
+export function toCent(text: unknown): number {
   const s = clean(text);
   if (!s) return 0;
   const m = s.match(/^([+-]?)(\d+)(?:\.(\d{1,2}))?$/);
@@ -40,14 +127,14 @@ function toCent(text) {
 }
 
 /** YYYYMMDD → YYYY-MM-DD */
-function toIsoDate(text) {
+export function toIsoDate(text: unknown): string {
   const s = clean(text);
   if (!/^\d{8}$/.test(s)) throw new Error(`非法日期: ${JSON.stringify(s)}`);
   return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
 }
 
 /** 复刻 import_cmb.py:desensitize()，替换顺序不可调整。 */
-function desensitize(memo, piiNames) {
+export function desensitize(memo: string | null | undefined, piiNames?: string[] | null): string {
   if (!memo) return '';
   let s = memo.trim();
   s = s.replace(/\d{6,}/g, '<编号>');
@@ -62,7 +149,7 @@ function desensitize(memo, piiNames) {
 }
 
 /** 复刻 import_cmb.py:extract_channel()，判断顺序不可调整。 */
-function extractChannel(memo, txnType) {
+export function extractChannel(memo: string | null | undefined, txnType: string | null | undefined): string {
   const s = memo || '';
   const t = txnType || '';
   if (s.includes('财付通') || s.includes('微信')) return '微信支付';
@@ -78,7 +165,7 @@ function extractChannel(memo, txnType) {
 }
 
 /** 复刻 import_cmb.py:extract_counterparty() */
-function extractCounterparty(memo) {
+export function extractCounterparty(memo: string | null | undefined): string | null {
   if (!memo) return null;
   const s = memo.trim();
   const parts = s.split('-').map((p) => p.trim()).filter(Boolean);
@@ -89,7 +176,7 @@ function extractCounterparty(memo) {
 }
 
 /** 复刻 import_cmb.py:extract_person()，用于跨卡划转配对。 */
-function extractPerson(memo) {
+export function extractPerson(memo: string | null | undefined): string | null {
   if (!memo) return null;
   const m = memo.trim().match(/([\u4e00-\u9fff]{2,3})\s*$/);
   if (!m) return null;
@@ -103,9 +190,9 @@ function extractPerson(memo) {
  * CSV 行解析：带引号状态机，支持 "" 转义与字段内逗号 / 换行。
  * 返回 [{ lineNo, row: string[] }]，lineNo 是物理起始行号（与 Python enumerate 一致）。
  */
-function parseCsvRows(text) {
-  const rows = [];
-  let row = [];
+export function parseCsvRows(text: string): CsvRow[] {
+  const rows: CsvRow[] = [];
+  let row: string[] = [];
   let field = '';
   let inQuotes = false;
   let lineNo = 1;
@@ -164,12 +251,12 @@ function parseCsvRows(text) {
 }
 
 /** 读取 Python 工具链的 pii_names（config.example.json + 可选 config.json 叠加）。 */
-function readPiiNames() {
-  let names = [];
+export function readPiiNames(): string[] {
+  let names: string[] = [];
   for (const f of ['config.example.json', 'config.json']) {
     const p = path.join(LEDGER_DIR, f);
     try {
-      const obj = JSON.parse(fs.readFileSync(p, 'utf8'));
+      const obj = JSON.parse(fs.readFileSync(p, 'utf8')) as PiiConfig | null;
       const v = obj && obj.privacy && obj.privacy.pii_names;
       if (Array.isArray(v)) names = v.map(String).filter(Boolean);
     } catch {
@@ -179,11 +266,11 @@ function readPiiNames() {
   return names;
 }
 
-function sha256Text(text) {
+function sha256Text(text: string): string {
   return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-function rowHash(accountNoMasked, r) {
+function rowHash(accountNoMasked: string, r: RowHashInput): string {
   return crypto
     .createHash('sha1')
     .update(
@@ -208,7 +295,7 @@ function rowHash(accountNoMasked, r) {
  * @param {{filename?:string, piiNames?:string[]}} opts
  * @returns ParsedFile
  */
-function parseCsv(rawText, opts = {}) {
+export function parseCsv(rawText: string, opts: ParseCsvOptions = {}): ParsedCsv {
   if (typeof rawText !== 'string' || !rawText.trim()) {
     throw new Error('CSV 内容为空');
   }
@@ -241,7 +328,7 @@ function parseCsv(rawText, opts = {}) {
   const mCurrency = metaText.match(/币\s*种:\s*\[\s*([^\]\s]+)\s*\]/);
   const mPeriod = metaText.match(/起始日期:\s*\[\s*(\d{8})\s*\].*?终止日期:\s*\[\s*(\d{8})\s*\]/);
 
-  const account = {
+  const account: AccountInfo = {
     accountNoMasked,
     cardBin,
     cardTail,
@@ -256,14 +343,14 @@ function parseCsv(rawText, opts = {}) {
 
   const mIn = allText.match(/收入合计:\s*(\d+)\s*笔[，,]\s*共\s*([\d.]+)\s*元/);
   const mOut = allText.match(/支出合计:\s*(\d+)\s*笔[，,]\s*共\s*([\d.]+)\s*元/);
-  const declared = {
+  const declared: CsvTotals = {
     incomeCount: mIn ? Number(mIn[1]) : null,
     incomeCent: mIn ? toCent(mIn[2]) : null,
     expenseCount: mOut ? Number(mOut[1]) : null,
     expenseCent: mOut ? toCent(mOut[2]) : null,
   };
 
-  const txns = [];
+  const txns: ImportResult[] = [];
   let skippedLines = 0;
   for (const { lineNo, row } of rows) {
     if (!row.length || (row.length === 1 && !clean(row[0]))) {
@@ -334,8 +421,8 @@ function parseCsv(rawText, opts = {}) {
   };
 
   // 合计行核对（对全量解析行，不对用户勾选的子集）
-  const declaredErrors = [];
-  const pairs = [
+  const declaredErrors: string[] = [];
+  const pairs: Array<[keyof CsvTotals, string]> = [
     ['incomeCount', '收入笔数'], ['expenseCount', '支出笔数'],
     ['incomeCent', '收入金额'], ['expenseCent', '支出金额'],
   ];
@@ -350,7 +437,7 @@ function parseCsv(rawText, opts = {}) {
     if (a.txnTs !== b.txnTs) return a.txnTs < b.txnTs ? -1 : 1;
     return b.sourceLineNo - a.sourceLineNo;
   });
-  const chainErrors = [];
+  const chainErrors: string[] = [];
   for (let i = 1; i < ordered.length; i += 1) {
     const expected = ordered[i - 1].balanceCent + ordered[i].amountSignedCent;
     if (expected !== ordered[i].balanceCent) {
@@ -378,7 +465,7 @@ function parseCsv(rawText, opts = {}) {
  * 与库内历史的边界余额链校验：增量区间文件通常不从账户首笔开始，
  * 断裂只记 warning，不阻断导入。
  */
-function checkBoundaryWithDb(db, parsed) {
+export function checkBoundaryWithDb(db: DbHandle, parsed: ParsedCsv): string | null {
   if (!parsed.txns.length || !parsed.account.accountNoMasked) return null;
   const first = parsed.txns.slice().sort((a, b) => {
     if (a.txnTs !== b.txnTs) return a.txnTs < b.txnTs ? -1 : 1;
@@ -392,7 +479,7 @@ function checkBoundaryWithDb(db, parsed) {
           WHERE a.account_no_masked=? AND t.txn_ts < ?
           ORDER BY t.txn_ts DESC, t.txn_id DESC LIMIT 1`
       )
-      .get(parsed.account.accountNoMasked, first.txnTs);
+      .get<{ balance_cent: number }>(parsed.account.accountNoMasked, first.txnTs);
     if (!r) return null;
     const expected = Number(r.balance_cent) + Number(first.amountSignedCent);
     if (expected !== first.balanceCent) {
@@ -403,17 +490,3 @@ function checkBoundaryWithDb(db, parsed) {
   }
   return null;
 }
-
-module.exports = {
-  parseCsv,
-  checkBoundaryWithDb,
-  clean,
-  toCent,
-  toIsoDate,
-  desensitize,
-  extractChannel,
-  extractCounterparty,
-  extractPerson,
-  readPiiNames,
-  parseCsvRows,
-};

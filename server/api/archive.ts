@@ -17,15 +17,285 @@
  */
 'use strict';
 
-const fs = require('fs');
+import fs from 'fs';
+import type { Dirent } from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { spawn, execFile, execFileSync } from 'child_process';
+import type { ChildProcess, SpawnOptions } from 'child_process';
+import { StringDecoder } from 'string_decoder';
+import { cfg } from '../config';
+import { send, readBody } from '../lib/http';
+import { fsResolveRaw, fsAllowed, fsIsRoot, fsSafeName, fsFreeNumbered } from './fs';
+import type { Req, Res, JsonObject } from '../types';
+
 const fsp = fs.promises;
-const path = require('path');
-const crypto = require('crypto');
-const { spawn, execFile, execFileSync } = require('child_process');
-const { StringDecoder } = require('string_decoder');
-const { cfg } = require('../config');
-const { send, readBody } = require('../lib/http');
-const { fsResolveRaw, fsAllowed, fsIsRoot, fsSafeName, fsFreeNumbered } = require('./fs');
+
+/* ---------- 类型声明 ---------- */
+
+/** 归档格式（扩展名判定与前端 archiveFormatOf 保持一致） */
+export type ArchiveFormat = 'zip' | 'tar.gz';
+
+/** 请求体（JSON.parse 后的断言形状；字段在使用处按需校验） */
+export interface ArchiveRequest extends JsonObject {
+  path?: string;
+  dest?: string;
+  overwrite?: boolean;
+  format?: string;
+  paths?: string[];
+  name?: string;
+}
+
+/** 压缩源 / 归档条目 */
+export interface ArchiveEntry {
+  abs: string;
+  name: string;
+  isDir: boolean;
+}
+
+/** 单条进度帧 */
+export interface ArchiveProgress {
+  phase: 'listing' | 'running' | 'finalizing';
+  processed: number;
+  total: number | null;
+  percent: number;
+  current: string;
+}
+
+/** 完成帧 payload */
+export interface ArchiveResult {
+  dest: string;
+  items: number;
+  bytes?: number;
+  createdDest: boolean;
+  warnings: string[];
+}
+
+/** 错误响应帧 payload */
+export interface ArchiveErrorPayload {
+  t: 'error';
+  code: string;
+  error: string;
+  detail: string | null;
+  hint: string | null;
+}
+
+/** 带归档语义的错误对象（archiveCode 用于前后端契约） */
+export interface ArchiveError extends Error {
+  archiveCode: string;
+  detail: string | null;
+  status?: number;
+}
+
+/** 工具探测出的 tar 信息 */
+export interface ArchiveTarInfo {
+  cmd: string;
+  kind: 'bsdtar' | 'gnutar';
+  version: string;
+}
+
+/** 工具探测出的单工具信息 */
+export interface ArchiveToolInfo {
+  cmd: string;
+  charset: boolean;
+}
+
+/** 解析后的工具集合 */
+export interface ArchiveResolvedTools {
+  tar: ArchiveTarInfo | null;
+  unzip: ArchiveToolInfo | null;
+  zip: ArchiveToolInfo | null;
+  gzip: ArchiveToolInfo | null;
+}
+
+/** 单项能力：ok 为判别位 —— ok 时 via 非空，失败时 via 为 null 且携带 hint */
+export type ArchiveCapability =
+  | { ok: true; via: string; hint: null }
+  | { ok: false; via: null; hint: string };
+
+/** 能力矩阵 */
+export interface ArchiveCapabilities {
+  extractZip: ArchiveCapability;
+  extractTarGz: ArchiveCapability;
+  compressZip: ArchiveCapability;
+  compressTarGz: ArchiveCapability;
+}
+
+/** 对外下发的单个工具路径信息 */
+export interface ArchiveToolPath {
+  path: string;
+  kind?: string;
+  version?: string;
+  charset?: boolean;
+}
+
+/** 对外下发的工具路径表 */
+export interface ArchiveToolPaths {
+  tar: ArchiveToolPath | null;
+  unzip: ArchiveToolPath | null;
+  zip: ArchiveToolPath | null;
+  gzip: ArchiveToolPath | null;
+}
+
+/** 工具能力探测结果（caps 响应体） */
+export interface ArchiveCaps {
+  platform: string;
+  tools: ArchiveToolPaths;
+  can: ArchiveCapabilities;
+  checkedAt: number;
+}
+
+/** 运行时选中的工具 */
+export interface ArchiveTool {
+  cmd: string;
+  kind: string;
+  charset?: boolean;
+}
+
+/** 命令规格 */
+export interface ArchiveCommand {
+  cmd: string;
+  args: string[];
+  cwd?: string;
+}
+
+/** 取消句柄：外部 abort 时杀当前子进程 */
+export interface ArchiveCtl {
+  child: ChildProcess | null;
+  canceled: boolean;
+}
+
+/** 跨 chunk 行读取器 */
+export interface ArchiveLineReader {
+  feed(chunk: Buffer | string): void;
+  flush(): void;
+}
+
+/** runCapture（列表阶段）结果 */
+export interface ArchiveCaptureResult {
+  code: number;
+  lines: string[];
+  overflow: boolean;
+  errText?: string;
+  spawnError?: string;
+}
+
+/** runStreaming 上下文 */
+export interface ArchiveStreamingContext {
+  ctl: ArchiveCtl;
+  via: string;
+  onProgress: (count: number, name: string) => void;
+  onErrLine: (line: string) => void;
+}
+
+/** runStreaming（解压/压缩阶段）结果 */
+export interface ArchiveStreamResult {
+  code: number;
+  spawnError: string | null;
+  signal: NodeJS.Signals | null;
+}
+
+/** NDJSON 事件下发器 */
+export interface ArchiveEmitter {
+  progress: ArchiveProgress;
+  push(patch: Partial<ArchiveProgress>): void;
+  readonly started: boolean;
+  done(payload: ArchiveResult): void;
+  fail(payload: ArchiveErrorPayload): void;
+  end(): void;
+}
+
+export interface ArchiveProgressEvent extends ArchiveProgress {
+  t: 'progress';
+}
+
+export interface ArchiveDoneEvent extends ArchiveResult {
+  t: 'done';
+}
+
+export type ArchiveEvent = ArchiveProgressEvent | ArchiveDoneEvent | ArchiveErrorPayload;
+
+/** 列表阶段结果 */
+export interface ArchiveListResult {
+  names: string[] | null;
+  total: number | null;
+  overflow: boolean;
+  code?: number;
+  spawnError?: string;
+}
+
+/** unzip -l 解析结果 */
+export interface ArchiveUnzipList {
+  names: string[] | null;
+  total: number | null;
+}
+
+/** Zip Slip 命中的不安全条目 */
+export interface ArchiveUnsafeEntry {
+  name: string;
+  reason: string;
+}
+
+/** 解压目标解析失败时的错误体（前后端契约：status/code/error/dest） */
+export interface ArchiveDestError {
+  status: number;
+  code: string;
+  error: string;
+  dest?: string;
+}
+
+/** 解压目标解析失败：外层以 error 字段包裹错误体 */
+export interface ArchiveDestFailure {
+  error: ArchiveDestError;
+  dest?: undefined;
+}
+
+/** 解压目标解析成功（error?: undefined 便于判别联合收窄） */
+export interface ArchiveResolvedDest {
+  error?: undefined;
+  dest: string;
+  mode: 'staging' | 'direct';
+  createdDest: boolean;
+  removeEmpty: boolean;
+  autoDest: boolean;
+}
+
+export type ArchiveDestInfo = ArchiveDestFailure | ArchiveResolvedDest;
+
+/** 当前正在跑的归档任务（单槽） */
+export interface ArchiveActiveJob {
+  label: string;
+  cancel(): void;
+  killSync(): void;
+  staging: string | null;
+}
+
+/** runExtract 上下文 */
+export interface ArchiveExtractContext {
+  jobId: string;
+  archiveAbs: string;
+  format: ArchiveFormat;
+  destInfo: ArchiveResolvedDest;
+  via: string;
+  tool: ArchiveTool;
+}
+
+/** runCompress 上下文 */
+export interface ArchiveCompressContext {
+  jobId: string;
+  sources: ArchiveEntry[];
+  srcDir: string;
+  format: ArchiveFormat;
+  outAbs: string;
+  via: string;
+  tool: ArchiveTool;
+}
+
+/** 工具探测结果缓存 */
+interface ToolsCache {
+  at: number;
+  value: ArchiveCaps;
+}
 
 /* ---------- 常量 ---------- */
 
@@ -41,13 +311,13 @@ const HEARTBEAT_IDLE_MS = 1500; // 无帧超过该时长才补心跳
 const PROGRESS_THROTTLE_MS = 100; // 进度帧最小间隔
 
 /* 归档里允许的格式；扩展名判定与前端 archiveFormatOf 保持一致 */
-const FORMAT_ZIP = 'zip';
-const FORMAT_TARGZ = 'tar.gz';
+const FORMAT_ZIP: ArchiveFormat = 'zip';
+const FORMAT_TARGZ: ArchiveFormat = 'tar.gz';
 
 /* ---------- 小工具 ---------- */
 
 /** 判断是否为可执行文件（Windows 不检查权限位） */
-function isExecFile(p) {
+function isExecFile(p: string): boolean {
   try {
     const st = fs.statSync(p);
     if (!st.isFile()) return false;
@@ -64,7 +334,7 @@ function isExecFile(p) {
  * Windows 按 PATHEXT 枚举，且**只接受 .exe / .com**：.cmd / .bat 是 scoop/choco 的 shim，
  * spawn 不带 shell 会 ENOENT，带 shell 又要重新处理转义，收益不抵风险。
  */
-function whichSync(name) {
+function whichSync(name: string): string | null {
   if (!name) return null;
   if (name.includes('/') || name.includes('\\') || path.isAbsolute(name)) return isExecFile(name) ? name : null;
   const exts =
@@ -82,7 +352,7 @@ function whichSync(name) {
 }
 
 /** 跑一个探测命令：只关心「能不能跑起来」，退出码非 0 也算可用（busybox 等用法差异大） */
-function probeRun(cmd, args) {
+function probeRun(cmd: string, args: string[]): Promise<{ ran: boolean; out: string }> {
   return new Promise((resolve) => {
     execFile(cmd, args, { timeout: PROBE_TIMEOUT_MS, windowsHide: true, maxBuffer: 512 * 1024 }, (err, stdout, stderr) => {
       const code = (err && err.code) || '';
@@ -93,7 +363,7 @@ function probeRun(cmd, args) {
 }
 
 /** 平台相关的安装提示（工具缺失时展示在对话框里） */
-function toolHint(kind) {
+function toolHint(kind: string): string {
   if (process.platform === 'win32') {
     return kind === 'zip'
       ? 'Windows 10 1803+ 自带 bsdtar（C:\\Windows\\System32\\tar.exe）即可创建 zip；若 PATH 上的 tar 是 GNU tar，请改用系统自带 tar.exe，或安装 7-Zip / zip 后重试。'
@@ -107,14 +377,14 @@ function toolHint(kind) {
 
 /* ---------- 工具探测 ---------- */
 
-let toolsCache = null; // { at, value }
-let toolsPending = null;
+let toolsCache: ToolsCache | null = null; // { at, value }
+let toolsPending: Promise<ArchiveCaps> | null = null;
 
 /** tar 候选：配置覆盖 → Windows System32 bsdtar → PATH bsdtar → PATH tar */
-function tarCandidates() {
+function tarCandidates(): string[] {
   const forced = String((cfg.archive && cfg.archive.tarPath) || '').trim();
   if (forced) return [forced];
-  const out = [];
+  const out: string[] = [];
   if (process.platform === 'win32') {
     const sysRoot = process.env.SystemRoot || process.env.windir || 'C:\\Windows';
     out.push(path.join(sysRoot, 'System32', 'tar.exe'));
@@ -125,8 +395,8 @@ function tarCandidates() {
 }
 
 /** 解析 tar：只有 --version 输出 bsdtar / libarchive 才认为支持 zip */
-async function resolveTar() {
-  const seen = new Set();
+async function resolveTar(): Promise<ArchiveTarInfo | null> {
+  const seen = new Set<string>();
   for (const cand of tarCandidates()) {
     const cmd = isExecFile(cand) ? cand : whichSync(cand);
     if (!cmd) continue;
@@ -136,7 +406,7 @@ async function resolveTar() {
     const r = await probeRun(cmd, ['--version']);
     if (!r.ran) continue;
     const out = r.out.toLowerCase();
-    const kind = out.includes('bsdtar') || out.includes('libarchive') ? 'bsdtar' : 'gnutar';
+    const kind: 'bsdtar' | 'gnutar' = out.includes('bsdtar') || out.includes('libarchive') ? 'bsdtar' : 'gnutar';
     const version = (r.out.split(/\r?\n/)[0] || '').trim().slice(0, 120);
     return { cmd, kind, version };
   }
@@ -145,7 +415,7 @@ async function resolveTar() {
 
 /** 解析 unzip / zip / gzip：配置覆盖优先，非空即「只用它，不回落」。
  *  unzip 额外记录是否支持 `-O CHARSET`（busybox 版没有），用于 Windows 归档的编码纠正。 */
-async function resolveTool(name, forced) {
+async function resolveTool(name: string, forced?: string): Promise<ArchiveToolInfo | null> {
   const raw = String(forced || '').trim();
   const cmd = raw ? (isExecFile(raw) ? raw : null) : whichSync(name);
   if (!cmd) return null;
@@ -154,21 +424,21 @@ async function resolveTool(name, forced) {
   return { cmd, charset: /(^|\s)-O\s+CHARSET/i.test(r.out) };
 }
 
-function buildCaps(tools) {
+function buildCaps(tools: ArchiveResolvedTools): ArchiveCaps {
   const tar = tools.tar;
   const unzip = tools.unzip;
   const zip = tools.zip;
   const gzip = tools.gzip;
   // GNU tar / busybox tar 的 -z 依赖外部 gzip；bsdtar 内建 zlib，无需外部工具
   const tarGzOk = !!tar && (tar.kind === 'bsdtar' || !!gzip);
-  const can = {
+  const can: ArchiveCapabilities = {
     extractZip: tar && tar.kind === 'bsdtar'
       ? { ok: true, via: 'bsdtar', hint: null }
       : unzip
         ? { ok: true, via: 'unzip', hint: null }
         : { ok: false, via: null, hint: toolHint('unzip') },
     extractTarGz: tarGzOk
-      ? { ok: true, via: tar.kind === 'bsdtar' ? 'bsdtar' : 'gnutar', hint: null }
+      ? { ok: true, via: tar!.kind === 'bsdtar' ? 'bsdtar' : 'gnutar', hint: null }
       : { ok: false, via: null, hint: toolHint('tar') },
     compressZip: tar && tar.kind === 'bsdtar'
       ? { ok: true, via: 'bsdtar', hint: null }
@@ -176,7 +446,7 @@ function buildCaps(tools) {
         ? { ok: true, via: 'zip', hint: null }
         : { ok: false, via: null, hint: toolHint('zip') },
     compressTarGz: tarGzOk
-      ? { ok: true, via: tar.kind === 'bsdtar' ? 'bsdtar' : 'gnutar', hint: null }
+      ? { ok: true, via: tar!.kind === 'bsdtar' ? 'bsdtar' : 'gnutar', hint: null }
       : { ok: false, via: null, hint: toolHint('tar') },
   };
   return {
@@ -193,10 +463,10 @@ function buildCaps(tools) {
 }
 
 /** 探测工具能力（异步一次，结果缓存；force=true 强制重探） */
-function detectTools(force = false) {
+function detectTools(force = false): Promise<ArchiveCaps> {
   if (!force && toolsCache && Date.now() - toolsCache.at < CAPS_TTL_MS) return Promise.resolve(toolsCache.value);
   if (toolsPending) return toolsPending;
-  const p = (async () => {
+  const p = (async (): Promise<ArchiveCaps> => {
     const tar = await resolveTar();
     const unzip = await resolveTool('unzip', cfg.archive && cfg.archive.unzipPath);
     const zip = await resolveTool('zip', cfg.archive && cfg.archive.zipPath);
@@ -216,7 +486,7 @@ function detectTools(force = false) {
 
 /* ---------- 归档格式 ---------- */
 
-function formatOf(name) {
+function formatOf(name: string): ArchiveFormat | null {
   const lower = String(name || '').toLowerCase();
   if (lower.endsWith('.zip')) return FORMAT_ZIP;
   if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) return FORMAT_TARGZ;
@@ -224,7 +494,7 @@ function formatOf(name) {
 }
 
 /** 去掉归档扩展名：a.zip → a，a.tar.gz / a.tgz → a */
-function archiveStem(name) {
+function archiveStem(name: string): string {
   const lower = String(name || '').toLowerCase();
   if (lower.endsWith('.tar.gz')) return name.slice(0, -7);
   if (lower.endsWith('.tgz')) return name.slice(0, -4);
@@ -244,7 +514,7 @@ function archiveStem(name) {
  * 探测不到 C.utf8 目录时仍用 C.UTF-8（glibc ≥2.35 为内置），最坏情况是 glibc 打一条
  * setlocale 警告并回落到原环境，不影响文件名。
  */
-const UTF8_LOCALE = (() => {
+const UTF8_LOCALE: string = (() => {
   if (process.platform !== 'linux') return ''; // win32 无 locale 概念；macOS 默认 UTF-8
   for (const name of ['C.utf8', 'C.UTF-8']) {
     for (const dir of ['/usr/lib/locale', '/usr/local/lib/locale']) {
@@ -258,7 +528,7 @@ const UTF8_LOCALE = (() => {
   return 'C.UTF-8';
 })();
 
-function spawnOpts(opts) {
+function spawnOpts(opts?: { cwd?: string }): SpawnOptions {
   const env = { ...process.env };
   const o = opts || {};
   if (UTF8_LOCALE) {
@@ -277,11 +547,11 @@ function spawnOpts(opts) {
 }
 
 /** 日志用的命令行（含空格的参数加引号，便于从 journalctl 直接复制复现） */
-function formatCmd(cmd, args) {
+function formatCmd(cmd: string, args: string[]): string {
   return `${cmd} ${args.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(' ')}`;
 }
 
-function killTree(child) {
+function killTree(child: ChildProcess | null): void {
   if (!child || !child.pid || child.exitCode !== null) return;
   if (process.platform === 'win32') {
     try {
@@ -302,10 +572,10 @@ function killTree(child) {
   }
   const t = setTimeout(() => {
     try {
-      process.kill(-child.pid, 'SIGKILL');
+      process.kill(-child.pid!, 'SIGKILL');
     } catch {
       try {
-        child.kill('SIGKILL');
+        child!.kill('SIGKILL');
       } catch {
         /* 已退出 */
       }
@@ -315,7 +585,7 @@ function killTree(child) {
 }
 
 /** 进程退出兜底：同步杀（execFileSync 保证在 process.on('exit') 里也能生效） */
-function killTreeSync(child) {
+function killTreeSync(child: ChildProcess | null): void {
   if (!child || !child.pid) return;
   if (process.platform === 'win32') {
     try {
@@ -339,14 +609,14 @@ function killTreeSync(child) {
 /* ---------- 输出行解析 ---------- */
 
 /** 跨 chunk 行缓冲（StringDecoder 保证多字节字符不被切断；无换行超长缓冲只留尾部） */
-function createLineReader(onLine) {
+function createLineReader(onLine: (line: string) => void): ArchiveLineReader {
   const dec = new StringDecoder('utf8');
   let buf = '';
-  const emit = (line) => onLine(line.endsWith('\r') ? line.slice(0, -1) : line);
+  const emit = (line: string) => onLine(line.endsWith('\r') ? line.slice(0, -1) : line);
   return {
-    feed(chunk) {
+    feed(chunk: Buffer | string) {
       buf += dec.write(chunk);
-      let nl;
+      let nl: number;
       while ((nl = buf.indexOf('\n')) >= 0) {
         emit(buf.slice(0, nl));
         buf = buf.slice(nl + 1);
@@ -368,7 +638,7 @@ const UNZIP_ENTRY = /^\s*(inflating|extracting|creating|linking|copying):\s*(.+)
 /* Info-ZIP zip -r 的条目行：`  adding: name (deflated 42%)` */
 const ZIP_ENTRY = /^\s+adding:\s*(.+?)(?:\s+\((?:deflated|stored|shrunk|imploded|bzip2|deflate64|fallback)[^)]*\))?\s*$/;
 
-function cleanName(s) {
+function cleanName(s: string | undefined): string {
   return String(s)
     .replace(/[\u0000-\u001f\u007f]/g, '')
     .trim()
@@ -376,20 +646,20 @@ function cleanName(s) {
 }
 
 /** 按工具选择「这一行是否是一个归档条目」，命中则回调条目名 */
-function createEntryMatcher(via, onEntry) {
+function createEntryMatcher(via: string, onEntry: (name: string) => void): (line: string) => void {
   if (via === 'unzip') {
-    return (line) => {
+    return (line: string) => {
       const m = UNZIP_ENTRY.exec(line);
       if (m) onEntry(cleanName(m[2]));
     };
   }
   if (via === 'zip') {
-    return (line) => {
+    return (line: string) => {
       const m = ZIP_ENTRY.exec(line);
       if (m) onEntry(cleanName(m[1]));
     };
   }
-  return (line) => {
+  return (line: string) => {
     const s = line.trim();
     if (!s || TAR_NOISE.test(s)) return;
     const arrow = s.indexOf(' -> ');
@@ -399,12 +669,18 @@ function createEntryMatcher(via, onEntry) {
 
 /* ---------- 命令构造 ---------- */
 
-function listCommand(tool, format, archiveAbs) {
+function listCommand(tool: ArchiveTool, format: ArchiveFormat, archiveAbs: string): ArchiveCommand {
   if (tool.kind === 'bsdtar') return { cmd: tool.cmd, args: ['-t', '-f', archiveAbs] };
   return { cmd: tool.cmd, args: ['-tzf', archiveAbs] };
 }
 
-function extractCommand(tool, via, archiveAbs, destDir, opts) {
+function extractCommand(
+  tool: ArchiveTool,
+  via: string,
+  archiveAbs: string,
+  destDir: string,
+  opts?: { utf8Names?: boolean }
+): ArchiveCommand {
   if (via === 'bsdtar') return { cmd: tool.cmd, args: ['-x', '-v', '-f', archiveAbs, '-C', destDir] };
   if (via === 'unzip') {
     // Windows/FAT 归档即使带 UTF-8 标志，Info-ZIP 也可能按 OEM 解码成 ф╕нцЦЗ 这类乱码；
@@ -417,7 +693,14 @@ function extractCommand(tool, via, archiveAbs, destDir, opts) {
   return { cmd: tool.cmd, args: ['-x', '-z', '-v', '-f', archiveAbs, '-C', destDir] };
 }
 
-function compressCommand(tool, via, outAbs, names, srcDir, format) {
+function compressCommand(
+  tool: ArchiveTool,
+  via: string,
+  outAbs: string,
+  names: string[],
+  srcDir: string,
+  format: ArchiveFormat
+): ArchiveCommand {
   if (via === 'bsdtar') {
     // -a 按输出扩展名自动选压缩器；-- 终止选项解析，避免以 - 开头的文件名被当作参数
     return { cmd: tool.cmd, args: ['-c', '-a', '-v', '-f', outAbs, '--', ...names], cwd: srcDir };
@@ -440,22 +723,27 @@ function compressCommand(tool, via, outAbs, names, srcDir, format) {
  * 跑一次「只收集输出」的命令（列表阶段）。
  * @param {{child: object|null}} ctl 取消句柄，用于外部 abort 时杀当前子进程
  */
-function runCapture(cmd, args, ctl, maxLines) {
+function runCapture(
+  cmd: string,
+  args: string[],
+  ctl: { child: ChildProcess | null },
+  maxLines: number
+): Promise<ArchiveCaptureResult> {
   return new Promise((resolve) => {
-    let child;
+    let child: ChildProcess;
     try {
       child = spawn(cmd, args, spawnOpts({}));
     } catch (e) {
-      return resolve({ code: -1, lines: [], overflow: false, spawnError: e.message });
+      return resolve({ code: -1, lines: [], overflow: false, spawnError: (e as Error).message });
     }
     ctl.child = child;
     console.log(`[archive] spawn ${formatCmd(cmd, args)}`);
-    const lines = [];
-    const errLines = [];
+    const lines: string[] = [];
+    const errLines: string[] = [];
     let bytes = 0;
     let overflow = false;
     let settled = false;
-    const reader = createLineReader((line) => {
+    const reader = createLineReader((line: string) => {
       if (!line.trim()) return;
       if (lines.length >= maxLines) {
         overflow = true;
@@ -463,26 +751,26 @@ function runCapture(cmd, args, ctl, maxLines) {
       }
       lines.push(line);
     });
-    const finish = (r) => {
+    const finish = (r: ArchiveCaptureResult) => {
       if (settled) return;
       settled = true;
       if (ctl.child === child) ctl.child = null;
       resolve(r);
     };
-    child.stdout.on('data', (c) => {
+    child.stdout!.on('data', (c: Buffer) => {
       bytes += c.length;
       if (bytes <= MAX_LIST_BYTES) reader.feed(c);
     });
     // stderr 必须消费掉，否则管道写满会让子进程卡死；同时留尾部若干行给调用方判断特例
     // （如 unzip 对空归档只打印 "Empty zipfile." 并以退出码 1 结束）
-    const errReader = createLineReader((line) => {
+    const errReader = createLineReader((line: string) => {
       if (!line.trim()) return;
       errLines.push(line.trim().slice(0, 300));
       if (errLines.length > 20) errLines.shift();
     });
-    child.stderr.on('data', (c) => errReader.feed(c));
-    child.on('error', (e) => finish({ code: -1, lines, overflow, errText: errLines.join('\n'), spawnError: e.message }));
-    child.on('close', (code) => {
+    child.stderr!.on('data', (c: Buffer) => errReader.feed(c));
+    child.on('error', (e: Error) => finish({ code: -1, lines, overflow, errText: errLines.join('\n'), spawnError: e.message }));
+    child.on('close', (code: number | null) => {
       reader.flush();
       errReader.flush();
       finish({ code: typeof code === 'number' ? code : -1, lines, overflow, errText: errLines.join('\n') });
@@ -497,39 +785,44 @@ function runCapture(cmd, args, ctl, maxLines) {
  * - busybox tar 的 -v 走 stderr；
  * 取 max 而不是求和，避免两路重复输出时把进度算成两倍。
  */
-function runStreaming(cmd, args, opts, ctx) {
+function runStreaming(
+  cmd: string,
+  args: string[],
+  opts: { cwd?: string },
+  ctx: ArchiveStreamingContext
+): Promise<ArchiveStreamResult> {
   return new Promise((resolve) => {
-    let child;
+    let child: ChildProcess;
     try {
       child = spawn(cmd, args, spawnOpts(opts));
     } catch (e) {
-      return resolve({ code: -1, spawnError: e.message, signal: null });
+      return resolve({ code: -1, spawnError: (e as Error).message, signal: null });
     }
     ctx.ctl.child = child;
     console.log(`[archive] spawn ${formatCmd(cmd, args)}`);
     const counts = { out: 0, err: 0 };
-    const onEntry = (which) => (name) => {
+    const onEntry = (which: 'out' | 'err') => (name: string) => {
       counts[which] += 1;
       ctx.onProgress(Math.max(counts.out, counts.err), name);
     };
     const outReader = createLineReader(createEntryMatcher(ctx.via, onEntry('out')));
     const errMatcher = createEntryMatcher(ctx.via, onEntry('err'));
-    const errReader = createLineReader((line) => {
+    const errReader = createLineReader((line: string) => {
       errMatcher(line);
       const s = line.trim();
       if (s) ctx.onErrLine(s);
     });
     let settled = false;
-    const finish = (r) => {
+    const finish = (r: ArchiveStreamResult) => {
       if (settled) return;
       settled = true;
       if (ctx.ctl.child === child) ctx.ctl.child = null;
       resolve(r);
     };
-    child.stdout.on('data', (c) => outReader.feed(c));
-    child.stderr.on('data', (c) => errReader.feed(c));
-    child.on('error', (e) => finish({ code: -1, spawnError: e.message, signal: null }));
-    child.on('close', (code, signal) => {
+    child.stdout!.on('data', (c: Buffer) => outReader.feed(c));
+    child.stderr!.on('data', (c: Buffer) => errReader.feed(c));
+    child.on('error', (e: Error) => finish({ code: -1, spawnError: e.message, signal: null }));
+    child.on('close', (code: number | null, signal: NodeJS.Signals | null) => {
       outReader.flush();
       errReader.flush();
       finish({ code: typeof code === 'number' ? code : -1, spawnError: null, signal: signal || null });
@@ -545,8 +838,8 @@ function runStreaming(cmd, args, opts, ctx) {
  * 前置失败还没写头，可以照常返回 400/403/503 的 JSON，前端不必把两种渠道混在一起解析。
  * 列大归档超过 30s 时会主动发一帧（见 runExtract），避免反代 idle 超时。
  */
-function createEmitter(res) {
-  const progress = { phase: 'listing', processed: 0, total: null, percent: 0, current: '' };
+function createEmitter(res: Res): ArchiveEmitter {
+  const progress: ArchiveProgress = { phase: 'listing', processed: 0, total: null, percent: 0, current: '' };
   let started = false;
   let ended = false;
   let lastWrite = Date.now();
@@ -555,7 +848,7 @@ function createEmitter(res) {
     started = true;
     openStream(res);
   };
-  const write = (evt) => {
+  const write = (evt: ArchiveEvent) => {
     if (ended || res.writableEnded) return;
     ensure();
     lastWrite = Date.now();
@@ -565,13 +858,13 @@ function createEmitter(res) {
       /* 连接已断：由 res 'close' 收尾 */
     }
   };
-  const push = (patch) => {
+  const push = (patch: Partial<ArchiveProgress>) => {
     Object.assign(progress, patch);
-    write({ t: 'progress', ...progress });
+    write({ t: 'progress' as const, ...progress });
   };
   const hb = setInterval(() => {
     if (!started || ended) return;
-    if (Date.now() - lastWrite >= HEARTBEAT_IDLE_MS) write({ t: 'progress', ...progress });
+    if (Date.now() - lastWrite >= HEARTBEAT_IDLE_MS) write({ t: 'progress' as const, ...progress });
   }, HEARTBEAT_MS);
   if (typeof hb.unref === 'function') hb.unref();
   return {
@@ -580,8 +873,9 @@ function createEmitter(res) {
     get started() {
       return started;
     },
-    done: (payload) => write({ t: 'done', ...payload }),
-    fail: (payload) => write({ t: 'error', ...payload }),
+    done: (payload: ArchiveResult) => write({ t: 'done' as const, ...payload }),
+    // payload 自带 t:'error'（toErrorPayload 产出），此处不再重复声明 t，避免 TS2783
+    fail: (payload: ArchiveErrorPayload) => write(payload),
     end: () => {
       if (ended) return;
       ended = true;
@@ -596,7 +890,7 @@ function createEmitter(res) {
   };
 }
 
-function openStream(res) {
+function openStream(res: Res): void {
   res.writeHead(200, {
     'Content-Type': 'application/x-ndjson; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -610,31 +904,32 @@ function openStream(res) {
 
 /* ---------- 错误对象 ---------- */
 
-function archiveError(code, message, detail, status) {
-  const e = new Error(message);
+function archiveError(code: string, message: string, detail?: string | null, status?: number): ArchiveError {
+  const e = new Error(message) as ArchiveError;
   e.archiveCode = code;
   e.detail = detail || null;
   e.status = status || 400;
   return e;
 }
 
-function canceledError() {
+function canceledError(): ArchiveError {
   return archiveError('CANCELED', 'Task canceled', null, 499);
 }
 
-function toErrorPayload(e, hint) {
-  const code = (e && e.archiveCode) || mapErrno(e) || 'INTERNAL';
+function toErrorPayload(e: unknown, hint?: string | null): ArchiveErrorPayload {
+  const err = e as ArchiveError | null;
+  const code = (err && err.archiveCode) || mapErrno(e) || 'INTERNAL';
   return {
     t: 'error',
     code,
-    error: (e && e.message) || String(e),
-    detail: (e && e.detail) || null,
+    error: (err && err.message) || String(e),
+    detail: (err && err.detail) || null,
     hint: hint || null,
   };
 }
 
-function mapErrno(e) {
-  const c = (e && e.code) || '';
+function mapErrno(e: unknown): string | null {
+  const c = (e as NodeJS.ErrnoException | null)?.code || '';
   if (c === 'ENOSPC') return 'DISK_FULL';
   if (c === 'EACCES' || c === 'EPERM') return 'PERMISSION_DENIED';
   if (c === 'ENOENT') return 'NOT_FOUND';
@@ -643,7 +938,7 @@ function mapErrno(e) {
 }
 
 /** 错误码 → HTTP 状态码（仅用于「开流前」的 JSON 错误） */
-function statusOfCode(code) {
+function statusOfCode(code: string): number {
   if (code === 'PERMISSION_DENIED') return 403;
   if (code === 'NOT_FOUND') return 404;
   if (code === 'DISK_FULL') return 507;
@@ -658,9 +953,9 @@ function statusOfCode(code) {
 const UNZIP_LONG_ROW = /^\s*\d+\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(.+)$/;
 const UNZIP_LONG_TOTAL = /^\s*(\d+)\s+files?\b/i;
 
-function parseUnzipLong(lines) {
-  const names = [];
-  let total = null;
+function parseUnzipLong(lines: string[]): ArchiveUnzipList {
+  const names: string[] = [];
+  let total: number | null = null;
   for (const line of lines) {
     const t = UNZIP_LONG_TOTAL.exec(line);
     if (t) {
@@ -679,7 +974,13 @@ function parseUnzipLong(lines) {
  * - names 为 null 表示无法取得条目名（极端精简的 unzip），此时只做解压后路径校验；
  * - total 为 null 表示条目数未知，前端进度退化为不确定态。
  */
-async function listArchive(tool, via, format, archiveAbs, ctl) {
+async function listArchive(
+  tool: ArchiveTool,
+  via: string,
+  format: ArchiveFormat,
+  archiveAbs: string,
+  ctl: { child: ChildProcess | null }
+): Promise<ArchiveListResult> {
   if (via === 'bsdtar' || via === 'gnutar') {
     const { cmd, args } = listCommand(tool, format, archiveAbs);
     const r = await runCapture(cmd, args, ctl, MAX_ENTRIES + 1);
@@ -708,7 +1009,7 @@ async function listArchive(tool, via, format, archiveAbs, ctl) {
  * Zip Slip 校验：绝对路径、盘符、任意一段 `..`、NUL、超长名字 → 整包拒绝。
  * 归档规范用 `/`，但 Windows 打的包可能用 `\`，先归一再分段。
  */
-function findUnsafeEntry(names) {
+function findUnsafeEntry(names: string[]): ArchiveUnsafeEntry | null {
   for (const raw of names) {
     const name = String(raw).replace(/\\/g, '/');
     if (!name) continue;
@@ -724,13 +1025,13 @@ function findUnsafeEntry(names) {
 }
 
 /** 解压后兜底校验：目标目录内不允许出现越界路径（符号链接按链接目标检查，不跟随遍历） */
-async function verifyContainment(root, limit) {
+async function verifyContainment(root: string, limit: number): Promise<string | null> {
   const rootAbs = path.resolve(root);
   const stack = [rootAbs];
   let seen = 0;
   while (stack.length && seen < limit) {
-    const dir = stack.pop();
-    let items;
+    const dir = stack.pop()!;
+    let items: Dirent[] = [];
     try {
       items = await fsp.readdir(dir, { withFileTypes: true });
     } catch {
@@ -757,11 +1058,11 @@ async function verifyContainment(root, limit) {
 }
 
 /** 递归统计压缩源条目数（含目录自身，与 tar -v / zip adding 的行数对齐） */
-async function countSources(sources) {
+async function countSources(sources: string[]): Promise<number> {
   let n = 0;
   const stack = sources.slice();
   while (stack.length) {
-    const p = stack.pop();
+    const p = stack.pop()!;
     n += 1;
     let st = null;
     try {
@@ -770,7 +1071,7 @@ async function countSources(sources) {
       continue;
     }
     if (st.isDirectory()) {
-      let items = [];
+      let items: string[] = [];
       try {
         items = await fsp.readdir(p);
       } catch {
@@ -779,29 +1080,29 @@ async function countSources(sources) {
       for (const name of items) stack.push(path.join(p, name));
     }
     if (n > MAX_ENTRIES) throw archiveError('ARCHIVE_TOO_LARGE', `Too many entries (limit ${MAX_ENTRIES})`);
-    if (n % 300 === 0) await new Promise((r) => setImmediate(r));
+    if (n % 300 === 0) await new Promise<void>((r) => setImmediate(r));
   }
   return n;
 }
 
 /* ---------- 校验辅助 ---------- */
 
-async function readJson(req) {
+async function readJson(req: Req): Promise<ArchiveRequest | null> {
   try {
     const raw = await readBody(req, 64 * 1024);
-    return JSON.parse(raw || '{}');
+    return JSON.parse(raw || '{}') as ArchiveRequest;
   } catch {
     return null;
   }
 }
 
-function fail(res, status, code, message, extra) {
+function fail(res: Res, status: number, code: string, message: string, extra?: object): void {
   return send(res, status, Object.assign({ code, error: message }, extra || {}));
 }
 
 /* ---------- 解压 ---------- */
 
-async function handleExtract(req, res) {
+async function handleExtract(req: Req, res: Res): Promise<void> {
   const body = await readJson(req);
   if (!body) return fail(res, 400, 'INVALID_BODY', 'Invalid request body');
   if (body.path == null || !String(body.path).trim()) return fail(res, 400, 'INVALID_PATH', 'Archive path is required');
@@ -835,7 +1136,7 @@ async function handleExtract(req, res) {
   // 同步占槽：dest 解析与 openStream 之间有 await，若不先占槽，两个并发请求会同时通过上面的检查
   const label = `extract ${path.basename(archiveAbs)}`;
   active = { label, cancel: () => {}, killSync: () => {}, staging: null };
-  let destInfo;
+  let destInfo: ArchiveDestInfo;
   try {
     destInfo = await resolveExtractDest(archiveAbs, body.dest, body.overwrite === true);
   } catch (e) {
@@ -868,17 +1169,17 @@ async function handleExtract(req, res) {
  * 却按 zip 拼出 `-r` 参数，tar 报 `Options '-Aru' are incompatible with '-f -'`。
  * 取不到路径时返回 null，由调用方回 503，绝不把 A 工具的路径配 B 工具的参数。
  */
-function pickTool(caps, via) {
+function pickTool(caps: ArchiveCaps, via: string): ArchiveTool | null {
   const tool = via === 'unzip' ? caps.tools.unzip : via === 'zip' ? caps.tools.zip : caps.tools.tar;
   if (!tool || !tool.path) return null;
   return { cmd: tool.path, kind: via, charset: tool.charset === true };
 }
 
 /** 解析解压目标：不存在 / 空目录 → staging（原子落位）；非空 → 需 overwrite（direct） */
-async function resolveExtractDest(archiveAbs, destRaw, overwrite) {
+async function resolveExtractDest(archiveAbs: string, destRaw: unknown, overwrite: boolean): Promise<ArchiveDestInfo> {
   const parent = path.dirname(archiveAbs);
   const stem = archiveStem(path.basename(archiveAbs)) || 'Extracted';
-  let dest;
+  let dest: string | null;
   const autoDest = destRaw == null || !String(destRaw).trim();
   if (autoDest) {
     dest = await fsFreeNumbered(parent, stem);
@@ -912,13 +1213,13 @@ async function resolveExtractDest(archiveAbs, destRaw, overwrite) {
   return { dest, mode: 'direct', createdDest: false, removeEmpty: false, autoDest };
 }
 
-async function runExtract(req, res, ctx) {
+async function runExtract(req: Req, res: Res, ctx: ArchiveExtractContext): Promise<void> {
   const { archiveAbs, format, destInfo, via, tool } = ctx;
   const em = createEmitter(res);
-  const ctl = { child: null, canceled: false };
+  const ctl: ArchiveCtl = { child: null, canceled: false };
   const staging = destInfo.mode === 'staging' ? path.join(path.dirname(destInfo.dest), `.wdpart-${ctx.jobId}`) : null;
-  const warnings = [];
-  const errTail = [];
+  const warnings: string[] = [];
+  const errTail: string[] = [];
   let finished = false;
   let aborted = false;
 
@@ -958,7 +1259,7 @@ async function runExtract(req, res, ctx) {
       em.push({ phase: 'listing', processed: 0, total: null, percent: 0, current: '' });
     }, 30000);
     if (typeof listHeartbeat.unref === 'function') listHeartbeat.unref();
-    let listed;
+    let listed: ArchiveListResult;
     try {
       listed = await listArchive(tool, via, format, archiveAbs, ctl);
     } finally {
@@ -987,7 +1288,7 @@ async function runExtract(req, res, ctx) {
       em.push({ phase: 'running', processed: 0, total, percent: 0, current: '' });
 
       let lastPush = 0;
-      const onProgress = (count, name) => {
+      const onProgress = (count: number, name: string) => {
         processed = count;
         const now = Date.now();
         if (now - lastPush < PROGRESS_THROTTLE_MS) return;
@@ -1065,15 +1366,15 @@ async function runExtract(req, res, ctx) {
 }
 
 /** stderr 只保留尾部若干线，作为失败详情 */
-function pushTail(errTail) {
-  return (line) => {
+function pushTail(errTail: string[]): (line: string) => void {
+  return (line: string) => {
     errTail.push(line.slice(0, 300));
     if (errTail.length > 20) errTail.shift();
   };
 }
 
 /** 依据工具 stderr 关键字给出更准确的状态码映射 */
-function mapToolFailure(errTail) {
+function mapToolFailure(errTail: string[]): string | null {
   const text = errTail.join('\n').toLowerCase();
   if (!text) return null;
   if (text.includes('no space left')) return 'DISK_FULL';
@@ -1084,19 +1385,19 @@ function mapToolFailure(errTail) {
 
 /* ---------- 压缩 ---------- */
 
-async function handleCompress(req, res) {
+async function handleCompress(req: Req, res: Res): Promise<void> {
   const body = await readJson(req);
   if (!body) return fail(res, 400, 'INVALID_BODY', 'Invalid request body');
 
   const format = body.format === FORMAT_TARGZ ? FORMAT_TARGZ : body.format === FORMAT_ZIP ? FORMAT_ZIP : null;
   if (!format) return fail(res, 400, 'UNSUPPORTED_FORMAT', 'Format must be zip or tar.gz');
 
-  const rawPaths = Array.isArray(body.paths) ? body.paths : [];
+  const rawPaths: string[] = Array.isArray(body.paths) ? body.paths : [];
   if (!rawPaths.length) return fail(res, 400, 'EMPTY_SELECTION', 'No items selected');
   if (rawPaths.length > MAX_SOURCES) return fail(res, 400, 'TOO_MANY_SOURCES', `At most ${MAX_SOURCES} items can be compressed at once`);
 
-  const sources = [];
-  const seen = new Set();
+  const sources: ArchiveEntry[] = [];
+  const seen = new Set<string>();
   for (const raw of rawPaths) {
     const abs = fsResolveRaw(raw);
     if (!abs || !fsAllowed(abs)) return fail(res, 403, 'OUTSIDE_ROOTS', 'Path is outside the allowed roots');
@@ -1137,7 +1438,7 @@ async function handleCompress(req, res) {
 
   // 同步占槽：产物名去重是异步的，不先占槽会让并发请求同时通过检查
   active = { label: `compress ${sources.length} item(s)`, cancel: () => {}, killSync: () => {}, staging: null };
-  let outAbs;
+  let outAbs: string | null;
   try {
     const ext = format === FORMAT_ZIP ? '.zip' : '.tar.gz';
     const fallbackName = sources.length === 1 ? archiveStem(sources[0].name) : path.basename(srcDir) || 'Archive';
@@ -1176,12 +1477,12 @@ async function handleCompress(req, res) {
   });
 }
 
-async function runCompress(req, res, ctx) {
+async function runCompress(req: Req, res: Res, ctx: ArchiveCompressContext): Promise<void> {
   const { sources, srcDir, format, outAbs, via, tool } = ctx;
   const em = createEmitter(res);
-  const ctl = { child: null, canceled: false };
-  const errTail = [];
-  const warnings = [];
+  const ctl: ArchiveCtl = { child: null, canceled: false };
+  const errTail: string[] = [];
+  const warnings: string[] = [];
   let finished = false;
   let aborted = false;
 
@@ -1213,11 +1514,11 @@ async function runCompress(req, res, ctx) {
     // 1) 统计条目数（给百分比一个分母）
     //    注意：这里**不发帧**（发帧就会写响应头，后面的 ARCHIVE_TOO_LARGE 就只能走 error 帧）。
     //    客户端在提交后立刻进入「Counting…」不确定态，不依赖服务端第一帧。
-    let total = null;
+    let total: number | null = null;
     try {
       total = await countSources(sources.map((s) => s.abs));
     } catch (e) {
-      if (e && e.archiveCode === 'ARCHIVE_TOO_LARGE') throw e;
+      if (e && (e as ArchiveError).archiveCode === 'ARCHIVE_TOO_LARGE') throw e;
       total = null;
     }
     if (ctl.canceled) throw canceledError();
@@ -1228,7 +1529,7 @@ async function runCompress(req, res, ctx) {
 
     let processed = 0;
     let lastPush = 0;
-    const onProgress = (count, name) => {
+    const onProgress = (count: number, name: string) => {
       processed = count;
       const now = Date.now();
       if (now - lastPush < PROGRESS_THROTTLE_MS) return;
@@ -1289,9 +1590,9 @@ async function runCompress(req, res, ctx) {
 /* ---------- 路由 ---------- */
 
 /** 当前正在跑的归档任务（单槽：同一时刻只允许一个，避免多窗口把磁盘打满） */
-let active = null;
+let active: ArchiveActiveJob | null = null;
 
-async function archiveRoute(req, res, p, url) {
+async function archiveRoute(req: Req, res: Res, p: string, url: URL): Promise<void> {
   const method = req.method || 'GET';
   try {
     if (p === '/api/fs/archive/caps' && method === 'GET') {
@@ -1311,17 +1612,18 @@ async function archiveRoute(req, res, p, url) {
       }
       return;
     }
-    const code = (e && e.archiveCode) || mapErrno(e) || 'INTERNAL';
+    const err = e as ArchiveError | null;
+    const code = (err && err.archiveCode) || mapErrno(e) || 'INTERNAL';
     return send(res, statusOfCode(code) || 500, {
       code,
-      error: (e && e.message) || String(e),
-      detail: (e && e.detail) || null,
+      error: (err && err.message) || String(e),
+      detail: (err && err.detail) || null,
     });
   }
 }
 
 /** 停止当前任务（systemd stop / Ctrl-C）：返回是否有任务被终止 */
-function stopArchiveJob() {
+function stopArchiveJob(): boolean {
   if (!active) return false;
   try {
     active.cancel();
@@ -1332,7 +1634,7 @@ function stopArchiveJob() {
 }
 
 /** 进程退出兜底：同步杀子进程 + 清理 staging 残留 */
-function cleanupSync() {
+function cleanupSync(): void {
   if (!active) return;
   try {
     active.killSync();
@@ -1348,10 +1650,7 @@ function cleanupSync() {
   }
 }
 
-module.exports = {
-  archiveRoute,
-  stopArchiveJob,
-  cleanupSync,
-  // 仅测试用：pickTool 的 via→二进制映射必须与命令构造严格成对（见 pickTool 注释）
-  __test: { pickTool, compressCommand, extractCommand, spawnOpts },
-};
+export { archiveRoute, stopArchiveJob, cleanupSync };
+
+// 仅测试用：pickTool 的 via→二进制映射必须与命令构造严格成对（见 pickTool 注释）
+export const __test = { pickTool, compressCommand, extractCommand, spawnOpts };

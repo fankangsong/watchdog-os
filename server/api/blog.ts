@@ -4,16 +4,14 @@
  * 仅日志文件（data/blog.log）与配置来源（cfg.blog）不同。
  * 脚本路径只来自服务端配置（.env 的 BLOG_SCRIPT），客户端不可传路径。
  */
-'use strict';
+import * as path from 'node:path';
+import { cfg, ROOT_DIR } from '../config';
+import { createScriptRunner } from './runner';
 
-const path = require('path');
-const { cfg } = require('../config');
-const { createScriptRunner } = require('./runner');
-
-const engine = createScriptRunner({
+const engine: ReturnType<typeof createScriptRunner> = createScriptRunner({
   name: 'blog',
-  logFile: path.join(__dirname, '..', '..', 'data', 'blog.log'),
+  logFile: path.join(ROOT_DIR, 'data', 'blog.log'),
   getConfig: () => cfg.blog,
 });
 
-module.exports = engine;
+export = engine;

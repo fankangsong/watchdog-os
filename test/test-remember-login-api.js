@@ -35,7 +35,7 @@ function ok(name, cond, extra = '') {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function startServer() {
-  return spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
     env: {
       ...process.env,
@@ -113,8 +113,8 @@ function readLogLines() {
     }
 
     /* --- 0. 源码无内置默认用户名 --- */
-    const configSrc = fs.readFileSync(path.join(ROOT, 'server', 'config.js'), 'utf8');
-    ok('#0 config.js 未写死 admin 作为默认用户名',
+    const configSrc = fs.readFileSync(path.join(ROOT, 'server', 'config.ts'), 'utf8');
+    ok('#0 config.ts 未写死 admin 作为默认用户名',
       !/LOGIN_USERNAME['"]\s*,\s*['"]admin['"]/.test(configSrc) && !/username:\s*['"]admin['"]/.test(configSrc),
       (configSrc.match(/username:.*LOGIN_USERNAME.*/) || [''])[0]);
 

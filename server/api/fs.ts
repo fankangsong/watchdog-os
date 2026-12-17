@@ -6,17 +6,50 @@
  */
 'use strict';
 
-const fs = require('fs');
-const fsp = require('fs').promises;
-const path = require('path');
-const { readBody, send } = require('../lib/http');
-const { loadUserData, saveUserData } = require('../lib/userdata');
-const { MOUNTS_DIR } = require('../config');
-const { mountedSet } = require('./mounts');
+import fs from 'node:fs';
+import { promises as fsp } from 'node:fs';
+import type { Stats } from 'node:fs';
+import path from 'node:path';
+import { readBody, send } from '../lib/http';
+import { loadUserData, saveUserData } from '../lib/userdata';
+import { MOUNTS_DIR } from '../config';
+import { mountedSet } from './mounts';
+import type { Req, Res, JsonObject } from '../types';
+
+/** 前端预览能力标记：image 内联图 / markdown 渲染 / text 编辑器 / pdf 内建 viewer / docx 前端渲染 / none 仅下载 */
+export type FsPreviewKind = 'none' | 'image' | 'pdf' | 'docx' | 'markdown' | 'text';
+
+/** 目录/文件条目 */
+export interface FsEntry {
+  name: string;
+  path: string;
+  type: 'dir' | 'file';
+  size: number;
+  mtime: number;
+  mode: string;
+  previewable: FsPreviewKind;
+  network?: string;
+}
+
+/** GET /api/fs/list 响应数据形状 */
+export interface FsListResult {
+  path: string;
+  roots: string[];
+  entries: FsEntry[];
+}
+
+/** 文本文件读取结果：正常内容 / 超限 tooLarge / 二进制 binary 三选一 */
+export interface FsRouteResult {
+  size: number;
+  mtime: number;
+  tooLarge?: boolean;
+  binary?: boolean;
+  content?: string;
+}
 
 /* 允许浏览的根目录：默认 Windows 列出项目所在盘符与 C 盘，POSIX 为根目录；
    可用环境变量 FS_ROOTS 覆盖（按 path.delimiter 分隔，如 "C:\;D:\" 或 "/data:/home"）。 */
-const FS_ROOTS = (() => {
+const FS_ROOTS: string[] = (() => {
   const raw = process.env.FS_ROOTS;
   const list = (raw
     ? raw.split(path.delimiter)
@@ -27,8 +60,8 @@ const FS_ROOTS = (() => {
     .map((s) => s.trim())
     .filter(Boolean)
     .map((r) => path.resolve(r));
-  const out = [];
-  const seen = new Set();
+  const out: string[] = [];
+  const seen = new Set<string>();
   for (const r of list) {
     const key = process.platform === 'win32' ? r.toLowerCase() : r;
     if (!seen.has(key)) {
@@ -58,16 +91,16 @@ const FS_TEXT_EXT = new Set([
   '.bash', '.zsh', '.fish', '.ps1', '.psm1', '.sql', '.properties', '.gradle', '.cmake',
   '.vue', '.svelte', '.astro', '.graphql', '.proto', '.patch', '.diff', '.csv', '.service',
 ]);
-const FS_RAW_MIME = {
+const FS_RAW_MIME: Record<string, string> = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bmp': 'image/bmp', '.ico': 'image/x-icon',
   '.avif': 'image/avif', '.pdf': 'application/pdf',
 };
 
 /** 解析用户传入路径为绝对路径（统一 resolve 规范化防穿越），非法返回 null */
-function fsResolve(raw) {
+function fsResolve(raw: unknown): string | null {
   if (raw == null) return null;
-  let p;
+  let p: string;
   try {
     p = decodeURIComponent(String(raw));
   } catch {
@@ -83,7 +116,7 @@ function fsResolve(raw) {
  * JSON body 是结构化数据，文件名里的 `%` 是字面量（`50% off.zip`）；
  * 对它 decodeURIComponent 会解码成 `  off.zip`，孤立的 `%` 直接抛错导致 403。
  */
-function fsResolveRaw(raw) {
+function fsResolveRaw(raw: unknown): string | null {
   if (raw == null) return null;
   const p = String(raw).trim().replace(/\u0000/g, '');
   if (!p) return null;
@@ -91,7 +124,7 @@ function fsResolveRaw(raw) {
 }
 
 /** 校验绝对路径位于允许的根之内（Windows 根比较不区分大小写） */
-function fsAllowed(abs) {
+function fsAllowed(abs: string): boolean {
   const norm = process.platform === 'win32' ? abs.toLowerCase() : abs;
   return FS_ROOTS.some((root) => {
     const r = process.platform === 'win32' ? root.toLowerCase() : root;
@@ -102,13 +135,13 @@ function fsAllowed(abs) {
 }
 
 /** 判断路径是否为允许根目录本身（根目录不可删除/重命名） */
-function fsIsRoot(abs) {
+function fsIsRoot(abs: string): boolean {
   const norm = process.platform === 'win32' ? abs.toLowerCase() : abs;
   return FS_ROOTS.some((root) => (process.platform === 'win32' ? root.toLowerCase() : root) === norm);
 }
 
 /** Unix 风格权限串，如 rwxr-xr-x */
-function fsModeString(mode) {
+function fsModeString(mode: number): string {
   const s = 'rwxrwxrwx';
   let out = '';
   for (let i = 0; i < 9; i++) out += (mode >> (8 - i)) & 1 ? s[i] : '-';
@@ -116,7 +149,7 @@ function fsModeString(mode) {
 }
 
 /** 前端预览能力标记：image 内联图 / markdown 渲染 / text 编辑器 / pdf 内建 viewer / docx 前端渲染 / none 仅下载 */
-function fsPreviewKind(name, isDir) {
+function fsPreviewKind(name: string, isDir: boolean): FsPreviewKind {
   if (isDir) return 'none';
   const base = path.basename(name);
   const ext = path.extname(base).toLowerCase();
@@ -130,7 +163,7 @@ function fsPreviewKind(name, isDir) {
   return 'none';
 }
 
-function fsEntryFromStat(baseDir, name, st) {
+function fsEntryFromStat(baseDir: string, name: string, st: Stats): FsEntry {
   const isDir = st.isDirectory();
   return {
     name,
@@ -144,7 +177,7 @@ function fsEntryFromStat(baseDir, name, st) {
 }
 
 /** 目录在前、名称自然排序（数字感知，config10 排在 config2 之后） */
-function fsSortEntries(list) {
+function fsSortEntries(list: FsEntry[]): void {
   list.sort((a, b) =>
     a.type !== b.type
       ? a.type === 'dir' ? -1 : 1
@@ -153,7 +186,7 @@ function fsSortEntries(list) {
 }
 
 /** 清洗文件/目录名：仅取 basename，剔除分隔符与控制字符；非法返回 null */
-function fsSafeName(raw) {
+function fsSafeName(raw: unknown): string | null {
   const base = path
     .basename(String(raw == null ? '' : raw))
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '')
@@ -163,21 +196,21 @@ function fsSafeName(raw) {
 }
 
 /** 读取小体积 JSON body；解析失败返回 null */
-async function fsJson(req) {
+async function fsJson(req: Req): Promise<JsonObject | null> {
   try {
-    return JSON.parse((await readBody(req, 64 * 1024)) || '{}');
+    return JSON.parse((await readBody(req, 64 * 1024)) || '{}') as JsonObject;
   } catch {
     return null;
   }
 }
 
 /** 流式接收请求 body 写入目标文件（限 maxBytes），返回写入字节数；中途失败清理半截文件 */
-function fsReceiveFile(req, destAbs, maxBytes) {
+function fsReceiveFile(req: Req, destAbs: string, maxBytes: number): Promise<number> {
   return new Promise((resolve, reject) => {
     let size = 0;
     let settled = false;
     const out = fs.createWriteStream(destAbs, { flags: 'w' });
-    const fail = (err) => {
+    const fail = (err: Error): void => {
       if (settled) return;
       settled = true;
       out.destroy();
@@ -185,7 +218,7 @@ function fsReceiveFile(req, destAbs, maxBytes) {
       req.resume();
       reject(err);
     };
-    req.on('data', (c) => {
+    req.on('data', (c: Buffer) => {
       if (settled) return;
       size += c.length;
       if (size > maxBytes) return fail(new Error('上传超过大小限制'));
@@ -207,7 +240,7 @@ function fsReceiveFile(req, destAbs, maxBytes) {
 }
 
 /** 读取文本文件：超限（tooLarge）或二进制（含 NUL 字节，binary）时返回标记而不返回内容 */
-async function fsReadText(abs) {
+async function fsReadText(abs: string): Promise<FsRouteResult> {
   const st = await fsp.stat(abs);
   if (!st.isFile()) throw Object.assign(new Error('Not a regular file'), { code: 'EISDIR' });
   const meta = { size: st.size, mtime: Math.floor(st.mtimeMs) };
@@ -219,7 +252,7 @@ async function fsReadText(abs) {
 
 /** 目标已存在时按 Finder 惯例追加编号：name 2 / name 3 …（后缀插在扩展名前，不覆盖既有文件）；超限返回 null。
  *  与 fsFreeDest 的区别：浏览器下载/复制用 " copy"，解压出的文件夹用 " 2"（对齐 macOS 归档工具习惯）。 */
-async function fsFreeNumbered(dir, name) {
+async function fsFreeNumbered(dir: string, name: string): Promise<string | null> {
   if (!(await fsp.stat(path.join(dir, name)).catch(() => null))) return path.join(dir, name);
   const ext = path.extname(name);
   const stem = ext ? name.slice(0, -ext.length) : name;
@@ -232,14 +265,14 @@ async function fsFreeNumbered(dir, name) {
 
 /** 递归复制文件/目录（顺序执行，避免大目录一次性阻塞事件循环）。
  *  符号链接按链接本身复制（防环）；Windows 无符号链接权限（EPERM）时回退为复制目标内容。 */
-async function fsCopyTree(src, dest) {
+async function fsCopyTree(src: string, dest: string): Promise<void> {
   let st = await fsp.lstat(src);
   if (st.isSymbolicLink()) {
     try {
       await fsp.symlink(await fsp.readlink(src), dest);
       return;
     } catch (e) {
-      if (!e || (e.code !== 'EPERM' && e.code !== 'EACCES')) throw e;
+      if (!e || ((e as NodeJS.ErrnoException).code !== 'EPERM' && (e as NodeJS.ErrnoException).code !== 'EACCES')) throw e;
       st = await fsp.stat(src); // 回退：按链接目标内容复制
     }
   }
@@ -258,7 +291,7 @@ async function fsCopyTree(src, dest) {
 }
 
 /** 目标已存在时按 Finder 惯例取不冲突名：name copy / name copy 2 …（后缀插在扩展名之前）；超限返回 null */
-async function fsFreeDest(dir, name) {
+async function fsFreeDest(dir: string, name: string): Promise<string | null> {
   if (!(await fsp.stat(path.join(dir, name)).catch(() => null))) return path.join(dir, name);
   const ext = path.extname(name);
   const stem = ext ? name.slice(0, -ext.length) : name;
@@ -271,17 +304,17 @@ async function fsFreeDest(dir, name) {
 
 /* 收藏夹：持久化到用户目录 ~/.watchdog-os/data.json 的 favorites 键（惰性加载；
    写经 lib/userdata 合并落盘，保留文件内其它模块的键） */
-async function fsLoadFavorites() {
-  const data = await loadUserData();
-  return Array.isArray(data.favorites) ? data.favorites.filter((x) => typeof x === 'string') : [];
+async function fsLoadFavorites(): Promise<string[]> {
+  const data = await loadUserData() as unknown as JsonObject;
+  return Array.isArray(data.favorites) ? data.favorites.filter((x: unknown): x is string => typeof x === 'string') : [];
 }
 
-async function fsSaveFavorites(list) {
+async function fsSaveFavorites(list: string[]): Promise<void> {
   await saveUserData({ favorites: list });
 }
 
 /** 文件管理 API 分发（进入前已完成 checkAuth，路径均已剥离 BASE 前缀） */
-async function fsRoute(req, res, p, url) {
+async function fsRoute(req: Req, res: Res, p: string, url: URL): Promise<void> {
   try {
     const q = url.searchParams;
     const method = req.method || 'GET';
@@ -293,7 +326,7 @@ async function fsRoute(req, res, p, url) {
         // MOUNTS_DIR 仍留在 FS_ROOTS 供路径校验（watchdog 自带挂载能力保留），
         // 但不再作为与根目录平级的 "Network" 磁盘条目展示：远程目录已改由系统
         // fstab automount 挂在 /mnt 下，沿正常目录树进入即可。
-        const entries = FS_ROOTS.filter((r) => r !== MOUNTS_DIR).map((r) => ({
+        const entries: FsEntry[] = FS_ROOTS.filter((r) => r !== MOUNTS_DIR).map((r) => ({
           name: process.platform === 'win32' ? r : '根目录',
           path: r,
           type: 'dir',
@@ -305,22 +338,22 @@ async function fsRoute(req, res, p, url) {
         // 已挂载的网络连接以其配置名作为磁盘条目直接列在根视图（点击即进入远程目录）。
         // 读取失败静默降级——网络挂载状态不该影响根目录浏览。
         try {
-          const { loadUserData } = require('../lib/userdata');
-          const data = await loadUserData();
-          const conns = Array.isArray(data.mounts) ? data.mounts : [];
+          const data = await loadUserData() as unknown as JsonObject;
+          const conns: unknown[] = Array.isArray(data.mounts) ? data.mounts : [];
           const mounted = await mountedSet();
           for (const c of conns) {
-            const mp = path.join(MOUNTS_DIR, String(c.id || ''));
+            const conn = c as JsonObject;
+            const mp = path.join(MOUNTS_DIR, String(conn.id || ''));
             if (!mounted.has(mp)) continue;
             entries.push({
-              name: String(c.name || c.protocol || 'Network'),
+              name: String(conn.name || conn.protocol || 'Network'),
               path: mp,
               type: 'dir',
               size: 0,
               mtime: 0,
               mode: '',
               previewable: 'none',
-              network: c.protocol, // 前端据此显示网络磁盘图标
+              network: conn.protocol as string, // 前端据此显示网络磁盘图标
             });
           }
         } catch { /* 挂载状态读取失败不影响根列表 */ }
@@ -333,7 +366,7 @@ async function fsRoute(req, res, p, url) {
       if (!st.isDirectory()) return send(res, 400, { error: 'Not a folder' });
       const items = await fsp.readdir(abs, { withFileTypes: true }).catch(() => null);
       if (!items) return send(res, 403, { error: 'Folder is not readable (permission denied)' });
-      const entries = [];
+      const entries: FsEntry[] = [];
       for (const it of items) {
         // stat 失败（悬空软链 / 无权限）的条目直接跳过
         const st2 = await fsp.stat(path.join(abs, it.name)).catch(() => null);
@@ -388,7 +421,7 @@ async function fsRoute(req, res, p, url) {
         const exists = await fsp.stat(abs).catch(() => null);
         if (exists) return send(res, 409, { error: 'File already exists' });
       }
-      let body;
+      let body: string;
       try {
         body = await readBody(req, FS_MAX_TEXT + 1);
       } catch {
@@ -410,8 +443,8 @@ async function fsRoute(req, res, p, url) {
       const st = await fsp.stat(dest).catch(() => null);
       if (st && q.get('overwrite') !== '1') return send(res, 409, { error: 'File already exists' });
       if (st && !st.isFile()) return send(res, 400, { error: 'An existing item with that name is not a file' });
-      const size = await fsReceiveFile(req, dest, FS_MAX_UPLOAD).catch((e) => {
-        send(res, 400, { error: (e && e.message) || 'Upload failed' });
+      const size = await fsReceiveFile(req, dest, FS_MAX_UPLOAD).catch((e: unknown) => {
+        send(res, 400, { error: (e as Error | undefined)?.message || 'Upload failed' });
         return null;
       });
       if (size == null) return;
@@ -493,9 +526,9 @@ async function fsRoute(req, res, p, url) {
     if (p === '/api/fs/favorites' && method === 'PUT') {
       const body = await fsJson(req);
       if (!body) return send(res, 400, { error: 'Invalid request body' });
-      const list = Array.isArray(body.favorites) ? body.favorites : [];
-      const out = [];
-      const seen = new Set();
+      const list: unknown[] = Array.isArray(body.favorites) ? body.favorites : [];
+      const out: string[] = [];
+      const seen = new Set<string>();
       for (const item of list.slice(0, FS_FAV_MAX)) {
         const abs = fsResolve(item);
         if (!abs || !fsAllowed(abs)) continue;
@@ -510,7 +543,7 @@ async function fsRoute(req, res, p, url) {
 
     return send(res, 404, { error: 'not found' });
   } catch (e) {
-    const code = (e && e.code) || '';
+    const code = ((e as NodeJS.ErrnoException | null)?.code) || '';
     if (code === 'ENOENT') return send(res, 404, { error: 'File or folder does not exist' });
     if (code === 'EACCES' || code === 'EPERM') return send(res, 403, { error: 'Permission denied' });
     if (code === 'EISDIR') return send(res, 400, { error: 'Is a folder, not a file' });
@@ -518,20 +551,11 @@ async function fsRoute(req, res, p, url) {
     if (code === 'EEXIST') return send(res, 409, { error: 'An item with the same name already exists' });
     if (code === 'ENOSPC') return send(res, 507, { error: 'Disk is full' });
     if (code === 'EBUSY' || code === 'EBUSY resource busy or locked') return send(res, 409, { error: 'File is in use' });
-    return send(res, 500, { error: (e && e.message) || String(e) });
+    return send(res, 500, { error: (e as Error | null)?.message || String(e) });
   }
 }
 
 // fsResolve / fsAllowed 同时供打印接口使用：文件打印与文件浏览必须是同一套
 // 路径解析 + FS_ROOTS 白名单，避免在打印链路上出现第二条可绕过校验的路径。
 // 归档接口（archive.js）复用同一套校验与命名工具，不再复制第二份白名单逻辑。
-module.exports = {
-  fsRoute,
-  FS_ROOTS,
-  fsResolve,
-  fsResolveRaw,
-  fsAllowed,
-  fsIsRoot,
-  fsSafeName,
-  fsFreeNumbered,
-};
+export { fsRoute, FS_ROOTS, fsResolve, fsResolveRaw, fsAllowed, fsIsRoot, fsSafeName, fsFreeNumbered };

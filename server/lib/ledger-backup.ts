@@ -9,14 +9,86 @@
  *  - 所有备份文件名白名单 + path.resolve 前缀校验，杜绝 ../ 穿越。
  *  - 上传的 .db 是二进制，必须走 readBinaryBody（lib/http.js 的 readBody 返回 utf8 会损坏）。
  */
+import * as fs from 'fs';
+import * as path from 'path';
+import * as os from 'os';
+import * as crypto from 'crypto';
+import { cfg, LEDGER_BACKUP_DIR, LEDGER_DB_PATH } from '../config';
+import * as ldb from './ledger-db';
+import type { DbHandle } from './ledger-db';
+import type { Req } from '../types';
+
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
-const os = require('os');
-const crypto = require('crypto');
-const { cfg, LEDGER_BACKUP_DIR, LEDGER_DB_PATH } = require('../config');
-const ldb = require('./ledger-db');
+/** 一份备份的元数据（snapshotStats 输出）。 */
+export interface BackupMeta {
+  name: string;
+  kind: string;
+  createdAt: string;
+  sizeBytes: number;
+  txnCount: number | null;
+  dateMin: string | null;
+  dateMax: string | null;
+  lockedCount: number | null;
+  transferPairs: number | null;
+  sha256: string | null;
+  isPreRestoreSafety: boolean;
+}
+
+/** 主库信息（dbInfo 输出）。 */
+export interface DbInfo {
+  fileName: string;
+  sizeBytes: number;
+  mtime: string | null;
+  txnCount: number;
+  incomeCount: number;
+  expenseCount: number;
+  dateMin: string | null;
+  dateMax: string | null;
+  lockedCount: number;
+  transferPairs: number;
+  categoryCount: number;
+  ruleCount: number;
+  accountCount: number;
+  journalMode: string;
+}
+
+/** 恢复成功后的返回形状（dbInfo 全部字段 + 恢复标记 + 安全快照）。 */
+export interface BackupResult extends DbInfo {
+  restored: boolean;
+  preRestoreBackup: BackupMeta;
+}
+
+/** 当前库临时快照（直接下载用，不落备份目录）。 */
+export interface CurrentSnapshot {
+  buffer: Buffer;
+  name: string;
+  stats: { sizeBytes: number };
+}
+
+/** readBackup() 的返回形状。 */
+export interface ReadBackupResult {
+  path: string;
+  name: string;
+  buffer: Buffer;
+}
+
+/** 带 HTTP status 的错误。 */
+type HttpError = Error & { status: number };
+
+/** PRAGMA integrity_check 单行。 */
+interface IntegrityRow {
+  integrity_check: string;
+}
+
+/** 主库汇总行（dbInfo 的聚合查询）。 */
+interface DbInfoRow {
+  n: number;
+  dmin: string | null;
+  dmax: string | null;
+  inCount: number;
+  outCount: number;
+}
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.db$/;
 const KINDS = ['manual', 'auto-before-import', 'auto-before-restore'];
@@ -26,18 +98,18 @@ const REQUIRED_TABLES = [
 ];
 const REQUIRED_COLUMNS = ['row_hash', 'amount_signed_cent', 'txn_date', 'direction', 'source_file'];
 
-function ensureDir() {
+export function ensureDir(): string {
   fs.mkdirSync(LEDGER_BACKUP_DIR, { recursive: true });
   return LEDGER_BACKUP_DIR;
 }
 
-function bad(message, status = 400) {
-  const e = new Error(message);
+function bad(message: string, status = 400): HttpError {
+  const e = new Error(message) as HttpError;
   e.status = status;
   return e;
 }
 
-function safeName(name) {
+export function safeName(name: unknown): string {
   const s = String(name || '');
   if (!NAME_RE.test(s) || s.includes('..')) throw bad('非法备份文件名');
   const abs = path.resolve(LEDGER_BACKUP_DIR, s);
@@ -45,35 +117,35 @@ function safeName(name) {
   return s;
 }
 
-function absPath(name) {
+export function absPath(name: unknown): string {
   return path.join(ensureDir(), safeName(name));
 }
 
-function stamp() {
+function stamp(): string {
   const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
+  const pad = (n: number): string => String(n).padStart(2, '0');
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-` +
     `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
 }
 
-function kindOf(name) {
+function kindOf(name: string): string {
   for (const k of KINDS) if (name.includes(`-${k}.db`)) return k;
   return 'manual';
 }
 
-function isSafety(name) {
+function isSafety(name: string): boolean {
   return kindOf(name) === 'auto-before-restore';
 }
 
-function fmtTime(ms) {
+function fmtTime(ms: number): string {
   const d = new Date(ms);
-  const pad = (n) => String(n).padStart(2, '0');
+  const pad = (n: number): string => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
     `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 /** 校验一个 .db 文件确实是可用的账本库；失败抛错（调用方负责删除半截文件）。 */
-function validateDbFile(p) {
+export function validateDbFile(p: string): number {
   if (!fs.existsSync(p)) throw bad('文件不存在');
   const stat = fs.statSync(p);
   if (!stat.isFile() || stat.size < 100) throw bad('不是有效的 SQLite 文件');
@@ -92,15 +164,15 @@ function validateDbFile(p) {
   const sqlite = ldb.getSqliteModule();
   const conn = new sqlite.DatabaseSync(p, { readOnly: true });
   try {
-    const ic = conn.prepare('PRAGMA integrity_check').get();
+    const ic = conn.prepare('PRAGMA integrity_check').get<IntegrityRow>();
     if (!ic || ic.integrity_check !== 'ok') throw bad('PRAGMA integrity_check 未通过');
     const tables = new Set(
-      conn.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name)
+      conn.prepare("SELECT name FROM sqlite_master WHERE type='table'").all<{ name: string }>().map((r) => r.name)
     );
     for (const t of REQUIRED_TABLES) if (!tables.has(t)) throw bad(`缺少必需表: ${t}`);
-    const cols = new Set(conn.prepare('PRAGMA table_info(transactions)').all().map((r) => r.name));
+    const cols = new Set(conn.prepare('PRAGMA table_info(transactions)').all<{ name: string }>().map((r) => r.name));
     for (const c of REQUIRED_COLUMNS) if (!cols.has(c)) throw bad(`transactions 缺少列: ${c}`);
-    const n = Number(conn.prepare('SELECT COUNT(*) AS n FROM transactions').get().n);
+    const n = Number(conn.prepare('SELECT COUNT(*) AS n FROM transactions').get<{ n: number }>()!.n);
     if (n <= 0) throw bad('transactions 为空，拒绝恢复');
     return n;
   } finally {
@@ -109,10 +181,10 @@ function validateDbFile(p) {
 }
 
 /** 读取备份元数据（笔数 / 日期范围 / sha256），只读打开。 */
-function snapshotStats(p) {
+export function snapshotStats(p: string): BackupMeta {
   const stat = fs.statSync(p);
   const name = path.basename(p);
-  const out = {
+  const out: BackupMeta = {
     name,
     kind: kindOf(name),
     createdAt: fmtTime(stat.mtimeMs),
@@ -131,18 +203,18 @@ function snapshotStats(p) {
     try {
       const r = conn
         .prepare('SELECT COUNT(*) AS n, MIN(txn_date) AS dmin, MAX(txn_date) AS dmax FROM transactions')
-        .get();
+        .get<{ n: number; dmin: string | null; dmax: string | null }>()!;
       out.txnCount = Number(r.n);
       out.dateMin = r.dmin;
       out.dateMax = r.dmax;
       try {
         out.lockedCount = Number(
-          conn.prepare('SELECT COUNT(*) AS n FROM txn_classification WHERE locked=1').get().n
+          conn.prepare('SELECT COUNT(*) AS n FROM txn_classification WHERE locked=1').get<{ n: number }>()!.n
         );
       } catch { /* 旧版本库无该表字段时忽略 */ }
       try {
         out.transferPairs = Number(
-          conn.prepare('SELECT COUNT(*) AS n FROM internal_transfer_pairs').get().n
+          conn.prepare('SELECT COUNT(*) AS n FROM internal_transfer_pairs').get<{ n: number }>()!.n
         );
       } catch { /* 同上 */ }
     } finally {
@@ -156,16 +228,16 @@ function snapshotStats(p) {
 }
 
 /** 生成一致性快照到指定绝对路径。backup() 不可用时降级 VACUUM INTO。 */
-async function writeSnapshot(dest) {
+async function writeSnapshot(dest: string): Promise<void> {
   const probe = ldb.probeSqlite();
   const db = ldb.getDb();
   let done = false;
   if (probe.backup) {
     try {
-      await ldb.getSqliteModule().backup(db, dest);
+      await ldb.getSqliteModule().backup!(db, dest);
       done = fs.existsSync(dest) && fs.statSync(dest).size > 0;
     } catch (e) {
-      console.warn(`[ledger] backup() 失败，降级 VACUUM INTO: ${e.message}`);
+      console.warn(`[ledger] backup() 失败，降级 VACUUM INTO: ${(e as Error).message}`);
     }
   }
   if (!done) {
@@ -181,12 +253,12 @@ async function writeSnapshot(dest) {
     try {
       fs.rmSync(dest, { force: true });
     } catch { /* 清理失败不影响抛错 */ }
-    throw new Error(`备份文件校验失败: ${e.message}`);
+    throw new Error(`备份文件校验失败: ${(e as Error).message}`);
   }
 }
 
 /** 创建一份备份并落盘到备份目录，返回元数据。 */
-async function createBackup(kind = 'manual') {
+export async function createBackup(kind = 'manual'): Promise<BackupMeta> {
   const k = KINDS.includes(kind) ? kind : 'manual';
   const dir = ensureDir();
   let name = `ledger-${stamp()}-${k}.db`;
@@ -204,7 +276,7 @@ async function createBackup(kind = 'manual') {
 }
 
 /** 生成一份「当前库」的临时快照用于直接下载，不落服务端备份目录。 */
-async function currentDbSnapshot() {
+export async function currentDbSnapshot(): Promise<CurrentSnapshot> {
   const tmp = path.join(os.tmpdir(), `wd-ledger-current-${process.pid}-${Date.now()}.db`);
   try {
     await writeSnapshot(tmp);
@@ -221,7 +293,7 @@ async function currentDbSnapshot() {
   }
 }
 
-function listBackups(limit = 50) {
+export function listBackups(limit = 50): BackupMeta[] {
   const dir = ensureDir();
   const names = fs
     .readdirSync(dir)
@@ -238,13 +310,13 @@ function listBackups(limit = 50) {
   return out.slice(0, Math.max(1, Math.min(limit, 200)));
 }
 
-function readBackup(name) {
+export function readBackup(name: unknown): ReadBackupResult {
   const p = absPath(name);
   if (!fs.existsSync(p)) throw bad('备份不存在', 404);
   return { path: p, name: safeName(name), buffer: fs.readFileSync(p) };
 }
 
-function deleteBackup(name) {
+export function deleteBackup(name: unknown): string {
   const n = safeName(name);
   if (isSafety(n)) throw bad('恢复前安全快照禁止删除（可用它撤销本次恢复）', 403);
   const p = path.join(ensureDir(), n);
@@ -254,7 +326,7 @@ function deleteBackup(name) {
 }
 
 /** 保留策略：安全快照永不淘汰，其余按数量与总大小淘汰最旧的。 */
-function pruneBackups(keep) {
+export function pruneBackups(keep: number): number {
   const dir = ensureDir();
   const all = listBackups(200);
   const normal = all.filter((b) => !b.isPreRestoreSafety);
@@ -278,7 +350,7 @@ function pruneBackups(keep) {
   return doomed.size;
 }
 
-function dbInfo(db) {
+export function dbInfo(db?: DbHandle | null): DbInfo {
   const conn = db || ldb.getDb();
   const r = conn
     .prepare(
@@ -287,17 +359,17 @@ function dbInfo(db) {
               SUM(CASE WHEN direction='OUT' THEN 1 ELSE 0 END) AS outCount
          FROM transactions`
     )
-    .get();
-  const count = (sql) => {
+    .get<DbInfoRow>()!;
+  const count = (sql: string): number => {
     try {
-      return Number(conn.prepare(sql).get().n);
+      return Number(conn.prepare(sql).get<{ n: number }>()!.n);
     } catch {
       return 0;
     }
   };
   let journalMode = 'unknown';
   try {
-    journalMode = conn.prepare('PRAGMA journal_mode').get().journal_mode;
+    journalMode = conn.prepare('PRAGMA journal_mode').get<{ journal_mode: string }>()!.journal_mode;
   } catch { /* 忽略 */ }
   const stat = fs.existsSync(LEDGER_DB_PATH) ? fs.statSync(LEDGER_DB_PATH) : null;
   return {
@@ -319,17 +391,17 @@ function dbInfo(db) {
 }
 
 /** 二进制请求体（.db 上传用），超限 reject → 调用方转 413。 */
-function readBinaryBody(req, limit) {
-  return new Promise((resolve, reject) => {
+export function readBinaryBody(req: Req, limit: number): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
     let size = 0;
     let settled = false;
-    const chunks = [];
-    const fail = (e) => {
+    const chunks: Buffer[] = [];
+    const fail = (e: unknown): void => {
       if (settled) return;
       settled = true;
       reject(e);
     };
-    req.on('data', (c) => {
+    req.on('data', (c: Buffer) => {
       if (settled) return;
       size += c.length;
       if (size > limit) {
@@ -348,7 +420,7 @@ function readBinaryBody(req, limit) {
 }
 
 /** 上传文件落临时区并校验；调用方必须在 finally 里清理返回路径。 */
-function stageUploadedDb(buffer) {
+export function stageUploadedDb(buffer: Buffer): string {
   if (!Buffer.isBuffer(buffer) || buffer.length < 100) throw bad('上传内容为空或不是有效的 .db 文件');
   const tmp = path.join(os.tmpdir(), `wd-ledger-upload-${process.pid}-${Date.now()}.db`);
   fs.writeFileSync(tmp, buffer);
@@ -367,7 +439,7 @@ function stageUploadedDb(buffer) {
  * 把一个已校验的 .db 文件原子替换为主库。
  * 必须独占 ldb.withWrite() 串行链，且调用前已 close 掉所有读连接（本项目共用单例）。
  */
-function swapIn(sourcePath) {
+function swapIn(sourcePath: string): void {
   const tmp = path.join(ldb.dbDir(), `.ledger-restore-${process.pid}.tmp`);
   ldb.closeDb();
   try {
@@ -384,7 +456,7 @@ function swapIn(sourcePath) {
       } catch { /* 文件不存在 */ }
     }
     const conn = ldb.reopenDb();
-    const ic = conn.prepare('PRAGMA integrity_check').get();
+    const ic = conn.prepare('PRAGMA integrity_check').get<IntegrityRow>();
     if (!ic || ic.integrity_check !== 'ok') throw new Error('恢复后 integrity_check 未通过');
   } catch (e) {
     try {
@@ -402,9 +474,9 @@ function swapIn(sourcePath) {
  * 恢复主库。返回 { restored, preRestoreBackup, ...dbInfo }。
  * 失败时自动用 pre-restore 快照回滚，再抛错。
  */
-async function restoreFrom(sourcePath) {
+export async function restoreFrom(sourcePath: string): Promise<BackupResult> {
   if (ldb.isRestoring()) {
-    const e = new Error('restore in progress');
+    const e = new Error('restore in progress') as Error & { code: string };
     e.code = 'RESTORE_IN_PROGRESS';
     throw e;
   }
@@ -421,9 +493,11 @@ async function restoreFrom(sourcePath) {
           swapIn(path.join(ensureDir(), safety.name));
           rolledBack = true;
         } catch (e2) {
-          console.error(`[ledger] 恢复失败且回滚失败: ${e2.message}`);
+          console.error(`[ledger] 恢复失败且回滚失败: ${(e2 as Error).message}`);
         }
-        const err = new Error(`恢复失败${rolledBack ? '（已自动回滚到恢复前状态）' : '（回滚失败，请用安全快照手动恢复）'}: ${e.message}`);
+        const err = new Error(
+          `恢复失败${rolledBack ? '（已自动回滚到恢复前状态）' : '（回滚失败，请用安全快照手动恢复）'}: ${(e as Error).message}`
+        ) as Error & { rolledBack: boolean; preRestoreBackup: BackupMeta };
         err.rolledBack = rolledBack;
         err.preRestoreBackup = safety;
         throw err;
@@ -439,22 +513,3 @@ async function restoreFrom(sourcePath) {
     ldb.setRestoring(false);
   }
 }
-
-module.exports = {
-  ensureDir,
-  safeName,
-  absPath,
-  validateDbFile,
-  snapshotStats,
-  createBackup,
-  currentDbSnapshot,
-  listBackups,
-  readBackup,
-  deleteBackup,
-  pruneBackups,
-  dbInfo,
-  readBinaryBody,
-  stageUploadedDb,
-  restoreFrom,
-  LEDGER_BACKUP_DIR,
-};

@@ -6,18 +6,35 @@
  */
 'use strict';
 
-const fs = require('fs');
-const http = require('http');
-const net = require('net');
-const os = require('os');
-const path = require('path');
-const { spawn } = require('child_process');
-const { cfg } = require('../config');
-const { send } = require('../lib/http');
+import * as fs from 'fs';
+import * as http from 'http';
+import * as net from 'net';
+import * as os from 'os';
+import * as path from 'path';
+import { spawn } from 'child_process';
+import type { ChildProcess, SpawnOptions } from 'child_process';
+import type { IncomingMessage } from 'http';
+import type { Socket } from 'net';
+import { cfg } from '../config';
+import { send } from '../lib/http';
+import type { Req, Res } from '../types';
 
-let ttydProc = null;          // 当前 ttyd 子进程；null 表示未运行
+/** 终端运行状态（ttyd 子进程存活 + 最近失败原因，供接口 503 detail 提示） */
+export interface TerminalStatus {
+  enabled: boolean;
+  ready: boolean;
+  error: string;
+}
+
+/** /token 代理返回的 token JSON 形状（字段由 ttyd 决定，这里描述共享契约） */
+export interface TerminalTokenResult {
+  token?: string;
+  [key: string]: unknown;
+}
+
+let ttydProc: ChildProcess | null = null; // 当前 ttyd 子进程；null 表示未运行
 let ttydLastError = '';       // 最近一次启动/退出失败原因（供接口提示与排错）
-let ttydRetryTimer = null;    // 启动失败后的重试定时器
+let ttydRetryTimer: NodeJS.Timeout | null = null; // 启动失败后的重试定时器
 let ttydRetryDelay = 0;       // 当前重试退避间隔 ms（存活时间够长后重置）
 let shuttingDown = false;     // 进程正在退出，停止子进程重试
 const TTYD_RETRY_MIN = 5000;  // 重试退避下限 ms
@@ -28,7 +45,7 @@ const TTYD_RETRY_MAX = 60000; // 重试退避上限 ms
  * 未配置时用用户主目录（~/）；配置了就以配置为准，支持 ~ 与 ~/xxx 前缀。
  * 目录不存在或不是目录时 [warn] 并回退主目录 —— 否则 spawn 会 ENOENT 后无限退避重试。
  */
-function resolveTerminalCwd() {
+function resolveTerminalCwd(): string {
   const home = os.homedir();
   const raw = String(cfg.terminal.cwd || '').trim();
   if (!raw) return home;
@@ -51,21 +68,21 @@ function resolveTerminalCwd() {
  * zsh 的 HOST 特殊参数优先取同名环境变量，于是提示符 / OSC 标题的主机名变成
  * 「0.0.0.0」按首个点截断后的「0」（真实主机名只在 gethostname() 里）。
  */
-function terminalEnv() {
-  const env = { ...process.env };
+function terminalEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
   delete env.HOST;
   return env;
 }
 
 /** 单引号安全包裹（WSL 侧是 shell 语义，路径可能含空格 / 特殊字符） */
-function shQuote(s) {
+function shQuote(s: string): string {
   return "'" + String(s).replace(/'/g, "'\\''") + "'";
 }
 
 /** WSL 模式的启动命令：先清理 WSL 内残留的 ttyd，切到目标目录，再以登录环境拉起（~/.profile 的 PATH 生效）；
  *  -W 开启可写（ttyd 1.7.x 起默认只读模式，不加则键盘输入无效）。
  *  目录在 WSL 内解析：未配置 / ~ 交给 $HOME，配置值按原样 cd（失败回退 $HOME，不影响终端可用性）。 */
-function wslTtydCmd() {
+function wslTtydCmd(): string {
   const raw = String(cfg.terminal.cwd || '').trim();
   const cd = !raw || raw === '~' ? 'cd "$HOME"' : `cd ${shQuote(raw)} 2>/dev/null || cd "$HOME"`;
   return `pkill -x ttyd 2>/dev/null; ${cd}; exec ttyd -W "$@"`;
@@ -75,7 +92,7 @@ function wslTtydCmd() {
  * 拉起 ttyd 子进程（仅监听 127.0.0.1）。
  * 失败不永久禁用终端：记录原因并退避重试（端口被占用、ttyd 卸载等场景可自愈）。
  */
-function startTtyd() {
+function startTtyd(): void {
   if (!cfg.terminal.enabled || shuttingDown || ttydProc) return;
   let cmd = cfg.terminal.ttydPath;
   let args = ['-i', '127.0.0.1', '-p', String(cfg.terminal.ttydPort), ...cfg.terminal.ttydArgs];
@@ -88,16 +105,16 @@ function startTtyd() {
     cmd = 'wsl.exe';
     args = ['-e', 'bash', '-lc', wslTtydCmd(), 'bash', ...args];
   }
-  let proc;
+  let proc: ChildProcess;
   try {
     // stderr 保留用于诊断（如端口冲突时的 "Address already in use"），stdout 丢弃
     // cwd 只在原生 ttyd 生效；WSL 模式的目录已由 wslTtydCmd() 在 WSL 内 cd 处理
-    const spawnOpts = { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, env: terminalEnv() };
+    const spawnOpts: SpawnOptions = { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, env: terminalEnv() };
     if (!isWsl) spawnOpts.cwd = cwd;
     proc = spawn(cmd, args, spawnOpts);
   } catch (e) {
-    ttydLastError = e.message;
-    console.warn('[warn] ttyd 启动失败，终端暂不可用，稍后重试:', e.message);
+    ttydLastError = (e as Error).message;
+    console.warn('[warn] ttyd 启动失败，终端暂不可用，稍后重试:', (e as Error).message);
     scheduleTtydRetry();
     return;
   }
@@ -105,20 +122,20 @@ function startTtyd() {
   ttydLastError = '';
   const startedAt = Date.now();
   // stderr 透传做双重防御：父进程 stderr 管道异常（EPIPE 等）不得冒成未捕获异常打翻主服务
-  proc.stderr.on('data', (c) => {
+  proc.stderr!.on('data', (c: Buffer) => {
     try {
       process.stderr.write('[ttyd] ' + c);
     } catch { /* 父进程 stderr 不可写：丢弃诊断输出，不影响 ttyd 生命周期与主服务 */ }
   });
-  proc.stderr.on('error', () => { /* stderr 管道错误忽略，避免冒泡为未捕获异常 */ });
-  proc.on('error', (e) => {
+  proc.stderr!.on('error', () => { /* stderr 管道错误忽略，避免冒泡为未捕获异常 */ });
+  proc.on('error', (e: Error) => {
     if (ttydProc !== proc) return;
     ttydProc = null;
     ttydLastError = e.message;
     console.warn('[warn] ttyd 不可用（未安装或无法执行），终端暂不可用，稍后重试:', e.message);
     scheduleTtydRetry();
   });
-  proc.on('exit', (code, signal) => {
+  proc.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
     if (ttydProc !== proc) return;
     ttydProc = null;
     ttydLastError = signal ? `被信号 ${signal} 终止` : `退出码 ${code}`;
@@ -136,7 +153,7 @@ function startTtyd() {
 }
 
 /** ttyd 启动失败时按退避策略重试（5s 起，上限 60s） */
-function scheduleTtydRetry() {
+function scheduleTtydRetry(): void {
   if (!cfg.terminal.enabled || shuttingDown || ttydRetryTimer) return;
   ttydRetryDelay = ttydRetryDelay ? Math.min(ttydRetryDelay * 2, TTYD_RETRY_MAX) : TTYD_RETRY_MIN;
   ttydRetryTimer = setTimeout(() => {
@@ -147,7 +164,7 @@ function scheduleTtydRetry() {
 }
 
 /** WSL 模式兜底：终止 Windows 侧 wsl.exe 不保证 WSL 内 ttyd 退出，需显式清理 Linux 侧进程 */
-function killWslTtyd() {
+function killWslTtyd(): void {
   if (process.platform !== 'win32') return;
   try {
     spawn('wsl.exe', ['-e', 'pkill', '-x', 'ttyd'], { stdio: 'ignore', windowsHide: true });
@@ -155,12 +172,12 @@ function killWslTtyd() {
 }
 
 /** 终端是否就绪（ttyd 子进程存活）；路由据此区分 503 disabled / unavailable */
-function ttydReady() {
+function ttydReady(): boolean {
   return !!ttydProc;
 }
 
 /** 最近一次启动/退出失败原因（供接口 detail 提示） */
-function ttydError() {
+function ttydError(): string {
   return ttydLastError;
 }
 
@@ -168,7 +185,7 @@ function ttydError() {
  * 退出前清理（SIGINT/SIGTERM）：停止重试定时器并 SIGTERM ttyd 子进程。
  * 行为与原 server.js 的 shutdown() 中 ttyd 段一致。
  */
-function stopTerminal() {
+function stopTerminal(): void {
   shuttingDown = true;
   if (ttydRetryTimer) {
     clearTimeout(ttydRetryTimer);
@@ -182,7 +199,7 @@ function stopTerminal() {
 }
 
 /** process 'exit' 阶段的同步兜底清理（与原 exit handler 的 ttyd 段一致） */
-function cleanupSync() {
+function cleanupSync(): void {
   if (ttydProc) {
     ttydProc.kill('SIGTERM');
     if (cfg.terminal.wsl) killWslTtyd();
@@ -190,15 +207,15 @@ function cleanupSync() {
 }
 
 /** HTTP 代理：/api/terminal/token → http://127.0.0.1:{port}/token */
-function proxyTerminalToken(req, res) {
+function proxyTerminalToken(req: Req, res: Res): void {
   const up = http.request(
     { host: '127.0.0.1', port: cfg.terminal.ttydPort, path: '/token', method: 'GET', timeout: 5000 },
-    (ur) => {
-      const chunks = [];
-      ur.on('data', (c) => chunks.push(c));
+    (ur: IncomingMessage) => {
+      const chunks: Buffer[] = [];
+      ur.on('data', (c: Buffer) => chunks.push(c));
       ur.on('end', () => {
         let body = Buffer.concat(chunks).toString('utf8');
-        try { body = JSON.stringify(JSON.parse(body)); } catch { /* 非 JSON 时透传原文 */ }
+        try { body = JSON.stringify(JSON.parse(body) as TerminalTokenResult); } catch { /* 非 JSON 时透传原文 */ }
         send(res, ur.statusCode || 502, body, { 'Content-Type': 'application/json; charset=utf-8' });
       });
     }
@@ -216,7 +233,7 @@ function proxyTerminalToken(req, res) {
  * 校验鉴权后，改写请求行/Host 并以裸 TCP 管道双向转发，
  * 无需实现 WS 帧编解码（对上下游完全透明）。
  */
-function proxyTerminalWs(req, clientSocket, search) {
+function proxyTerminalWs(req: Req, clientSocket: Socket, search: string): void {
   const upstream = net.connect(cfg.terminal.ttydPort, '127.0.0.1', () => {
     const h = Object.assign({}, req.headers);
     h.host = `127.0.0.1:${cfg.terminal.ttydPort}`;
@@ -231,7 +248,7 @@ function proxyTerminalWs(req, clientSocket, search) {
     clientSocket.pipe(upstream);
     upstream.pipe(clientSocket);
   });
-  const teardown = () => {
+  const teardown = (): void => {
     clientSocket.destroy();
     upstream.destroy();
   };
@@ -241,8 +258,8 @@ function proxyTerminalWs(req, clientSocket, search) {
   upstream.on('close', teardown);
 }
 
-module.exports = {
-  startTerminal: startTtyd,
+export {
+  startTtyd as startTerminal,
   stopTerminal,
   cleanupSync,
   ttydReady,

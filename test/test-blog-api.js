@@ -66,7 +66,7 @@ function bashAvailable() {
 
 function startServer(extraEnv) {
   // 入口脚本用项目根的绝对路径启动，cwd 固定为项目根，不依赖调用方所在目录
-  return spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
     env: { ...process.env, PORT: String(PORT), PASSWORD, JWT_SECRET, BASE_PATH: '/', ...extraEnv },
     stdio: ['ignore', 'ignore', 'inherit'],

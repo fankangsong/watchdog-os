@@ -1,4 +1,5 @@
 node_modules/
+# TS/TSX 统一编译产物：dist/client（前端）+ dist/server（后端），均不入库
 dist/
 .env
 config.json
@@ -26,3 +27,7 @@ login.yaml
 bank-ledger
 data
 *.log
+
+tmp/
+
+*.pid
