@@ -7,19 +7,18 @@
 **watchdog-os** 是一个系统探针监控应用（Classicy 桌面版），用于采集并展示服务器的 CPU / 内存 / 交换分区 / 硬件温度 / 磁盘使用率 / Docker 容器 / 进程列表等指标。
 
 - 版本：2.0.0，许可证：MIT
-- 前端：React 19 + TypeScript + Vite，UI 组件库为 `@classicy/classicy` 4.7.4 + `@classicy/appearance-platinum` 4.7.4（Platinum / Mac OS 9 桌面风格；保持原生样式，见「Classicy 组件库与原生样式」）
+- 前端：React 19 + TypeScript + Vite，桌面 UI 基于 Classicy（规范见下节）
 - 后端：`server/index.js` —— **零依赖** Node.js 原生 HTTP 服务（无 Express 等框架）
 - 部署：支持 basePath 子路径（如 `/tkp/`），可置于 Nginx 反向代理之后；Linux 下通过 systemd（`run.sh` 管理 `watchdog-os` 服务）
 
-## Classicy 组件库与原生样式
+## Classicy 设计规范（唯一事实来源）
 
-- **版本固定**：`@classicy/classicy` 与 `@classicy/appearance-platinum` 必须同版本（当前均为 4.7.4，release "Vanguard"）。核心包从 3.0.0 起改为作用域包 `@classicy/classicy`，旧包 `classicy` 停在 2.1.8；一律用 `@classicy/classicy` 前缀导入，不要靠更新旧包追版本。
-- **入口 import 固定**（`src/main.tsx`，顺序不可省）：`classicy.css` → `classicy-platinum.css` → `classicy-platinum.fonts.css` → `import '@classicy/appearance-platinum'`（注册外观包副作用）→ 本项目 `styles.css`。漏掉外观包注册会退回核心默认外观，与官方 demo 不一致。
-- **Vite**：`vite.config.ts` 的 `optimizeDeps.exclude` 必须排除 `@classicy/classicy` 与 `@classicy/appearance-platinum`，否则 dev 预打包会破坏外观包入口与字体资源。
-- **原生样式优先**：所有 Classicy 组件（按钮面色 / 按下态 / 禁用态、字体栈、表格、桌面图标、菜单、PopUpMenu、Alert、窗口内容区等）一律使用 Classicy + appearance-platinum 的原生表现。`styles.css` **不含任何 `.classicy*` / `#classicy` 选择器**；历史上为 0.79 写的覆盖补丁、以及窗口内容高度链、表格高度、标签页布局、移动端窗口全屏等布局脚手架均已删除（第二档清理，2026-12-17）。
-- **`styles.css` 只保留**：`sp-` 前缀的自绘控件样式、纯 `sp-` 元素的滚动/布局定位、`@font-face` / CSS 变量，以及为无 Desktop 页面（LoginApp）补齐的 Platinum CSS 变量。自绘样式一律 `sp-` 前缀，**禁止写 classicy 内部类选择器**。
-- ⚠️ **第二档清理的后果**：Classicy 窗口内容区恢复原生 `display:block + height:100%`，自研 App 的内容高度链（Monitor / Finder / Converter / Audit / Ledger 的表格撑满与内部滚动、工具栏带不随内容滚动）不再生效——这些 App 在窗口内可能出现内容溢出 / 双滚动条 / 工具栏随内容滚动；需要在组件层用原生支持的插槽或 `sp-` 自绘容器重构，不要再用 CSS 覆盖 Classicy 内部类。移动端 / 平板档的窗口全屏化、桌面图标隐藏、菜单栏精简等规则一并删除，`src/mobile/` 的外壳与真实窗口布局需重新设计；`docs/mobile-adaptation.md` 描述的是清理前的历史方案，不代表当前状态。
-- **破坏性变更（升级时踩过的坑）**：`apps[id].windows` 由数组改为按 window id 组织的 record（用 `listAppWindows` / `getAppWindow` helper）；`ClassicyInput.isDefault` 已移除；`ClassicyIcons.system.desktop.trashEmpty` 不再是核心导出。升级前须逐份读 2.1→3.0 / 3.x→4.0 release notes；4.0 移除了 `@classicy/classicy/fonts` 与 `dist/fonts.css`。
+**所有 Classicy 桌面、应用、窗口、组件、布局、主题、状态与持久化相关的内容，统一以 [docs/classicy-design-guide.md](docs/classicy-design-guide.md) 为准**（依据 Classicy 官网 Storybook 全部 92 个 Docs 页面编写，含「AI 如何调研与正确使用组件库」§10 与「全组件参考手册」§11）。本文件不再复述 Classicy 的版本机制、覆盖补丁历史或组件规范；修改 / 评审任何桌面、应用、窗口或控件前先读该 guide。**AI 写任何 `Classicy*` 组件前必须按 guide §10 用官网 Docs + `node_modules/@classicy/classicy/dist/**/*.d.ts` 核实 props，禁止凭记忆。** 要点：
+
+- **同版本**：`@classicy/classicy` 与 `@classicy/appearance-platinum` 必须同版本，升级时一起升、逐份读 release notes。字体随外观包在运行时注册，无需手动引入；样式由包自动注入 `<head>`。
+- **Vite**：`vite.config.ts` 的 `optimizeDeps.exclude` 必须排除这两个包，否则 dev 预打包会破坏外观包入口与字体资源。
+- **原生视觉优先，不写内部选择器**：`styles.css` 不写 `.classicy*` / `#classicy` 选择器，不引入覆盖补丁或布局脚手架；自绘内容用独立命名空间并与 Classicy 内部样式隔离，颜色 / 字体一律来自主题。
+- **纯净贯穿**：视觉由外观包与主题决定、行为由框架决定；跨外观包 / 多主题切换仍无补丁、无双滚动条、无布局错乱。
 
 ## 常用命令
 
@@ -144,7 +143,7 @@ Runner（脚本任务构建）：由 `RUNNER_ENABLED` / `RUNNER_SCRIPT` / `RUNNE
 - **退出登录必须两端同时收口**（`src/session.ts`）：① 服务端清 Cookie；② 前端删除与会话相关的 localStorage（`classicyDesktopState` / `classicyStorage` / `classicyStorage:seq` / `srv-editor-recent` / `watchdog-chat-*`，纯外观偏好保留），再置一次性 `wd-signed-out` 标记并 `location.replace` 整页重载（只有重载才能清掉模块级单例里的上一会话数据）。**任一接口 401 走同一条路径**（`api.ts` 的 `unauthorized()` 统一通知，App 启动探测 `probeAuth()` 例外——它走 `/api/auth/check` 恒 200，本就产生不了 401；这个豁免必须保留，否则「未登录」会被当成「会话失效」形成 401↔重载死循环）。
 - **401 绝不再发 `/api/logout`**：会话失效时应用只调 `onLogout()`（= `endSession`）。曾经的写法（MonitorApp / FinderApp / FinderBrowser / EditorApp / ConverterApp 各自 `await logout()` 再登出）会让一次 401 主动清掉仍在有效期内的 Cookie，把「一个过期请求」放大成「整轮接口 401 雪崩」，并在审计里写入并非用户主动的 logout 记录。只有苹果菜单 Sign Out 才 POST `/api/logout`（浏览器实测可断言：清掉 Cookie 让 `metrics` 变 401 后，网络面板里**没有** logout 请求，而点 Sign Out 恰好一次）。
 - **轮询 store 的新订阅会清掉上一会话的 401**（`sharedPoll.ts`）：`monitorPoll` / `dockerPoll` / `printerPoll` 是模块级单例，`error` 会跨登录切换残留；若不清，组件挂载即读到旧的 `Unauthorized` 并立刻触发登出（表现为「刚登录就被踢出 / 登录后自动调用一次 logout」）。
-- ⚠️ **classicy 持久化菜单项没有处理函数**：`classicyDesktopState` 会把 `systemMenu` / `appMenu` 序列化进 localStorage，而函数无法序列化——刷新后残留的 `Sign Out` 项只有 `{ id, title }`，点击毫无反应（历史 BUG）。因此 `Desktop.tsx` 的 `AppleMenuLogoutItem` **每次挂载都先剔除同 id 旧项再用新的 `onClickFunc` 重建**，不能写成「已存在就跳过」。
+- ⚠️ **桌面持久化菜单项没有处理函数**：桌面状态会把菜单序列化进 localStorage，而函数无法序列化——刷新后残留的 `Sign Out` 项只有 `{ id, title }`，点击无反应。因此 `Desktop.tsx` 的 `AppleMenuLogoutItem` **每次挂载都先剔除同 id 旧项再用新的 `onClickFunc` 重建**，不能写成「已存在就跳过」。（持久化机制见 [design guide](docs/classicy-design-guide.md) §7）
 - ✅ **终端端口的网络隔离（已评估，当前接受）**：ttyd 以 `-i 127.0.0.1` 启动，只监听回环地址（实测确认，不绑 `0.0.0.0`），且对外只暴露面板端口、经反向代理 /端口转发访问。**走面板的 WS 路径必须先过 JWT 校验**（实测：无 Cookie / 伪造 `Authorization` / 伪造 `x-auth-token` 一律被拒，正确 Cookie 才升级），因此互联网与局域网攻击者都无法触达终端。
 - ⚠️ **已知风险（已评估为可接受，暂缓修复）**：ttyd 未配置 `-c` 凭据时，**直连 `127.0.0.1:<ttydPort>/ws` 连 token 都不需要**即可握手成功（ttyd 1.7.7 实测：无凭据 `GET /token` 返回 `{"token":""}`，`/ws` 直接 `101 Switching Protocols`）——即本机进程可绕过面板口令取得终端 shell。当前部署为**单机单用户**，无本机恶意进程、面板自身也不存在可利用的 SSRF（`/api/fs/*` 有允许根白名单、`/api/chat/*` 目标地址写死在服务端配置），故判定为可接受。
   - **结论失效的条件（出现任一即需修复）**：① 机器上运行其他不可信/多用户服务；② 出现可对 `127.0.0.1` 发请求的 SSRF 面；③ ttyd 改为监听非回环地址或被反向代理直接暴露 `/ws`；④ 部署从单机变为多用户或容器共享 host 网络。
@@ -174,7 +173,7 @@ api.ts # 后端 API 封装（含 getTerminalToken、/api/fs/* 文件管理、/ap
 editorDraft.ts # 自动草稿写入调度器（防抖 / 不饿死 / 单飞合并 / 先写后删，纯 TS 无 React 依赖）
 finderPrefs.ts # Files 偏好外部 store（侧栏显隐 + 隐藏文件显示，经 /api/prefs/finder 落盘 ~/.watchdog-os）
 editorBridge.ts # Finder → 文本编辑器 跨应用打开文件的联动桥
-hostFsAdapter.ts # 已停用的 classicy FS Adapter（源码保留备查，接线已断开；见下节）
+hostFsAdapter.ts # 已停用的 FS Adapter（源码保留备查，接线已断开；见下节）
 session.ts # 会话收尾：退出登录 / 任一接口 401 → 清本地会话存储 + 整页重载回登录页
 Desktop.tsx # 桌面布局
 LoginApp.tsx # 登录（标题固定 WatchDog OS：未登录不展示主机名；登录后由 MonitorApp 把文档标题同步为「WatchDog OS · 主机名」）
@@ -208,7 +207,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 - `terminal.ttydArgs`：传给 ttyd 的要运行 shell 及参数，默认 `["bash"]`。⚠️ **坑**：ttyd 继承的是 systemd 的最小 PATH 且 `bash` 非登录 shell 不加载用户 profile，导致用户自行安装的命令（如 mise 管理的 `pi`、`~/.local/bin` 等）在 Dashboard 终端里「command not found」。服务器（tkp）上已改为 `TTYD_ARGS=["zsh","-l"]`（在远端 `.env` 配置，同步脚本不上传 `.env`，不会回退），使终端与 ssh 登录环境一致（交互式登录 zsh 会加载 `~/.zshrc`，含 `eval "$(mise activate zsh)"`）
 - 鉴权：`/api/terminal/token`（HTTP 转发 ttyd /token）与 `/api/terminal/ws`（upgrade 裸 TCP 管道转发到 ttyd /ws）均先走 `checkAuth` JWT 校验（只认 Cookie），再判启用状态（401 优先于 503）；WS 升级在鉴权之后额外校验 `Origin`（见「会话鉴权安全约定」）。`503 Terminal disabled` 表示配置未启用，`503 Terminal unavailable` 表示 ttyd 进程未就绪（前端会显示浮层并每 5s 自动重连）
 - 前端 `src/apps/TerminalApp.tsx`：xterm.js（@xterm/xterm + @xterm/addon-fit）直连代理后的 WebSocket，实现 ttyd 二进制帧协议（服务端首字节 `0` 输出 / `1` 标题；客户端 `0` 输入 / `1` resize + 首条 JSON 认证消息）。握手必须声明子协议 `tty`（`new WebSocket(url, 'tty')`），1.6.x / 1.7.x 均要求，否则连接会被立即关闭（黑屏无输出）
-- **多窗口（File > New Window，⌘N）**：`TerminalApp` 为外壳（窗口注册表 `extraWins` + 应用级偏好/About/Help/Settings + File/Font 菜单），`TerminalWindow` 为每窗口组件（独立 xterm 实例 + ttyd WS 连接 + 会话，互不干扰；ttyd 每条 WS 各拉起一个 shell）。⚠️ 次窗一律**条件渲染**（classicy 0.79 挂载自发 `ClassicyWindowOpen`，app 重开时会把全部 store 窗口 `closed` 置 false，常驻次窗会跟着弹出抢焦点——勿改回「常驻渲染树 + Open/Focus」模式）；窗口 id `terminal-win-N` 单调递增不复用，避免与 store 残留记录相撞。⌘N 与 Copy/Paste 同模式：菜单项标 `nativeShortcut`（仅 macOS 展示字形），由各窗终端的 `attachCustomKeyEventHandler` 拦截（Windows/Linux 的 Ctrl+N 是 readline「下一行」，不绑定）。应用级注册只能在外壳做一次：`useClassicyHelpMenu` 卸载即删整个 app 的帮助项，每窗口重复注册会互相删。偏好（字号/字体/复制粘贴开关）为应用级，改 Font 菜单/Settings 会同步更新所有已开窗口的 xterm 选项（不重建终端、不断连）
+- **多窗口（File > New Window，⌘N）**：`TerminalApp` 为外壳（窗口注册表 `extraWins` + 应用级偏好/About/Help/Settings + File/Font 菜单），`TerminalWindow` 为每窗口组件（独立 xterm 实例 + ttyd WS 连接 + 会话，互不干扰；ttyd 每条 WS 各拉起一个 shell）。⚠️ 次窗一律**条件渲染**（按照 [design guide](docs/classicy-design-guide.md) §2 的窗口注册语义，常驻渲染的次窗在 app 重开时会随 store 一起弹出抢焦点——勿改回「常驻渲染树 + Open/Focus」模式）；窗口 id `terminal-win-N` 单调递增不复用，避免与 store 残留记录相撞。⌘N 与 Copy/Paste 同模式：菜单项标 `nativeShortcut`（仅 macOS 展示字形），由各窗终端的 `attachCustomKeyEventHandler` 拦截（Windows/Linux 的 Ctrl+N 是 readline「下一行」，不绑定）。应用级注册只能在外壳做一次：`useClassicyHelpMenu` 卸载即删整个 app 的帮助项，每窗口重复注册会互相删。偏好（字号/字体/复制粘贴开关）为应用级，改 Font 菜单/Settings 会同步更新所有已开窗口的 xterm 选项（不重建终端、不断连）
 - **WS 握手失败必须可见**：`ws.onerror` / `onclose`（未经 open 的关闭）与 `connect()` 的其余异常都会 `setError` 弹出浮层并接入 5s 自动重连——历史上只打 console，界面停在「只闪光标、无法输入、无任何反馈」；被替换/清理的连接（设置变更重建终端）不误报。ttyd 1.6.x 无凭据时 `/token` 返回 `{"token":""}`，URL 带空 token 不影响 1.6.x 握手（1.7.x 同样放行）
 - WS 代理为裸 TCP 管道（`net.connect` 改写请求行后双向 pipe），不实现 WS 帧编解码；修改升级逻辑时保持 Cookie / `Authorization` / `x-auth-token` 均不外传给 ttyd、对端 socket 对称销毁
 
@@ -227,7 +226,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 - **401 自愈**：轮询抓到 `Unauthorized` 即停止（避免 401 风暴）并记入 `error`（各 App 的 401 → 登出逻辑不变）；重新登录后桌面重建、新订阅进来自动重置并重启
 - `src/polls.ts` 单例：`monitorPoll`（metrics + processes 合并为一次轮询内的顺序两个请求，同一节奏）、`dockerPoll`、`printerPoll`；RunnerApp 的构建状态轮询保持组件级 `usePolling`（手动触发型界面，退出即停无妨）
 - 回归测试 `node test/test-shared-poll.mjs`（零订阅者续轮 / 立即首拉 / 暂停恢复 / 改间隔 / 401 停止与重启 / 慢接口防叠加 / 快照稳定性 / reload 语义 / 端点接线）
-- ⚠️ classicy 0.79 实测（读 dist 源码）：`ClassicyDesktop` 无条件渲染全部 App 子组件，`ClassicyApp` 仅在 `open` 时渲染其窗口子树——即「关窗口 / 退应用」本就不卸载 App 组件本身；共享 store 化之后该行为不再是轮询连续性的依赖项，后续换 classicy 版本或改桌面装配都不会 reintroduce 该问题
+- **应用 / 窗口生命周期以 [design guide](docs/classicy-design-guide.md) §2 为准**：`ClassicyApp` 仅在 open 时渲染其窗口子树；共享 store 的生命周期等同页面，不依赖窗口 / 应用开关。
 
 ### Files（文件管理器，原 Macintosh HD）/ 文本编辑器（FinderApp / EditorApp + `/api/fs/*`)
 
@@ -279,7 +278,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 - 解码在浏览器端完成：`heic-to`（libheif 编译为 WASM，**动态 `import('heic-to')`** 单独成 chunk、首次转换时才加载，避免拖慢首屏）；读取原文件字节走 `fetch(fsRawUrl(path))`（同源 + HttpOnly Cookie 天然鉴权），写出走既有 `fsUpload(原目录, File, overwrite)`
 - ⚠️ **heic-to 不应用 EXIF orientation**（2026-10-16 无头 Chromium 实测反证：600×800 存储 + Orientation=6 的样本，最终输出 800×600——若 heic-to 自行应用方向，前端再补偿就会二次旋转成 600×800 而断言失败）：竖拍 iPhone 照片（存储横向、EXIF 标记旋转）不补偿会整体旋转 90°。补偿方式：`exifr.parse(src, ['Orientation'])` 读方向（exifr 支持 HEIF 容器），2-8 经 `createImageBitmap` + canvas `transform` 矩阵旋转/翻转后重新编码；1 或无 EXIF 块直接输出。注：heic-to 的 WASM 解码跑在 **blob URL Worker** 里（`new Worker(URL.createObjectURL(...))`，代码内联在 chunk 中，Vite 无需产出单独 worker 文件），Node 无 Worker 环境跑不了，验证必须走真实浏览器
 - 前端 `ConverterApp.tsx`：窗口内文件浏览（ClassicyTable 多选，目录双击进入、HEIC 双击即转换）→ Convert…（⌘E）→ 目标已存在时 caution alert 确认覆盖（默认按钮 Cancel）→ 顺序转换（WASM 解码内存峰值高，不并发）→ 进度条 + 可取消 → 状态栏汇总。质量档 High/Medium/Low（0.92/0.8/0.6）经 `ClassicyPopUpMenu` 选择，偏好持久化 localStorage `srv-converter-prefs`
-- 图标为自绘 `src/assets/icons/converter.svg`（双照片 + 箭头，`?no-inline` 引入）；样式 `sp-conv-` 前缀在 `styles.css`（主窗口高度链等 Classicy 覆盖已随第二档清理删除）
+- 图标为自绘 `src/assets/icons/converter.svg`（双照片 + 箭头，`?no-inline` 引入）；自绘样式 `sp-conv-` 前缀在 `styles.css`。
 - 注：HEIC 可含多图（连拍/实况深度图），只转换主图；上传受 `/api/fs/upload` 50MB 上限约束（iPhone 照片一般 2-5MB，无虞）
 
 ### 时间（ClockApp + `/api/time`：NTP 校时表盘）
@@ -292,12 +291,12 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 ### 移动端 / 小屏适配（src/responsive.ts + src/mobile/）
 
 - **三档断点**（`src/responsive.ts` 的 `layoutForWidth`）：`<768px` → `mobile`（手机 + iPad 1/3 分屏）、`768~1024px` → `tablet`、`>1024px` → `desktop` 与改造前完全一致。判定写在 `<html data-wd-layout>` 上，`main.tsx` 在 `createRoot` 前 `initViewport()` 保证首帧即正确档位；`useViewport()` 是 `matchMedia` 单例订阅，只在跨断点时重渲染。**不要在组件里各自监听 resize**。
-- **mobile 档是「移动外壳」**（`src/mobile/`）：由 `MobileHome` 读桌面 store（`System.Manager.Desktop.icons`）排成 3 列网格；点开 app 经 `MobileHomeBar` 回首页。首页只收自研 app（`appId` 以 `srv-` 开头）与磁盘卷（`kind==='drive'`），classicy 内置 app / 废纸篓 / `hidden` 一律不出现；同名项按显示名去重且 app 优先。⚠️ 第二档清理删除了 `.classicyDesktopIcon { display:none }`、窗口 CSS 全屏化、菜单栏精简等全部规则——首页与移动窗口现在是 Classicy 原生外观（桌面图标、多窗口、原生菜单栏都会出现在手机上），外壳的视图切换与布局需在组件层重新设计。
-- ⚠️ **不要再走 CSS `!important` 覆盖窗口几何**：第二档清理已移除此类规则；历史方案是把窗口几何写进 store 会污染桌面布局，重构时改用组件层控制。
+- **mobile 档是「移动外壳」**（`src/mobile/`）：由 `MobileHome` 读桌面 store（`System.Manager.Desktop.icons`）排成 3 列网格；点开 app 经 `MobileHomeBar` 回首页。首页只收自研 app（`appId` 以 `srv-` 开头）与磁盘卷（`kind==='drive'`），框架内置 app / 废纸篓 / `hidden` 一律不出现；同名项按显示名去重且 app 优先。首页与移动窗口遵循 [design guide](docs/classicy-design-guide.md) 的原生外观（桌面图标、多窗口、原生菜单栏都会出现在手机上）；外壳的视图切换与布局在组件层实现，不写 `.classicy*` 覆盖样式。
+- ⚠️ **不要走 CSS `!important` 覆盖窗口几何**：这会污染桌面布局；按 design guide §9 改用组件层控制。
 - ⚠️ **`ClassicyAppOpen` 会把该 app 所有已注册窗口一起打开并逐个聚焦**（srv-finder 的收藏夹窗口是常驻树，会盖住主窗口），因此首页打开 app 后必须补一次 `ClassicyWindowFocus` 到 `primaryWindowId()`。
-- ⚠️ **首页可见性只看「是否有未关闭窗口」**，不看 `focusedAppId`（返回首页后 classicy 不清它，用它判定会永远回不到首页）。
-- **样式现状（2026-12-17 第三档清理）**：`styles.css` 中所有 `html[data-wd-layout="mobile"]` / `"tablet"]` 响应式兼容规则已删除（触屏字号 ≥16px、逐 app 窄屏重排、安全区内边距、登录/对话框收口、touch-action 等）——这类是为在窄屏上兼容桌面组件而写的 hack 样式，与「原生纯净」目标冲突。`html[data-wd-layout]` 属性仍由 `responsive.ts` 写入，JS 外壳（断点判定 / 首页 store / 返回首页）照常工作；但手机 / 平板现在没有窄屏样式适配，各 App 在窄屏下按桌面布局渲染，可能溢出。仅 `.sp-m-*` 首页外壳组件的自身样式保留，其两个令牌 `--wd-m-menu-h` / `--wd-m-touch` 已上移到 `:root`。
-- **已知降级**（手机端不提供）：窗口拖拽/缩放/折叠、多窗口并排、桌面图标框选与右键菜单。逐 app 的窄屏处理与验收步骤见 [docs/mobile-adaptation.md](docs/mobile-adaptation.md)——该文档描述清理前的历史方案，当前样式已不实现其中大部分。
+- ⚠️ **首页可见性只看「是否有未关闭窗口」**，不看 `focusedAppId`（返回首页后框架不清它，用它判定会永远回不到首页）。
+- **样式现状**：`styles.css` 不写 `html[data-wd-layout="mobile"]` / `"tablet"]` 的窄屏 hack 样式（触屏字号、逐 app 重排、安全区内边距、touch-action 等）——这类为窄屏兼容桌面组件而写的覆盖与「原生贯穿」目标冲突。`html[data-wd-layout]` 仍由 `responsive.ts` 写入，JS 外壳（断点判定 / 首页 store / 返回首页）照常工作；手机 / 平板按桌面布局渲染，窄屏下可能溢出。仅 `.sp-m-*` 首页外壳自身样式保留，令牌 `--wd-m-menu-h` / `--wd-m-touch` 在 `:root`。
+- **已知降级**（手机端不提供）：窗口拖拽/缩放/折叠、多窗口并排、桌面图标框选与右键菜单。
 
 ### 重要注意事项
 
@@ -317,93 +316,46 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
    - 外代是否放行 WS 升级（Nginx/openresty 需 `proxy_http_version 1.1` + `proxy_set_header Upgrade $http_upgrade` + `proxy_set_header Connection "upgrade"`）；
    - 外代多会改写 `Host` 头，watchdog 的 `originAllowed()` 按 Host 推导同源白名单，匹配不上浏览器 `Origin` → 升级被拒（返回 403）。**修复：`.env` 的 `PUBLIC_ORIGIN` 显式加入外部访问域名（逗号分隔多域名）后 `./run.sh restart`**；
    - 判别技巧：不带 `Origin` 头的脚本请求走外代能 101、带则失败，即可锁定是 Origin 校验而非代理本身。
-10. **桌面上的 `Finder.app` 图标要手动移除**：classicy 启动时会自行往桌面塞一个虚拟磁盘图标（`appId: 'Finder.app'` / 名称 `Macintosh HD` / DOM id `#Finder.app.shortcut`），与本项目的文件管理器图标同名并排出现（后者已改名 Files，两者不再同名；清缓存、刷新、重登都会复现该内置图标）。⚠️ classicy 当前版本**不把桌面状态持久化到 localStorage**（实测无 `classicyDesktopState` 键），所以这不是脏数据、无法靠清缓存解决，只能运行时 dispatch `ClassicyDesktopIconRemove`。`src/Desktop.tsx` 的 `RemoveClassicySampleFinderIcon` 用 **store 订阅**（`useAppManager(selector)` + `useEffect`）实现，**不要改成固定 setTimeout** —— 子组件 effect 先于父组件执行，与 classicy 内部的添加时机有竞态。排查桌面图标问题时，先用 `document.querySelectorAll('.classicyDesktopIcon')` 读 DOM 上的 `id`（即 appId）确认归属。
-11. ⚠️ **classicy 0.79 的次窗口显隐机制（2026-10-16 实测，读 dist 源码 + 无头浏览器实证）**：`ClassicyWindow` **挂载即自发 dispatch `ClassicyWindowOpen`**（reducer 把窗口推入 app 的 store `windows` 且 `closed:false`），且 app 被打开（`ClassicyAppOpen`）时会把该 app **所有 store 窗口的 `closed` 置 false**。因此「常驻渲染树 + dispatch Open/Focus 控制显隐」的模式（Finder 收藏夹窗 `fm-favorites`、Chat 会话窗 `chat-sessions` 现用此法）在**每次打开 app 时次窗都会一并可见并抢焦点**（ConverterApp 开发时实测复现：帮助窗盖住主窗拦截点击）。**新应用需要隐藏次窗时一律用条件渲染**（`{open && <ClassicyWindow … onCloseFunc={() => setOpen(false)}>`，TerminalApp 快捷键窗模式）——挂载自注册会自动入 store 并聚焦，无需手动 Open/Focus 双发。既有的 Finder/Chat 两个常驻次窗受同一机制影响（代码级证据确凿），修复前先确认产品侧是否可接受。
+10. **桌面上的 `Finder.app` 示例图标要手动移除**：框架启动时会自行往桌面塞一个虚拟磁盘图标（`appId: 'Finder.app'` / 名称 `Macintosh HD` / DOM id `#Finder.app.shortcut`），与本项目的文件管理器图标并排出现（后者已改名 Files；清缓存、刷新、重登都会复现该内置图标）。实测当前版本不把桌面状态持久化到 localStorage，所以这不是脏数据、无法靠清缓存解决，只能运行时 dispatch 移除。`src/Desktop.tsx` 的 `RemoveClassicySampleFinderIcon` 用 **store 订阅**（`useAppManager(selector)` + `useEffect`）实现，**不要改成固定 setTimeout** —— 子组件 effect 先于父组件执行，与框架内部的添加时机有竞态。排查桌面图标问题时，先用 `document.querySelectorAll('.classicyDesktopIcon')` 读 DOM 上的 `id`（即 appId）确认归属。
+11. ⚠️ **次窗口显隐遵循框架的窗口注册语义**（见 [design guide](docs/classicy-design-guide.md) §2 / §7）：`ClassicyWindow` **挂载即自发 dispatch `ClassicyWindowOpen`**，且 app 被打开时会把该 app 所有 store 窗口的 `closed` 置 false。因此「常驻渲染树 + dispatch Open/Focus 控制显隐」的模式（Finder 收藏夹窗 `fm-favorites`、Chat 会话窗 `chat-sessions` 现用此法）在每次打开 app 时次窗会一并可见并抢焦点。**新应用需要隐藏次窗时一律用条件渲染**（`{open && <ClassicyWindow … onCloseFunc={() => setOpen(false)}>`，TerminalApp 快捷键窗模式）——挂载自注册会自动入 store 并聚焦，无需手动 Open/Focus 双发。既有的 Finder/Chat 两个常驻次窗受同一机制影响，修复前先确认产品侧是否可接受。
 
-## 菜单设计规范（macOS / classicy）
+## 菜单规范
 
-> 参照 classicy 内置 Finder（Macintosh HD）示例应用的菜单与 macOS HIG 制定。所有应用（新增或改造）的菜单栏必须遵循本节规范；界面文案统一使用英文（代码注释仍用中文）。
+> 菜单的组件用法（菜单栏结构、`appMenu`、`ClassicyMenuItem`、`useClassicyAboutMenu` / `useClassicyHelpMenu` / `useClassicyEditMenu` 等 Hook、右键解析顺序）统一以 [docs/classicy-design-guide.md](docs/classicy-design-guide.md) §2 / §3 为准。菜单栏由桌面自动渲染，**应用只提供 `appMenu`，不自行拼装整条菜单栏**。界面文案统一使用英文（代码注释仍用中文）。
 
-### 菜单栏结构
+### 项目级铁律
 
-菜单栏由 `ClassicyDesktop` 自动渲染，**应用只负责提供 `appMenu`**，不要自己拼装整条菜单栏。最终结构（从左到右）：
+- **Sign Out** 统一由 `src/Desktop.tsx` 在 Apple 菜单注入，各 app 不得自建 System / Sign Out 菜单。
+- **Help 菜单**由系统渲染；帮助项经 `useClassicyHelpMenu(appId, items)` 注册（`items` 必须用 `useMemo` 保持稳定引用），不在 `appMenu` 里自建。
+- **菜单项 id**：`<app前缀>-m-<命令>`（如 `fm-m-newdir`、`ed-m-save`），全局唯一；分隔线固定 `{ id: 'spacer' }`，不出现在组首 / 组尾 / 连续位置。
+- **文案**：英文 Title Case、动词开头；直接执行的命令不加标点（`Save`、`Refresh`），会再弹出对话框的以 `…` 结尾（`New Folder…`、`Open…`、`Preferences…`）；破坏性命令（`Delete…`）加 `…` 且执行前必须确认弹窗。
+- **切换项**用 `checked` 字段表达状态，禁止手动拼 `✓ ` 前缀；同一菜单内只要有一项用 `checked`，所有项都必须显式声明（非切换项写 `checked: false`），否则标题左起点不齐。
+- **快捷键**用符号字形 `⌘S` / `⇧⌘Z` / `⌥H`（⌘ Cmd、⇧ Shift、⌥ Option、⌃ Control），禁止 `Cmd+S` 写法；浏览器已占用的组合不要绑定。
+- **可用性**：暂不可执行的命令保留菜单项并置 `disabled`，不按状态隐藏菜单项。
+- **性能**：`appMenu` 一律 `useMemo` 记忆化（Help 注册与菜单渲染依赖稳定引用）。
 
-```
+反例（禁止）：在 `appMenu` 里自建 `System > Sign Out`；手动 `✓ ` 前缀；`Cmd+S` 写法；中文菜单文案；把具体功能命令塞进应用名菜单。
 
-[Apple 菜单] [应用名菜单] [File] [Edit] [View] [应用特有菜单…] [Help] [应用切换器] [小组件]
-
-````
-
-- **Apple 菜单**：系统渲染。`About {AppName}` 自动从 appMenu 中 id 以 `_about` 结尾（或 title 为 `About`）的项提升而来；其后是 `systemMenu` 注入项。本项目已在 `src/Desktop.tsx` 统一注入 `Sign Out`——**各 app 不得再自建 System/Sign Out 菜单**。
-- **Help 菜单**：系统渲染（含 About Balloon Help… / Show|Hide Balloons ⌥H）。应用需要增加帮助项时，用 `useClassicyHelpMenu(appId, items)` 注册（`items` 必须用 `useMemo` 保持引用稳定），**不要在 appMenu 里自建 Help 菜单**。
-- **应用名菜单**：appMenu 的第一组，title 为应用名，只放应用级命令，不放具体功能。
-
-### 各菜单组的标准内容（新功能按类别归位）
-
-| 菜单组               | 应放入                                                                                                                                                                                                                  | 参考示例（Finder）                                              |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| 应用名菜单（第一组） | `About X`（`useClassicyAboutMenu` 的 `aboutMenuItem`，自动提升进 Apple 菜单）、spacer、`Preferences…`、spacer、`Quit`（`quitMenuItem`）                                                                                 | About Finder / Quit                                             |
-| File                 | 文档与对象生命周期：New / Open… / Save / Close / Rename… / 上传下载等                                                                                                                                                   | Close Window、Close All Windows                                 |
-| Edit                 | 文本与选择：Undo / Redo / Cut / Copy / Paste / Select All / Find。**有文本输入的 app 直接用 `useClassicyEditMenu(idPrefix)`**（作用于最后聚焦的文本框）；仅当操作对象不是文本框（如 Finder 的文件选择）才自建并内联实现 | Select All ⌘A（仅列表视图可用时 enabled）、spacer、Preferences… |
-| View                 | 显示方式：视图切换（View as Icons / View as List）、显示/隐藏元素（Show Hidden Files）、排序、Refresh、缩放。视图切换组内互斥项用 `checked` 标记当前项                                                                  | View as Icons / View as List                                    |
-| 应用特有菜单         | 仅当上述分组都不合适（如 Terminal 的 Font Size / Font Family、Chat 的会话管理），放在 View 之后、Help 之前                                                                                                              | —                                                               |
-| Help（系统渲染）     | 经 `useClassicyHelpMenu` 注册：帮助文档、快捷键说明等                                                                                                                                                                   | Show/Hide Balloon Help                                          |
-
-- 关键 Hook / 工具（均从 `@classicy/classicy` 导入）：`useClassicyAboutMenu`（返回 `{ aboutMenuItem, aboutWindow }`，`aboutWindow` 需渲染进组件树）、`useClassicyEditMenu`、`useClassicyHelpMenu`、`useClassicyWindowClose`；项目封装 `src/quitMenuItem.ts`（Quit 项，走 `ClassicyAppClose`）。菜单关闭窗口用 `closeWindowMenuItemHelper` / `closeAllWindowsMenuItemHelper`。
-
-### 菜单项书写规则
-
-1. **数据结构** `ClassicyMenuItem`：`id`（必填）、`title`、`disabled`、`checked`、`keyboardShortcut`、`event`+`eventData`（声明式派发 store action）或 `onClickFunc`（本地处理）、`menuChildren`（子菜单）、`balloon`。
-2. **id 命名**：`<app前缀>-m-<命令>`（如 `fm-m-newdir`、`ed-m-save`），全局唯一；分隔线固定 `{ id: 'spacer' }`，不要出现在组首/组尾/连续（渲染器会清理，但源数据也要干净）。
-3. **文案**：英文 Title Case，动词开头；直接执行的命令不加标点（`Save`、`Refresh`），**会再弹出对话框的命令以 `…` 结尾**（`New Folder…`、`Open…`、`Preferences…`）；破坏性命令（`Delete…`）同样加 `…` 且执行前必须确认弹窗。
-4. **切换项**：二选一——要么固定标题 + `checked` 表达状态（`Show Hidden Files` checked），要么双态标题（`Show Balloon Help` / `Hide Balloon Help`）。**禁止手动拼 `✓ ` 前缀**，一律用 `checked` 字段。⚠️ classicy 仅对 `checked !== undefined` 的项渲染勾选列：**同一菜单内只要有一项用 `checked`，所有项都必须显式声明**（非切换项写 `checked: false`），否则标题左起点不齐；完整渲染注意事项（勾选列/快捷键真实绑定）见 docs/design-spec.md §2。菜单项的折行 / 前缀样式沿用 classicy 原生表现，不做覆盖。
-5. **快捷键**：符号字形风格 `⌘S`、`⇧⌘Z`、`⌥H`（⌘ Cmd、⇧ Shift、⌥ Option、⌃ Control），**禁止 `Cmd+S` 写法**；浏览器已占用的组合不要绑定。
-6. **可用性**：命令暂不可执行时保留菜单项并置 `disabled`（如 Finder 的 Select All 在图标视图置灰），不要按状态隐藏菜单项。
-7. **性能**：`appMenu` 一律 `useMemo` 记忆化（classicy 的 Help 注册与菜单渲染依赖引用稳定）。
-
-### 新增应用菜单的最小模板
+### 新增应用菜单脚手架
 
 ```tsx
-const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(
-  APP_ID,
-  APP_NAME,
-  ICON,
-);
+const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
 
 const appMenu: ClassicyMenuItem[] = useMemo(
   () => [
     {
-      id: "x-menu", // 1. 应用名菜单
+      id: "x-menu",
       title: APP_NAME,
-      menuChildren: [
-        aboutMenuItem, // 自动提升进 Apple 菜单
-        { id: "spacer" },
-        quitMenuItem(APP_ID, APP_NAME, ICON),
-      ],
+      menuChildren: [aboutMenuItem, { id: "spacer" }, quitMenuItem(APP_ID, APP_NAME, ICON)],
     },
-    {
-      id: "x-file", // 2. File：按需
-      title: "File",
-      menuChildren: [
-        /* … */
-      ],
-    },
-    // 3. Edit（有文本输入则用 hook）：useClassicyEditMenu('x') 返回的项
-    // 4. View / 应用特有菜单：按需
+    { id: "x-file", title: "File", menuChildren: [ /* … */ ] },
+    // Edit（有文本输入则用 useClassicyEditMenu）/ View / 应用特有菜单：按需
   ],
-  [
-    /* 依赖 */
-  ],
+  [ /* 依赖 */ ],
 );
 
 // 组件树内渲染 {aboutWindow}；帮助项经 useClassicyHelpMenu 注册
-````
-
-反例（禁止）：在 appMenu 里自建 `System > Sign Out`（Apple 菜单已有）；手动 `✓ ` 前缀；`Cmd+S` 快捷键写法；中文菜单文案；把具体功能命令塞进应用名菜单。
-
-### 交互与设计规范（全套）
-
-除菜单外，窗口、控件、布局、列表、反馈、视觉、文案、快捷键、数据交互的全套标准见 **[docs/design-spec.md](docs/design-spec.md)**（设计北极星为 `docs/design/` 参考图）。**设计、改造任何应用前必须通读该规范并逐项通过其「新应用创建清单」**；规范与既有实现冲突时，以规范为准修正实现。
+```
 
 ### PWA（离线资源 + Chrome 独立窗口安装）
 
@@ -418,7 +370,7 @@ const appMenu: ClassicyMenuItem[] = useMemo(
 ## 编码风格
 
 - 前端使用 TypeScript + React 函数组件 + Hooks；类型定义尽量内联在文件中。
-- UI 遵循 `@classicy/classicy` + `@classicy/appearance-platinum` 的原生风格（复古桌面隐喻），不覆盖组件库的原生视觉。
+- UI 遵循 [docs/classicy-design-guide.md](docs/classicy-design-guide.md)：原生风格、不覆盖组件库视觉、颜色字体来自主题。
 - 后端 `server/index.js` 为 CommonJS（`require`），保持模块化、零依赖风格，注释使用中文。
 - 提交信息与代码注释均使用中文。
 
@@ -445,6 +397,6 @@ const appMenu: ClassicyMenuItem[] = useMemo(
 - 用量 Dashboard：`node test/test-usage-api.js` 全部 PASS（13 项：401 / 503 未启用 / key 未配置 503 / 200 转发透传 / 上游 401→502 / key 留空时经 USAGE_ENV_FILE 读取 hermes 配置并作为上游 key / BigModel 账户报告 200 且国内站用原始 API Key 认证 / `/api/usage/zai` 已下线 404；自起 mock 上游）。
 - 移动外壳：`node test/test-mobile-shell.mjs` 全部 PASS（36 项：三档断点边界含 iPad 分屏 320/507 / 首页图标过滤（classicy 内置 app、废纸篓、hidden、inApplications:false）/ 同名项去重且 app 优先 / 打开动作 event 优先 / 首页可见性只看未关闭窗口 / 返回首页窗口枚举 / 主窗口选择；优先直接 import `.ts`，旧 Node 回退 esbuild）。
 - 会话鉴权：`$env:PASSWORD='<密码>'; node test/test-smoke.js` 全部 PASS（31 项，含 Cookie 属性、`Secure` 的 auto 策略、响应体不含 token、请求头不通鉴权、畸形 Cookie 返回 401）。
-- 桌面图标：改桌面应用（新增/改名/换图标）或触碰 `Desktop.tsx` 的图标清理逻辑后，用浏览器实测 `document.querySelectorAll('.classicyDesktopIcon')` 的数量与 `id`（`id` 即 appId），确认没有多余图标（如 classicy 示例的 `Finder.app.shortcut`）。
+- 桌面图标：改桌面应用（新增/改名/换图标）或触碰 `Desktop.tsx` 的图标清理逻辑后，用浏览器实测 `document.querySelectorAll('.classicyDesktopIcon')` 的数量与 `id`（`id` 即 appId），确认没有多余图标（如框架示例的 `Finder.app.shortcut`）。
 - Terminal 多窗口：改 `TerminalApp.tsx` 后用真实浏览器实测「File > New Window 开多窗 → 各窗独立输入互不串扰（对比各窗 `.xterm-rows` 回显）→ 关窗释放」。零依赖 CDP 探针要点：桌面图标 DOM id 为 `<appId>.shortcut`（如 `srv-terminal.app.shortcut`）；窗口 DOM id 为 `<appId>_<windowId>`；headless Chrome 需 `--single-process --no-zygote --no-sandbox --disable-dev-shm-usage` 且用 `Page.navigate`（初始 URL 参数不生效）；⌘N 分支仅 macOS 生效，Linux 无头验证需先 `Emulation.setUserAgentOverride`（platform=MacIntel）再合成 metaKey+N keydown。
 - HEIC 转换器（Converter）：heic-to 的 WASM 解码依赖 blob Worker，**Node 冒烟测不了，必须真实浏览器**。一次性验证法（Playwright，用完 `npm uninstall -D playwright`，勿入库）：`npm i -D playwright && npx playwright install chromium`，起服务（`PASSWORD/JWT_SECRET/PORT/FS_ROOTS=<样本目录>`，注意项目 `.env` 的 `BASE_PATH` 会生效，基址要带子路径），无头 Chromium 走「登录 → 双击桌面图标开 Converter → 双击根目录行进样本目录 → Shift 连选 HEIC 行 → Convert… → 等状态栏 Converted N」，然后断言磁盘产物（解析 JPEG SOF 帧宽高；含 EXIF 方向用例）。样本可用 pillow-heif 生成（`venv + pip install pillow-heif`，`register_heif_opener()` 后才能 `save('.heic')`）。
