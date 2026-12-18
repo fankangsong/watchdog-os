@@ -2,6 +2,9 @@
 import type { ReactNode } from 'react';
 import type { FsEntry } from '../../../api';
 import { extOf } from '../lib';
+import backIcon from '../../../assets/icons/fm-back.svg?no-inline';
+import upIcon from '../../../assets/icons/fm-up.svg?no-inline';
+import sidebarIcon from '../../../assets/icons/fm-sidebar.svg?no-inline';
 /** demo/platinum-ui/files.js 的 icon() 像素画：目录/文档/扩展名细分，原样路径与颜色 */
 export function DemoIcon({ entry, size = 32 }: { entry?: FsEntry | null; size?: number }) {
   let inner: ReactNode;
@@ -9,32 +12,32 @@ export function DemoIcon({ entry, size = 32 }: { entry?: FsEntry | null; size?: 
     inner = (
       <>
         <path fill="#222244" d="M2 9h11v2H2zM3 11h26v18H3z" />
-        <path fill="#6666aa" d="M3 11h26v3H3z" />
+        <path fill="#6666cc" d="M3 11h26v3H3z" />
         <path fill="#ececfd" d="M4 15h24v13H4z" />
-        <path fill="#000" d="M2 8h12v1H2zM2 9h1v20H2zM3 28h26v1H3zM28 9h1v20h-1z" />
+        <path fill="#000000" d="M2 8h12v1H2zM2 9h1v20H2zM3 28h26v1H3zM28 9h1v20h-1z" />
       </>
     );
   } else {
     const ext = extOf(entry.name);
     const glyph =
       ext === 'txt' || ext === 'md' ? (
-        <path fill="#808080" d="M9 10h14v1H9zM9 13h14v1H9zM9 16h14v1H9zM9 19h10v1H9z" />
+        <path fill="#777777" d="M9 10h14v1H9zM9 13h14v1H9zM9 16h14v1H9zM9 19h10v1H9z" />
       ) : ext === 'js' || ext === 'json' || ext === 'css' || ext === 'py' ? (
-        <path fill="#333399" d="M10 10h12v1H10zM10 13h8v1h-8zM10 16h12v1H10zM10 19h6v1h-6z" />
+        <path fill="#6666cc" d="M10 10h12v1H10zM10 13h8v1h-8zM10 16h12v1H10zM10 19h6v1h-6z" />
       ) : ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'gif' || ext === 'svg' ? (
         <>
           <path fill="#1f9e33" d="M9 20h4v-4h3v-3h3v-3h3v13H9z" />
-          <path fill="#333399" d="M10 12h3v3h-3z" />
+          <path fill="#6666cc" d="M10 12h3v3h-3z" />
         </>
       ) : ext === 'zip' || ext === 'gz' ? (
-        <path fill="#666" d="M15 9h3v13h-3zM12 13h9v2h-9z" />
+        <path fill="#777777" d="M15 9h3v13h-3zM12 13h9v2h-9z" />
       ) : (
-        <path fill="#808080" d="M9 10h14v1H9zM9 13h14v1H9zM9 16h9v1H9z" />
+        <path fill="#777777" d="M9 10h14v1H9zM9 13h14v1H9zM9 16h9v1H9z" />
       );
     inner = (
       <>
-        <path fill="#fff" d="M7 4h14l5 5v19H7z" />
-        <path fill="#000" d="M7 3h15v1H7zM6 4h1v24H6zM21 4h1v5h-1zM22 8h5v1h-5zM26 9h1v19h-1zM7 27h20v1H7z" />
+        <path fill="#ffffff" d="M7 4h14l5 5v19H7z" />
+        <path fill="#000000" d="M7 3h15v1H7zM6 4h1v24H6zM21 4h1v5h-1zM22 8h5v1h-5zM26 9h1v19h-1zM7 27h20v1H7z" />
         {glyph}
       </>
     );
@@ -55,19 +58,10 @@ export const DEMO_CHECK = (
   </span>
 );
 
-/** 工具栏按钮里的 demo 单色像素字形（currentColor 跟随三态） */
+/** 工具栏的 16×16 双色像素图标：与 /platinum 的 fm-*.svg 同源，三态由 CSS filter 补 */
 export function GhostGlyph({ kind }: { kind: 'sidebar' | 'back' | 'up' }) {
-  const d =
-    kind === 'sidebar'
-      ? 'M1 1h12v1H1zM1 2h1v11H1zM3 2h1v4H3zM3 8h1v4H3zM5 2h8v1H5zM5 8h8v1H5z'
-      : kind === 'back'
-        ? 'M6 2h1v1H6zM5 3h1v1H5zM4 4h1v1H4zM3 5h1v1H3zM2 6h1v1H2zM1 7h1v1H1zM2 8h1v1H2zM3 9h1v1H3zM4 10h1v1H4zM5 11h1v1H5zM6 12h1v1H6z'
-        : 'M7 1h1v1H7zM6 2h2v1H6zM5 3h3v1H5zM4 4h5v1H4zM3 5h7v1H3zM6 6h2v7H6z';
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" shapeRendering="crispEdges" aria-hidden="true">
-      <path fill="currentColor" d={d} />
-    </svg>
-  );
+  const src = kind === 'sidebar' ? sidebarIcon : kind === 'back' ? backIcon : upIcon;
+  return <img className="wd-fm-tb-icon" src={src} width={16} height={16} alt="" aria-hidden="true" />;
 }
 
 /** demo 的展开三角：12x12，合拢朝右、展开朝下 */

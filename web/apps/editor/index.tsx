@@ -4,6 +4,7 @@
 // localStorage 仅作首屏兜底与升级迁移；编辑中的未保存内容自动缓存为草稿（/api/drafts），
 // 意外退出后可从 File > Restore Draft… 或启动时的恢复对话框取回；支持从文件管理器联动打开（editorBridge）。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import './styles.css';
 import { redo, undo } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
 import {

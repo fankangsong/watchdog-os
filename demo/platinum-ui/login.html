@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>登录 — Platinum UI</title>
+<title>Login — Platinum UI</title>
 <link rel="stylesheet" href="platinum/tokens.css">
 <link rel="stylesheet" href="platinum/chrome.css">
 <link rel="stylesheet" href="platinum/scrollbar.css">
@@ -15,39 +15,38 @@
 <body class="login-page">
 
 <div class="window login" id="login-win">
-  <div class="titlebar"><div class="stripe"></div><div class="title">登录 WatchDog OS</div><div class="stripe"></div></div>
+  <div class="titlebar"><div class="stripe"></div><div class="title">Login to WatchDog OS</div><div class="stripe"></div></div>
   <div class="frame">
     <div class="body">
       <div class="login-head">
         <img src="img/icons/macos9.svg" alt="" width="32" height="32">
-        <h1>登录<small>访问节点 spark · 172.30.0.2</small></h1>
+        <h1>Login<small>Server <i class="lamp" aria-hidden="true"></i><span class="state">Online</span> · 18 ms</small></h1>
       </div>
 
       <form class="login-form" id="login-form" novalidate>
         <div class="fields">
           <label class="field">
-            <span>用户名</span>
+            <span>User Name</span>
             <input type="text" id="login-user" name="username" autocomplete="username" spellcheck="false" aria-describedby="login-status">
           </label>
           <label class="field">
-            <span>密码</span>
+            <span>Password</span>
             <input type="password" id="login-pass" name="password" autocomplete="current-password" aria-describedby="login-status">
           </label>
         </div>
 
-        <label class="check remember"><input type="checkbox" id="login-remember"> 记住密码</label>
-        <div class="remember-note">演示：凭据只保存在本机浏览器；真实应用应使用系统钥匙串。</div>
+        <label class="check remember"><input type="checkbox" id="login-remember"> Remember password</label>
 
-        <div class="login-status" id="login-status" role="status" aria-live="polite">演示账号 demo / watchdog · 按 Return 登录</div>
+        <div class="login-status" id="login-status" role="status" aria-live="polite">Press Return to log in</div>
 
         <div class="login-btns">
-          <button class="ghost" type="button" id="login-cancel">取消</button>
-          <button class="ghost default" type="submit" id="login-ok">登录</button>
+          <button class="ghost" type="button" id="login-cancel">Cancel</button>
+          <button class="ghost default" type="submit" id="login-ok">Login</button>
         </div>
       </form>
     </div>
     <div class="statusbar">
-      <span>WatchDog OS</span><span class="sp"></span><span><a href="index.html">← 所有演示</a></span>
+      <span>WatchDog OS</span><span class="sp"></span><span><a href="index.html">← Back</a></span>
     </div>
   </div>
 </div>

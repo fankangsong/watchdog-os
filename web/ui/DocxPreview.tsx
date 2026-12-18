@@ -1,6 +1,7 @@
 // DOCX 预览：fetch /api/fs/raw 取二进制 → docx-preview（动态 import 懒加载）渲染为排版还原 HTML。
 // docx 不经 raw 内联（仍 attachment），fetch 读 body 不受响应头影响；样式注入限定在组件容器内，卸载即随 DOM 移除。
 import { useEffect, useRef, useState } from 'react';
+import './DocxPreview.css';
 import { fsRawUrl } from '../api';
 import { cancelScope, loadBlob } from '../utils/imageLoader';
 

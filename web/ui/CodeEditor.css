@@ -1,0 +1,18 @@
+/* ---------- Files · Preview Window ---------- */
+
+.wd-code-editor {
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--color-system-04);
+}
+
+.wd-code-editor .cm-editor {
+  height: 100%;
+  min-height: 0;
+}
+
+.wd-code-editor .cm-editor.cm-focused {
+  outline: none;
+}

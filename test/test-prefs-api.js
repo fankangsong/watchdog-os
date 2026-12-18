@@ -273,6 +273,48 @@ const jput = (url, body, H) =>
     const gm = await (await fetch(`${BASE}/api/prefs/editor`, { headers: H })).json();
     ok('showPreview false survives partial PUT', gm.editor.showPreview === false, JSON.stringify(gm.editor));
 
+    // ---- terminal 作用域（Terminal Save 落盘到 data.json 的 terminal 键）----
+    const t0 = await (await fetch(`${BASE}/api/prefs/terminal`, { headers: H })).json();
+    ok('terminal GET default object', !!t0 && typeof t0.terminal === 'object' && t0.terminal !== null, JSON.stringify(t0.terminal));
+
+    const t1 = await (
+      await jput(`${BASE}/api/prefs/terminal`, { terminal: { font: 'meslo', theme: 'amber', fontSize: 14, copyOnSelect: true } }, H)
+    ).json();
+    ok(
+      'terminal PUT settings',
+      t1.ok === true && t1.terminal.font === 'meslo' && t1.terminal.theme === 'amber' &&
+        t1.terminal.fontSize === 14 && t1.terminal.copyOnSelect === true,
+      JSON.stringify(t1.terminal)
+    );
+    const tg = await (await fetch(`${BASE}/api/prefs/terminal`, { headers: H })).json();
+    ok('terminal GET back', tg.terminal.theme === 'amber' && tg.terminal.fontSize === 14, JSON.stringify(tg.terminal));
+
+    // 白名单：非法枚举字符串 / 越界字号 / 非布尔被忽略，已存值不被改坏
+    const t2 = await (
+      await jput(`${BASE}/api/prefs/terminal`, { terminal: { theme: 123, font: 'x'.repeat(40), fontSize: 99, copyOnSelect: 'yes' } }, H)
+    ).json();
+    ok(
+      'terminal whitelist filters invalid',
+      t2.terminal.theme === 'amber' && t2.terminal.font === 'meslo' && t2.terminal.fontSize === 14 && t2.terminal.copyOnSelect === true,
+      JSON.stringify(t2.terminal)
+    );
+
+    let diskTerminal = null;
+    try {
+      diskTerminal = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    } catch { /* 不存在时保持 null */ }
+    ok(
+      'terminal saved to ~/.watchdog-os/data.json',
+      !!diskTerminal && !!diskTerminal.terminal && diskTerminal.terminal.theme === 'amber' && diskTerminal.terminal.fontSize === 14,
+      DATA_FILE
+    );
+    ok(
+      'editor / finder survive terminal write',
+      !!diskTerminal && !!diskTerminal.editor && diskTerminal.editor.showPreview === false &&
+        !!diskTerminal.finder && diskTerminal.finder.showHiddenFiles === true,
+      DATA_FILE
+    );
+
     // 未知路径 / 方法 → 404
     const nf = await fetch(`${BASE}/api/prefs/unknown`, { headers: H });
     ok('unknown path 404', nf.status === 404, `status=${nf.status}`);

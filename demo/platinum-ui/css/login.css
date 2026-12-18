@@ -24,6 +24,10 @@ body.login-page {
 .login-head img { display: block; width: 32px; height: 32px; image-rendering: pixelated; }
 .login-head h1 { margin: 0; font-size: 12px; line-height: 16px; font-weight: bold; }
 .login-head h1 small { display: block; font-size: 11px; font-weight: normal; color: #555; }
+.login-head h1 small .lamp { display: inline-block; width: 6px; height: 6px; margin-right: 4px;
+  vertical-align: 1px; border-radius: 50%; background: var(--green);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
+.login-head h1 small .state { font-weight: bold; color: #0f6b20; }
 
 /* the field group, below an etched separator */
 .login-form { border-top: 1px solid var(--g600); box-shadow: inset 0 1px 0 #fff; padding-top: 16px; }
@@ -33,7 +37,6 @@ body.login-page {
 .login-form input[aria-invalid="true"] { outline: 2px solid #7a1010; outline-offset: 0; }
 
 .login-form .remember { margin-top: 16px; }
-.remember-note { margin: 6px 0 0 17px; font-size: 10px; color: #777; }
 
 /* a status line that keeps its height for hint, error and success */
 .login-status { margin-top: 12px; min-height: 16px; line-height: 16px; font-size: 11px; color: #555; }

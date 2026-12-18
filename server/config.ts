@@ -12,9 +12,13 @@ import * as os from 'os';
 
 /* ---------- 配置数据形状（供各模块 import type 复用） ---------- */
 
-/** 终端（ttyd）配置 */
+/** 终端后端：auto = Windows 用 ConPTY 原生 PTY，其余平台用 ttyd；可显式覆盖 */
+export type TerminalBackend = 'auto' | 'ttyd' | 'native';
+
+/** 终端（ttyd / 原生 PTY）配置 */
 export interface TerminalConfig {
   enabled: boolean;
+  backend: TerminalBackend;
   ttydPath: string;
   ttydPort: number;
   ttydArgs: string[];
@@ -176,6 +180,16 @@ function envInt(name: string, def: number): number {
   return n;
 }
 
+/** 取终端后端白名单值；非法值 [warn] 后回退 auto */
+function envTerminalBackend(name: string, def: TerminalBackend): TerminalBackend {
+  const raw = process.env[name];
+  if (raw == null || raw.trim() === '') return def;
+  const v = raw.trim().toLowerCase();
+  if (v === 'auto' || v === 'ttyd' || v === 'native') return v;
+  console.warn(`[warn] ${name}=${raw} 非法（可选 auto / ttyd / native），回退 ${def}`);
+  return def;
+}
+
 /** 取布尔；真值沿用项目既有语义：1 / true / yes / on */
 function envBool(name: string, def: boolean): boolean {
   const raw = process.env[name];
@@ -223,10 +237,13 @@ const cfg: AppConfig = {
 
   /* 终端（ttyd）：仅监听 127.0.0.1 */
   terminal: {
-    enabled: envBool('TERMINAL_ENABLED', false), // 需服务器安装 ttyd
-    ttydPath: envStr('TTYD_PATH', 'ttyd'), // ttyd 可执行文件路径
+    enabled: envBool('TERMINAL_ENABLED', false), // 需服务器安装 ttyd 或启用原生 PTY
+    backend: envTerminalBackend('TTYD_BACKEND', 'auto'), // Windows 默认用 ConPTY，不依赖 mock/ttyd
+    ttydPath: envStr('TTYD_PATH', 'ttyd'), // ttyd 可执行文件路径（native 模式忽略）
     ttydPort: envInt('TTYD_PORT', 7681), // 监听端口（仅本机 127.0.0.1）
-    ttydArgs: envJsonArray('TTYD_ARGS', ['bash']), // 要运行的 shell 及参数
+    // 要运行的 shell 及参数：Windows 默认 PowerShell，cmd 可配 ["cmd.exe","/Q"]；
+    // Linux/macOS 默认登录 bash（加载 ~/.profile），zsh 可配 ["zsh","-l"]。
+    ttydArgs: envJsonArray('TTYD_ARGS', process.platform === 'win32' ? ['powershell.exe', '-NoLogo'] : ['bash', '-l']),
     cwd: envStr('TTYD_CWD', ''), // 终端启动工作目录；留空 = 用户主目录（支持 ~ 前缀）
     wsl: envBool('TTYD_WSL', false), // Windows 下经 WSL 运行 Linux 版 ttyd
   },

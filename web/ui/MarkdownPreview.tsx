@@ -7,6 +7,7 @@
 // 会挤掉文件列表等控制面接口；这里改为 data-fs-src 占位 + 受控加载，
 // 视口外图片不发起请求，卸载/切文档时整 scope 取消。
 import { useEffect, useMemo, useRef, useState } from 'react';
+import './MarkdownPreview.css';
 import { createPortal } from 'react-dom';
 import { ClassicyButton } from '@classicy/classicy';
 import { marked } from 'marked';

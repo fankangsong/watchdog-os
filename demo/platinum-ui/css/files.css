@@ -42,7 +42,11 @@ button, input { font: inherit; }
 }
 .fm-toolbar .sp { flex: 1; }
 .fm-toolbar .bar-sep { flex: none; width: 1px; height: 20px; background: var(--g600); box-shadow: 1px 0 0 #fff; }
-button.ghost.ico { display: inline-flex; align-items: center; justify-content: center; width: 28px; padding: 2px; }
+button.ghost.ico { display: inline-flex; align-items: center; justify-content: center; width: 28px; padding: 1px; }
+.fm-tb-icon { display: block; flex: none; width: 16px; height: 16px; image-rendering: pixelated; }
+.fm-toolbar button.ghost.ico:active .fm-tb-icon,
+.fm-toolbar button.ghost.ico[aria-pressed="true"] .fm-tb-icon { filter: brightness(0) invert(1); }
+.fm-toolbar button.ghost.ico:disabled .fm-tb-icon { filter: grayscale(1); opacity: .5; }
 .fm-addr { flex: 1 1 180px; min-width: 120px; }
 .fm-pick-hint { font-size: 11px; color: #555; }
 

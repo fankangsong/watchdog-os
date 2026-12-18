@@ -102,7 +102,9 @@ export default defineConfig(({ mode }) => {
       // 开发时直接代理后端 API（端口来自 .env 的 PORT，默认 3000）
       // 注意：终端代理含 WebSocket 升级，需 ws: true 且置于更宽泛的 /api 之前
       proxy: {
-        '/api/terminal': { target: backend, changeOrigin: true, ws: true },
+        // 终端 WS 必须保留浏览器原始 Host：后端按 Host 做 Origin 同源校验，
+        // changeOrigin:true 会把 Host 改成后端端口，导致 5173 页面的升级被 403。
+        '/api/terminal': { target: backend, changeOrigin: false, ws: true },
         '/api': { target: backend, changeOrigin: true },
       },
     },

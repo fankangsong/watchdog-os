@@ -1,0 +1,68 @@
+/* ---------- Printer ---------- */
+
+.wd-printer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--window-padding-size);
+  padding: var(--window-padding-size);
+  box-sizing: border-box;
+}
+
+.wd-printer-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--control-padding);
+  padding: var(--control-padding-tight) var(--control-padding);
+  font-size: var(--ui-font-size-small);
+}
+
+.wd-printer-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--color-system-05);
+  font-size: var(--ui-font-size-caption);
+}
+
+.wd-printer-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wd-printer-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.wd-printer-uri {
+  color: var(--color-system-05);
+  font-size: var(--ui-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.wd-printer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--control-padding);
+  margin-top: 2px;
+}
+
+.wd-printer-feedback {
+  font-size: var(--ui-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.wd-printer-job-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.wd-printer-job-feedback {
+  font-size: var(--ui-font-size-caption);
+}

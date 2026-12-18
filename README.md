@@ -2,7 +2,7 @@
 
 系统探针监控面板（Classicy 桌面风格）：CPU / 内存 / 交换分区 / 硬件温度 / 磁盘使用率 / 进程列表 / 打印机，另含文件管理器、文本编辑器、财务账本、HEIC 转换器与 AI 聊天代理。
 
-- **前端**：React 19 + TypeScript + Vite，UI 组件库 classicy（仿 Mac OS 9 桌面风格）
+- **前端**：React 19 + TypeScript + Vite，UI 基于 Classicy（Mac OS 9 桌面风格），视觉规范见 [`docs/platinum-ui/platinum.md`](./docs/platinum-ui/platinum.md)
 - **后端**：`server/index.ts`（TypeScript 源码，编译产物在 `dist/server/index.js`）—— **零第三方运行时依赖**的 Node.js 原生 HTTP 服务
 - **部署**：支持 `basePath` 子路径（如 `/tkp/`），可置于 Nginx 反向代理之后；Linux 下通过 systemd 常驻
 
@@ -237,4 +237,4 @@ ExecStart=/usr/bin/node /root/watchdog-os/dist/server/index.js
 
 ## 开发规范
 
-编码约定、架构细节、安全约定与菜单设计规范见 [`AGENTS.md`](./AGENTS.md)。
+编码约定、架构细节、安全约定与菜单设计规范见 [`AGENTS.md`](./AGENTS.md)；UI 设计与 Classicy 组件使用流程见 [`docs/ui-design-workflow.md`](./docs/ui-design-workflow.md)，配套 skill 见 [`skills/platinum-ui/`](./skills/platinum-ui/SKILL.md)。

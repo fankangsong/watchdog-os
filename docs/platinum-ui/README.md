@@ -3,6 +3,11 @@
 参考项目：[livid/exe](https://github.com/livid/exe)（本地完整浅克隆：`.ref/upstream`，提交 `1f405ad`）。
 
 上游项目的 Web UI 是 Mac OS 9 的 **Platinum** 外观，桌面、系统应用与公开站点共用同一套视觉规则。
+
+## 在本项目中的使用方式
+
+本目录是 Platinum 视觉规范与静态 demo 的原样参考。项目中的 UI 设计与 Classicy 组件使用流程见 [`docs/ui-design-workflow.md`](../ui-design-workflow.md)；需要按 Platinum 像素规范还原界面时，使用 [`skills/platinum-ui/`](../../skills/platinum-ui/SKILL.md)，其适用范围与边界由 skill 自身规定。下方速览表仅作索引，数值以 `platinum.md` 原文为准。
+
 权威设计文档是 [`docs/platinum.md`](platinum.md)（已原样复制到本目录），源码中的参考实现：
 
 - 桌面：`internal/server/ui/index.html`（窗口、标题栏、菜单栏、桌面图标、Control Strip、滚动条等）
@@ -51,6 +56,7 @@
 | `desktop.html` | Mac OS 9 桌面：菜单栏与下拉菜单、桌面图案与图标、可拖拽/置顶/关闭/折叠/缩放窗口、Control Strip、时钟 |
 | `controls.html` | 控件标本：按钮各状态与二次确认、文本域、复选框、弹出菜单、组合按钮、Platinum 菜单（含图标/勾选/禁用）、标签页、列表、理发店进度条 |
 | `login.html` | Platinum 登录窗口：用户名、密码与「记住密码」复选框，58px 按钮组与固定高度状态行（提示/错误/成功）；演示账号 `demo` / `watchdog`，记住的凭据只保存在本机浏览器，真实应用应使用系统钥匙串 |
+| `boot.html` | WatchDog OS 启动页：Logo + 字标（沿用产品启动页的衬线显示字，其余文字仍是 12px Platinum）、160 × 12 的「Starting Up…」进度条、逐个出现的扩展图标队列、等待鉴权探测的停顿；可重播、切换时长与全屏，遵守 `prefers-reduced-motion`，每个浏览器标签页只自动播放一次 |
 | `dialogs.html` | 可移动红色条纹警告框、遮罩对话框（Tab 锁定/Return/Escape）、OS 9 通知条（关闭/折叠）、Stickies 便签 |
 | `monitor.html` | 系统监控应用（watchdog-os 风格）：LCD 电平表、CPU 核心负载、历史柱状图、标签页（概览/进程/存储）、夜间模式切换 |
 | `chat.html` | ChatApp 行为复刻（仅功能，数据为页面内示例）：服务端会话列表与新建/删除确认、流式回复与推理/工具时间线、切换会话不中断的后台运行、思考计时与停止、`/` 技能补全、模型/思考级别菜单、token 统计、用量 Dashboard；Demo 菜单可切换离线、失败与夜间等静态页无法自然到达的状态 |

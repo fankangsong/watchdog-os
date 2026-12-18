@@ -1,5 +1,6 @@
 // 预览窗口：图片内联 / Markdown 渲染（可切源码）/ 文本只读高亮 / PDF 与 Docx
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import './PreviewWindow.css';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { ClassicyWindow } from '@classicy/classicy';
 import type { ClassicyMenuItem } from '@classicy/classicy';

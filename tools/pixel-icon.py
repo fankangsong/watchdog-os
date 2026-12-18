@@ -597,6 +597,36 @@ def build_p_logo():
     return g
 
 
+def build_p_terminal():
+    """Platinum 终端：Mac OS 9 窗口 + 条纹标题栏 + 深色屏幕 + 白色 > 与绿色光标。"""
+    g = blank()
+    # 机身：米色 ramp，纯黑描边，左上白高光、右下暗面
+    case = psil(2, 3, 29, 28)
+    pshade(g, case, 'd', hi='7', lo='B', hix=6, hiy=5)
+    # 标题栏 y3..8：白顶线 + 两条灰条纹 + 左侧三个小窗盒
+    fill(g, 3, 3, 26, 1, '7')
+    fill(g, 3, 4, 26, 4, '6')
+    hline(g, 3, 6, 26, '4')
+    hline(g, 3, 8, 26, '4')
+    for bx in (4, 8, 12):
+        fill(g, bx, 4, 3, 3, '0')
+        fill(g, bx + 1, 5, 1, 1, '7')
+    # 屏幕凹井 x4..27 y10..25：黑框 + 上/左暗、下/亮两 L + 深灰屏面
+    fill(g, 4, 10, 24, 16, '0')
+    fill(g, 5, 11, 22, 14, '1')
+    hline(g, 5, 11, 22, '0')
+    vline(g, 5, 11, 14, '0')
+    hline(g, 5, 24, 22, '5')
+    vline(g, 26, 11, 14, '5')
+    # 白色 '>' 提示符 6x7 @ (7,13)（2px 笔画，缩到 16px 仍成形）与绿色块光标
+    blit(g, ['77....', '.77...', '..77..', '...77.', '..77..', '.77...', '77....'], 7, 13)
+    fill(g, 13, 13, 3, 7, 'p')
+    # 两行淡输出：16px 下仍读成终端
+    hline(g, 7, 21, 12, '5')
+    hline(g, 7, 23, 7, '5')
+    return g
+
+
 PLATINUM_BUILDS = [
     (build_p_chat, 'chat'),
     (build_p_converter, 'converter'),
@@ -605,6 +635,7 @@ PLATINUM_BUILDS = [
     (build_p_ledger, 'ledger'),
     (build_p_watchdog, 'watchdog'),
     (build_p_printer, 'printer'),
+    (build_p_terminal, 'terminal'),
     (build_p_logo, 'watchdog-logo'),
 ]
 

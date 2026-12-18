@@ -148,15 +148,15 @@
     const open = n && isDir(n) && expandedIcon(n.path);
     let inner;
     if (!n || n.kind === "dir" || n.kind === "root") {
-      inner = '<path fill="#222244" d="M2 9h11v2H2zM3 11h26v18H3z"/><path fill="#6666aa" d="M3 11h26v3H3z"/><path fill="#ececfd" d="M4 15h24v13H4z"/><path fill="#000" d="M2 8h12v1H2zM2 9h1v20H2zM3 28h26v1H3zM28 9h1v20h-1z"/>';
+      inner = '<path fill="#222244" d="M2 9h11v2H2zM3 11h26v18H3z"/><path fill="#6666cc" d="M3 11h26v3H3z"/><path fill="#ececfd" d="M4 15h24v13H4z"/><path fill="#000000" d="M2 8h12v1H2zM2 9h1v20H2zM3 28h26v1H3zM28 9h1v20h-1z"/>';
     } else {
       const e = (n.ext || "").toLowerCase();
-      const glyph = e === "txt" || e === "md" ? '<path fill="#808080" d="M9 10h14v1H9zM9 13h14v1H9zM9 16h14v1H9zM9 19h10v1H9z"/>'
-        : e === "js" || e === "json" || e === "css" || e === "py" ? '<path fill="#333399" d="M10 10h12v1H10zM10 13h8v1h-8zM10 16h12v1H10zM10 19h6v1h-6z"/>'
-        : e === "png" || e === "jpg" || e === "gif" || e === "svg" ? '<path fill="#1f9e33" d="M9 20h4v-4h3v-3h3v-3h3v13H9z"/><path fill="#333399" d="M10 12h3v3h-3z"/>'
-        : e === "zip" || e === "gz" ? '<path fill="#666" d="M15 9h3v13h-3zM12 13h9v2h-9z"/>'
-        : '<path fill="#808080" d="M9 10h14v1H9zM9 13h14v1H9zM9 16h9v1H9z"/>';
-      inner = '<path fill="#fff" d="M7 4h14l5 5v19H7z"/><path fill="#000" d="M7 3h15v1H7zM6 4h1v24H6zM21 4h1v5h-1zM22 8h5v1h-5zM26 9h1v19h-1zM7 27h20v1H7z"/>' + glyph;
+      const glyph = e === "txt" || e === "md" ? '<path fill="#777777" d="M9 10h14v1H9zM9 13h14v1H9zM9 16h14v1H9zM9 19h10v1H9z"/>'
+        : e === "js" || e === "json" || e === "css" || e === "py" ? '<path fill="#6666cc" d="M10 10h12v1H10zM10 13h8v1h-8zM10 16h12v1H10zM10 19h6v1h-6z"/>'
+        : e === "png" || e === "jpg" || e === "gif" || e === "svg" ? '<path fill="#1f9e33" d="M9 20h4v-4h3v-3h3v-3h3v13H9z"/><path fill="#6666cc" d="M10 12h3v3h-3z"/>'
+        : e === "zip" || e === "gz" ? '<path fill="#777777" d="M15 9h3v13h-3zM12 13h9v2h-9z"/>'
+        : '<path fill="#777777" d="M9 10h14v1H9zM9 13h14v1H9zM9 16h9v1H9z"/>';
+      inner = '<path fill="#ffffff" d="M7 4h14l5 5v19H7z"/><path fill="#000000" d="M7 3h15v1H7zM6 4h1v24H6zM21 4h1v5h-1zM22 8h5v1h-5zM26 9h1v19h-1zM7 27h20v1H7z"/>' + glyph;
     }
     return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true">' + inner + "</svg>";
   }
@@ -216,9 +216,10 @@
       "</div>";
     return el;
   }
-  function iconSidebar() { return '<svg width="14" height="14" viewBox="0 0 14 14" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M1 1h12v1H1zM1 2h1v11H1zM3 2h1v4H3zM3 8h1v4H3zM5 2h8v1H5zM5 8h8v1H5z"/></svg>'; }
-  function iconArrow() { return '<svg width="14" height="14" viewBox="0 0 14 14" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M6 2h1v1H6zM5 3h1v1H5zM4 4h1v1H4zM3 5h1v1H3zM2 6h1v1H2zM1 7h1v1H1zM2 8h1v1H2zM3 9h1v1H3zM4 10h1v1H4zM5 11h1v1H5zM6 12h1v1H6z"/></svg>'; }
-  function iconUp() { return '<svg width="14" height="14" viewBox="0 0 14 14" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M7 1h1v1H7zM6 2h2v1H6zM5 3h3v1H5zM4 4h5v1H4zM3 5h7v1H3zM6 6h2v7H6z"/></svg>'; }
+  function fmIcon(name) { return '<img class="fm-tb-icon" src="../../web/assets/icons/fm-' + name + '.svg" width="16" height="16" alt="">'; }
+  function iconSidebar() { return fmIcon("sidebar"); }
+  function iconArrow() { return fmIcon("back"); }
+  function iconUp() { return fmIcon("up"); }
   function triSvg(open) {
     return '<svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true">' +
       (open ? '<path fill="#000" d="M2 3h8v1H2zM3 4h6v1H3zM4 5h4v1H4zM5 6h2v1H5zM6 7h1v3H6z"/><path fill="#888" d="M2 10h8v1H2zM3 11h6v1H3z"/>'

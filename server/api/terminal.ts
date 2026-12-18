@@ -15,15 +15,19 @@ import { spawn } from 'child_process';
 import type { ChildProcess, SpawnOptions } from 'child_process';
 import type { IncomingMessage } from 'http';
 import type { Socket } from 'net';
-import { cfg } from '../config';
+import { cfg, ROOT_DIR } from '../config';
 import { send } from '../lib/http';
 import type { Req, Res } from '../types';
 
-/** 终端运行状态（ttyd 子进程存活 + 最近失败原因，供接口 503 detail 提示） */
+/** 终端运行状态（ttyd 子进程存活 + 最近失败原因 + 当前 shell，供状态接口与前端状态栏） */
 export interface TerminalStatus {
   enabled: boolean;
   ready: boolean;
   error: string;
+  /** TTYD_ARGS 首项：Windows 默认 powershell.exe，Linux 默认 bash */
+  shell: string;
+  /** TTYD_ARGS 其余参数（如 -NoLogo / -l） */
+  shellArgs: string[];
 }
 
 /** /token 代理返回的 token JSON 形状（字段由 ttyd 决定，这里描述共享契约） */
@@ -88,17 +92,34 @@ function wslTtydCmd(): string {
   return `pkill -x ttyd 2>/dev/null; ${cd}; exec ttyd -W "$@"`;
 }
 
+/** 实际使用的后端：auto 在 Windows（非 WSL）走 ConPTY 原生 PTY，其余平台走 ttyd */
+function resolveBackend(): 'ttyd' | 'native' {
+  const raw = cfg.terminal.backend;
+  if (raw === 'ttyd' || raw === 'native') return raw;
+  return process.platform === 'win32' && !cfg.terminal.wsl ? 'native' : 'ttyd';
+}
+
 /**
- * 拉起 ttyd 子进程（仅监听 127.0.0.1）。
- * 失败不永久禁用终端：记录原因并退避重试（端口被占用、ttyd 卸载等场景可自愈）。
+ * 拉起终端子进程（仅监听 127.0.0.1）。
+ * native：Node + node-pty(ConPTY) 的 ttyd 协议兼容服务；ttyd：外部 ttyd 二进制。
+ * 失败不永久禁用终端：记录原因并退避重试（端口被占用 / 后端缺失等场景可自愈）。
  */
 function startTtyd(): void {
   if (!cfg.terminal.enabled || shuttingDown || ttydProc) return;
+  const backend = resolveBackend();
   let cmd = cfg.terminal.ttydPath;
   let args = ['-i', '127.0.0.1', '-p', String(cfg.terminal.ttydPort), ...cfg.terminal.ttydArgs];
   const isWsl = cfg.terminal.wsl && process.platform === 'win32';
   const cwd = resolveTerminalCwd();
-  if (isWsl) {
+  if (backend === 'native') {
+    // 与 tsc 产物同目录：dev 下只有 .ts（用 --import tsx 直跑），build 后用 .js
+    const js = path.join(__dirname, 'native-terminal.js');
+    const ts = path.join(__dirname, 'native-terminal.ts');
+    const script = fs.existsSync(js) ? js : ts;
+    cmd = process.execPath;
+    args = [...(script === ts ? ['--import', 'tsx'] : []), script, '-i', '127.0.0.1',
+      '-p', String(cfg.terminal.ttydPort), '--cwd', cwd, ...cfg.terminal.ttydArgs];
+  } else if (isWsl) {
     // Windows 本地联调：经 WSL 运行 Linux 版 ttyd，WSL2 会把 WSL 内监听的端口
     // 自动转发到 Windows 的 127.0.0.1；经 bash 登录环境启动以保证 ~/.local/bin 下的 ttyd 可见。
     // 仅 Windows 生效：同一目录在 WSL 内运行时忽略该开关，走原生 ttyd。
@@ -110,7 +131,9 @@ function startTtyd(): void {
     // stderr 保留用于诊断（如端口冲突时的 "Address already in use"），stdout 丢弃
     // cwd 只在原生 ttyd 生效；WSL 模式的目录已由 wslTtydCmd() 在 WSL 内 cd 处理
     const spawnOpts: SpawnOptions = { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, env: terminalEnv() };
-    if (!isWsl) spawnOpts.cwd = cwd;
+    // native 子进程从项目根启动，才能解析 dev 的 --import tsx 与已装依赖；
+    // 真正的 shell 工作目录通过 --cwd 传给它（见 native-terminal.ts）
+    if (!isWsl) spawnOpts.cwd = backend === 'native' ? ROOT_DIR : cwd;
     proc = spawn(cmd, args, spawnOpts);
   } catch (e) {
     ttydLastError = (e as Error).message;
@@ -124,7 +147,7 @@ function startTtyd(): void {
   // stderr 透传做双重防御：父进程 stderr 管道异常（EPIPE 等）不得冒成未捕获异常打翻主服务
   proc.stderr!.on('data', (c: Buffer) => {
     try {
-      process.stderr.write('[ttyd] ' + c);
+      process.stderr.write(`[${backend}] ` + c);
     } catch { /* 父进程 stderr 不可写：丢弃诊断输出，不影响 ttyd 生命周期与主服务 */ }
   });
   proc.stderr!.on('error', () => { /* stderr 管道错误忽略，避免冒泡为未捕获异常 */ });
@@ -132,7 +155,7 @@ function startTtyd(): void {
     if (ttydProc !== proc) return;
     ttydProc = null;
     ttydLastError = e.message;
-    console.warn('[warn] ttyd 不可用（未安装或无法执行），终端暂不可用，稍后重试:', e.message);
+    console.warn(`[warn] ${backend} 后端不可用（未安装或无法执行），终端暂不可用，稍后重试:`, e.message);
     scheduleTtydRetry();
   });
   proc.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
@@ -142,13 +165,13 @@ function startTtyd(): void {
     // 存活超 10s 视为正常启动过：重置退避，下次立刻重试；否则按启动失败继续退避
     if (Date.now() - startedAt > 10000) ttydRetryDelay = 0;
     console.warn(
-      `[warn] ttyd 进程退出（${ttydLastError}），终端暂不可用，稍后重试` +
-        `（请确认端口 ${cfg.terminal.ttydPort} 未被其他 ttyd 占用）`
+      `[warn] ${backend} 进程退出（${ttydLastError}），终端暂不可用，稍后重试` +
+        `（请确认端口 ${cfg.terminal.ttydPort} 未被占用）`
     );
     scheduleTtydRetry();
   });
   console.log(
-    `[sysprobe] ttyd 已拉起: 127.0.0.1:${cfg.terminal.ttydPort}  cwd=${isWsl ? cfg.terminal.cwd || '~' : cwd}  args=${args.join(' ')}`
+    `[sysprobe] 终端已拉起（${backend}）: 127.0.0.1:${cfg.terminal.ttydPort}  cwd=${isWsl ? cfg.terminal.cwd || '~' : cwd}  args=${args.join(' ')}`
   );
 }
 
@@ -179,6 +202,18 @@ function ttydReady(): boolean {
 /** 最近一次启动/退出失败原因（供接口 detail 提示） */
 function ttydError(): string {
   return ttydLastError;
+}
+
+/** 终端状态快照（GET /api/terminal/status 恒 200）；shell 来自 TTYD_ARGS，供前端状态栏显示 */
+function terminalStatus(): TerminalStatus {
+  const args = cfg.terminal.ttydArgs;
+  return {
+    enabled: !!cfg.terminal.enabled,
+    ready: ttydReady(),
+    error: ttydLastError,
+    shell: args[0] || '',
+    shellArgs: args.slice(1),
+  };
 }
 
 /**
@@ -264,6 +299,7 @@ export {
   cleanupSync,
   ttydReady,
   ttydError,
+  terminalStatus,
   proxyTerminalToken,
   proxyTerminalWs,
 };

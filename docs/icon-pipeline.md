@@ -6,11 +6,11 @@
 
 ## Platinum 图标集（当前交付）
 
-7 个应用图标 + 1 个品牌 LOGO 已按 [`platinum-ui/platinum.md`](./platinum-ui/platinum.md) 的 **Icons** 章节重画，与本文旧版（深灰描边 + 蓝语义色）并存于同一生成器：
+8 个应用图标 + 1 个品牌 LOGO 已按 [`platinum-ui/platinum.md`](./platinum-ui/platinum.md) 的 **Icons** 章节重画，与本文旧版（深灰描边 + 蓝语义色）并存于同一生成器：
 
 - **权威色板**：`tools/pixel-icon.py` 的 `PLATINUM` 字典 —— 纯黑描边 `#000000`、纯白高光 `#ffffff`、灰阶 `#444/#777/#888/#aaa/#ccc/#eee`、米色 ramp、文件夹蓝紫 ramp，一语义一强调色（VM screen-green `#7fd67f` 保留）。图标自身不带投影，由桌面 filter 加。
-- **生成命令**：`python tools/pixel-icon.py --platinum` —— 切换调色板、输出 8 个图标（`PLATINUM_BUILDS`），每个都跑 `verify` + `roundtrip`。**不要**再用默认（无参）命令重生成这些图标：默认流程会把同名 SVG 覆盖回旧版（它是给 16 档工具栏图标用的）。
-- **交付物**：`chat` / `converter` / `editor` / `files` / `ledger` / `watchdog` / `printer` 七个应用图标，加 `watchdog-logo.svg`（狗头品牌 LOGO，只用于 PWA / favicon / 登录页，不是桌面图标）。
+- **生成命令**：`python tools/pixel-icon.py --platinum` —— 切换调色板、输出 9 个图标（`PLATINUM_BUILDS`），每个都跑 `verify` + `roundtrip`。**不要**再用默认（无参）命令重生成这些图标：默认流程会把同名 SVG 覆盖回旧版（它是给 16 档工具栏图标用的）。
+- **交付物**：`chat` / `converter` / `editor` / `files` / `ledger` / `printer` / `terminal` / `watchdog` 八个应用图标，加 `watchdog-logo.svg`（狗头品牌 LOGO，只用于 PWA / favicon / 登录页，不是桌面图标）。`terminal` 是 Mac OS 9 窗口 + 条纹标题栏 + 深色屏幕 + 白色 `>` / 绿色块光标，2px 笔画保证缩到 16px 仍成形。
 - **品牌位图**：`python tools/gen-pwa-icons.py` 回读 `watchdog-logo.svg` 铺满底色 `#6666cc`，产出 `pwa/icons/*` 与根目录 `favicon.png`。LOGO 与 PWA 位图同源，不另画一套。
 - **接入**：各应用 `lib.ts` 里 `import … from '../../assets/icons/<name>.svg?no-inline'` 并作为 `ClassicyApp` / `ClassicyWindow` 的 `icon`；`printer` 已由 `ClassicyIcons.system.printer` 改为自绘 `ICON`（见本文 §5）。
 - **预览**：`tools/preview/<name>-8x.png`（32px 主图）与 `<name>-16px-8x.png`（缩略观感）；改完必须看图确认主体可辨。
@@ -152,7 +152,7 @@ classicy 内置图标是**内联 PNG data URI**，不是 SVG。解析其 PNG IHD
 
 | 能力 | 说明 |
 |---|---|
-| 构建 | `build_terminal()` / `build_chat()` / `build_docker()` / `build_runner()` / `build_blog()` / `build_audit()` / `build_disk()` / `build_converter()` / `build_files()`（32 档）与 `build_fm_back()` / `build_fm_up()` / `build_fm_fav()` / `build_fm_zoom_in()` / `build_fm_zoom_out()` / `build_fm_fit()` / `build_fm_actual()` / `build_home()`（16 档）—— 用 `fill` / `hline` / `roundbox` / `blit` 画网格；异形主体（鲸、三角、放大镜镜片、文件夹 tab）用 `sil_rect()` / 距离场搭形 + `bevel()` 上立体色 + `outline()` 描外框 |
+| 构建 | Platinum 档为 `build_p_*()`（见 §0，含 `build_p_terminal()`）；旧版 32 档为 `build_terminal()` / `build_chat()` / `build_docker()` / `build_runner()` / `build_blog()` / `build_audit()` / `build_disk()` / `build_converter()` / `build_files()`，16 档为 `build_fm_back()` / `build_fm_up()` / `build_fm_fav()` / `build_fm_zoom_in()` / `build_fm_zoom_out()` / `build_fm_fit()` / `build_fm_actual()` / `build_home()` —— 用 `fill` / `hline` / `roundbox` / `blit` 画网格；Platinum 形体用 `psil()` + `pshade()`，异形主体（鲸、三角、放大镜镜片、文件夹 tab）用 `sil_rect()` / 距离场搭形 + `bevel()` 上立体色 + `outline()` 描外框 |
 | 双色面 | `face(g, edge='C', fill='W', thickness=1, min_area=3, core=None)` —— 只画剪影，再由它上「描边色 + 面」（§1.2）：距离变换算外圈、`core` 收面范围、`'X'` 强制实心。16 档 `build_fm_*()` 传 `edge='N', fill='b'` |
 | 尺寸切换 | `set_size(32/16)` —— 全部绘制/输出函数调用时读全局 `W/H`，构建前切一次即可；`to_svg` / `verify` / `preview` 随之自适应 |
 | 合并 | `merge_rects()` 贪心最大同色矩形（先横向游程、再纵向扩展） |

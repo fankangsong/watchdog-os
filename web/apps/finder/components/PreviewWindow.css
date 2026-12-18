@@ -1,0 +1,122 @@
+.wd-fm-preview {
+  /* demo/platinum/tokens.css：预览窗口与浏览窗口取同一套像素值 */
+  --wd-fm-ink: #262626;
+  --wd-fm-g200: #eee;
+  --wd-fm-g300: #ddd;
+  --wd-fm-g500: #bbb;
+  --wd-fm-g600: #999;
+  --wd-fm-hl: #333399;
+  --wd-fm-font: "Charcoal", "Chicago", "Geneva", "Lucida Grande", "Lucida Sans", Geneva, Verdana, sans-serif;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  align-items: stretch;
+  height: 100%;
+  min-height: 0;
+  color: var(--wd-fm-ink);
+  font: 12px/1.45 var(--wd-fm-font);
+}
+
+.wd-fm-preview-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: auto;
+  background: var(--color-window-document);
+  border: 1px solid var(--color-system-04);
+}
+
+.wd-fm-img {
+  display: block;
+  overflow: auto;
+  user-select: none;
+  background:
+    repeating-conic-gradient(
+      var(--color-system-01) 0% 25%,
+      var(--color-window-document) 0% 50%
+    )
+    50% / 16px 16px;
+}
+
+.wd-fm-img:focus {
+  outline: none;
+}
+
+.wd-fm-img-canvas {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.wd-fm-img img {
+  flex: 0 0 auto;
+  max-width: none;
+  max-height: none;
+  -webkit-user-drag: none;
+}
+
+.wd-fm-img-pan {
+  cursor: grab;
+}
+
+.wd-fm-img-panning {
+  cursor: grabbing;
+}
+
+.wd-fm-pv-bar {
+  display: flex; align-items: center; gap: 8px; flex: none; padding: 6px 8px;
+  background: var(--wd-fm-g300); border-bottom: 1px solid var(--wd-fm-ink);
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.6);
+}
+.wd-fm-pv-bar .wd-fm-ghost { width: 28px; }
+.wd-fm-zoom-value {
+  min-width: 40px;
+  text-align: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wd-fm-md {
+  display: block;
+  overflow: hidden;
+}
+
+.wd-fm-md > .wd-md-preview {
+  height: 100%;
+}
+
+.wd-fm-code {
+  display: block;
+  overflow: hidden;
+}
+
+.wd-fm-code > .wd-code-editor {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.wd-fm-pdf iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.wd-fm-pulse {
+  color: var(--color-alert);
+  font-size: var(--ui-font-size-small);
+  animation: wd-fm-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes wd-fm-pulse {
+  50% { opacity: 0.4; }
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
+import './styles.css';
 import {
   ClassicyAlert,
   ClassicyApp,
@@ -276,11 +277,17 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   }, [messages]);
 
   // 自增高输入域：跟 demo 一样按内容长高，超过 120px 后自身滚动（border-box 补 2px）
+  // 窗口缩放会改变换行数，因此和 demo 一样监听 resize 重新量一次。
   useEffect(() => {
     const ta = inputRef.current;
     if (!ta) return;
-    ta.style.height = 'auto';
-    ta.style.height = `${Math.min(ta.scrollHeight + 2, 120)}px`;
+    const fit = () => {
+      ta.style.height = 'auto';
+      ta.style.height = `${Math.min(ta.scrollHeight + 2, 120)}px`;
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
   }, [input, state]);
 
   // 等待态秒表：每秒刷新「已用 Ns」；等待态结束或组件卸载时清理定时器
@@ -377,6 +384,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     const userBubble: ChatBubble = { id: uid(), role: 'user', content: text, at: now };
     const aiBubble: ChatBubble = { id: uid(), role: 'assistant', content: '', at: now };
 
+    stickRef.current = true;
     setMessages((prev) => [...prev, userBubble, aiBubble]);
     setInput('');
     setSlashOpen(false);
@@ -544,6 +552,8 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       setMessages([]);
       setHistoryLoading(true);
       setInput('');
+      setSlashOpen(false);
+      setSlashQuery('');
       stickRef.current = true;
       const run = runsRef.current.get(id) ?? null;
       try {
@@ -772,9 +782,9 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     [currentId, usageVersion]
   );
   const tokenStats: Array<{ label: string; value?: number; title: string }> = [
-    { label: 'input_tokens', value: currentSession?.inputTokens, title: 'Hermes /api/sessions — cumulative input tokens' },
-    { label: 'output_tokens', value: currentSession?.outputTokens, title: 'Hermes /api/sessions — cumulative output tokens' },
-    { label: 'prompt_tokens', value: contextTokens, title: 'SSE usage of the latest turn — prompt tokens (current context size)' },
+    { label: 'input_tokens', value: currentSession?.inputTokens, title: 'Server session — cumulative input tokens' },
+    { label: 'output_tokens', value: currentSession?.outputTokens, title: 'Server session — cumulative output tokens' },
+    { label: 'prompt_tokens', value: contextTokens, title: 'Latest turn — prompt tokens (current context size)' },
   ];
 
   const modelMenuItems = useMemo<ClassicyMenuItem[]>(() => {
@@ -1038,26 +1048,24 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                             <div className="sitem wd-chat-slash-empty">No Skills Available</div>
                           </div>
                         ) : (
-                          <>
-                            <div className="listbox wd-chat-slash-list" role="listbox" tabIndex={-1}>
-                              {slashMatches.map((s, i) => (
-                                <div
-                                  key={s.name}
-                                  className={`sitem${i === slashIndex ? ' sel' : ''}`}
-                                  role="option"
-                                  aria-selected={i === slashIndex}
-                                  onMouseDown={(e) => e.preventDefault()}
-                                  onClick={() => acceptSkill(s)}
-                                >
-                                  <span className="cat">{s.category}</span>
-                                  <span className="name">/{s.name}</span>
-                                  <span className="desc">{s.description}</span>
-                                </div>
-                              ))}
-                            </div>
-                            <div className="wd-chat-slash-hint">↑↓ Select · Enter Insert · Esc Close</div>
-                          </>
+                          <div className="listbox wd-chat-slash-list" role="listbox" tabIndex={-1}>
+                            {slashMatches.map((s, i) => (
+                              <div
+                                key={s.name}
+                                className={`sitem${i === slashIndex ? ' sel' : ''}`}
+                                role="option"
+                                aria-selected={i === slashIndex}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => acceptSkill(s)}
+                              >
+                                <span className="cat">{s.category}</span>
+                                <span className="name">/{s.name}</span>
+                                <span className="desc">{s.description}</span>
+                              </div>
+                            ))}
+                          </div>
                         )}
+                        <div className="wd-chat-slash-hint">↑↓ Select · Enter Insert · Esc Close</div>
                       </div>
                     )}
                     <div className="wd-chat-editor-wrap">
@@ -1085,7 +1093,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                       <button className="ghost" type="button" onClick={stop}>Stop</button>
                     ) : (
                       <button
-                        className="ghost default"
+                        className="ghost"
                         type="button"
                         disabled={!input.trim() || historyLoading}
                         onClick={() => void send()}

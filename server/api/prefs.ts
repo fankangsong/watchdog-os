@@ -6,6 +6,8 @@
  * 现有作用域（PREF_SCHEMAS 白名单，未列出的 path 一律 404）：
  *   editor —— wordWrap / showPreview / theme / fontSize / fontFamily
  *   finder —— showFavoritesSidebar / showHiddenFiles（Files 侧栏显隐、隐藏文件显示；默认值由前端决定）
+ *   terminal —— font / theme / fontSize / copyOnSelect（Terminal 设置；fontFamily / cursorColor /
+ *               showScrollbar / reduceMotion 为历史兼容字段，服务端照常校验但不参与当前表单）
  *
  * PUT 为部分合并语义：仅清洗并更新请求中出现的合法字段，未传字段保留原值
  * （区别于 /api/fs/favorites 的全量替换）。
@@ -35,7 +37,7 @@ export interface PrefSchema {
   [key: string]: PrefRule;
 }
 
-export type PrefScope = 'editor' | 'finder';
+export type PrefScope = 'editor' | 'finder' | 'terminal';
 
 /** 清洗后的偏好条目：只保留字段表允许的类型 */
 export interface SanitizedPrefs {
@@ -55,10 +57,23 @@ export interface FinderPrefs {
   showHiddenFiles?: boolean;
 }
 
+/** Terminal 设置面板（字体/主题/字号/选中复制）；枚举白名单由前端决定，服务端只校验类型与范围 */
+export interface TerminalPrefs {
+  font?: string;
+  theme?: string;
+  fontSize?: number;
+  fontFamily?: string;
+  copyOnSelect?: boolean;
+  cursorColor?: string;
+  showScrollbar?: boolean;
+  reduceMotion?: boolean;
+}
+
 /** data.json 中本模块占用的顶层键形状 */
 export interface UserPreferences {
   editor?: EditorPrefs;
   finder?: FinderPrefs;
+  terminal?: TerminalPrefs;
 }
 
 /* 各作用域的字段表：只描述「类型 + 长度/范围」，不复制前端的枚举白名单
@@ -75,6 +90,16 @@ const PREF_SCHEMAS: Record<PrefScope, PrefSchema> = {
   finder: {
     showFavoritesSidebar: { type: 'boolean' },
     showHiddenFiles: { type: 'boolean' },
+  },
+  terminal: {
+    font: { type: 'string', max: 32 },
+    theme: { type: 'string', max: 16 },
+    fontSize: { type: 'int', min: 10, max: 20 },
+    fontFamily: { type: 'string', max: 32 },
+    cursorColor: { type: 'string', max: 16 },
+    copyOnSelect: { type: 'boolean' },
+    showScrollbar: { type: 'boolean' },
+    reduceMotion: { type: 'boolean' },
   },
 };
 

@@ -113,6 +113,43 @@ export interface Processes {
 export const fetchMetrics = () => request<Metrics>('./api/metrics');
 export const fetchProcesses = () => request<Processes>('./api/processes');
 
+/* ---------- 终端（ttyd，/api/terminal/*，复用 JWT Cookie 鉴权）---------- */
+
+/** 获取终端（ttyd）访问令牌；503 + Terminal disabled 表示后端未启用终端功能 */
+export async function getTerminalToken(): Promise<string> {
+  const r = await fetch('./api/terminal/token');
+  if (r.status === 401) throw unauthorized();
+  if (r.status === 503) {
+    const data = (await r.json().catch(() => null)) as { error?: string; detail?: string } | null;
+    if (data?.error === 'Terminal disabled') throw new Error('Terminal disabled');
+    // 后端已启用终端，但 ttyd 进程未就绪（未安装 / 端口冲突 / 退避重试中）
+    throw new TerminalUnavailable(data?.detail || data?.error || 'ttyd 未运行');
+  }
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const data = (await r.json()) as { token?: string };
+  // ttyd 1.7+ 返回 { token }，旧版返回纯文本 token
+  return data.token ?? (data as unknown as string);
+}
+
+/** 终端暂时不可用（ttyd 未就绪），与「未启用」区分，可由用户重试 */
+export class TerminalUnavailable extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'TerminalUnavailable';
+  }
+}
+
+/** 终端状态信息接口：未启用 / 未就绪也返回 200，供界面显示当前 shell 与不可用原因 */
+export interface TerminalStatus {
+  enabled: boolean;
+  ready: boolean;
+  error: string;
+  shell: string;
+  shellArgs: string[];
+}
+
+export const fetchTerminalStatus = () => request<TerminalStatus>('./api/terminal/status');
+
 export interface LoginResult {
   ok: boolean;
   expiresIn: number;
@@ -256,6 +293,29 @@ export const prefsSetFinder = (finder: FinderServerPrefs) =>
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ finder }),
+  });
+
+/** Terminal 偏好（服务端 ~/.watchdog-os/data.json 的 terminal 键，部分合并语义） */
+export interface TerminalServerPrefs {
+  /** 字体枚举 id（meslo / monaco / …），枚举白名单由前端 FONT_OPTIONS 决定 */
+  font?: string;
+  /** 屏幕配色 id（dark / light / amber / green），白名单由前端 THEME_OPTIONS 决定 */
+  theme?: string;
+  fontSize?: number;
+  fontFamily?: string;
+  copyOnSelect?: boolean;
+  cursorColor?: string;
+  showScrollbar?: boolean;
+  reduceMotion?: boolean;
+}
+
+export const prefsGetTerminal = () => request<{ terminal: TerminalServerPrefs; file?: string }>('./api/prefs/terminal');
+
+export const prefsSetTerminal = (terminal: TerminalServerPrefs) =>
+  request<{ ok: true; terminal: TerminalServerPrefs }>('./api/prefs/terminal', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ terminal }),
   });
 
 /* ---------- 编辑器草稿（/api/drafts）：未保存内容的自动缓存 ---------- */

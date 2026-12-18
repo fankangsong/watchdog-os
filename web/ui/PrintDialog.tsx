@@ -2,6 +2,7 @@
 // 打印配置（打印机 / 纸张大小 / 彩色黑白 / 页码范围）先在前端校验，再经
 // POST /api/printer/print 交给 CUPS；服务端另做 FS_ROOTS 路径白名单与文件内容嗅探。
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import './PrintDialog.css';
 import type { FormEvent } from 'react';
 import {
   ClassicyButton,

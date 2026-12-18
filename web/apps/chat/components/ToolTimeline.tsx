@@ -6,8 +6,7 @@ export function ToolTimeline({ steps, live }: { steps: ToolStep[]; live: boolean
   return (
     <details className="wd-chat-disclosure wd-chat-tools-block">
       <summary>Tool Calls · {steps.length}{running && live ? ' · Running' : ''}</summary>
-      <div className="wd-chat-tools">
-        <div className="wd-chat-tools-list">
+      <div className="wd-chat-tools-list">
           {steps.map((s, i) => {
             const dur =
               s.status !== 'running' && s.endedAt
@@ -48,7 +47,6 @@ export function ToolTimeline({ steps, live }: { steps: ToolStep[]; live: boolean
               </details>
             ) : null
           )}
-        </div>
       </div>
     </details>
   );

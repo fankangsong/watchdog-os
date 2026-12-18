@@ -3,20 +3,27 @@ import {
   ClassicyAppManagerProvider,
   ClassicyDesktop,
   ClassicyIcons,
+  registerClassicySystemArt,
   useAppManager,
 } from '@classicy/classicy';
 import type { ClassicyStore } from '@classicy/classicy';
+import watchdogLogo from '../assets/icons/watchdog-logo.svg?no-inline';
 import { logout } from '../api';
 import { HostFsLazyLoader } from '../common/bridges/hostFsAdapter';
-import { MonitorApp } from '../apps/monitor';
 import { FinderApp } from '../apps/finder';
 import { EditorApp } from '../apps/editor';
 import { PrinterApp } from '../apps/printer';
 import { ChatApp } from '../apps/chat';
 import { ConverterApp } from '../apps/converter';
 import { LedgerApp } from '../apps/ledger';
+import { TerminalApp } from '../apps/terminal';
 
 const APPLE_MENU_LOGOUT_ID = 'sp-menu-logout';
+
+// 菜单栏左上角的图标由 Platinum 的 system art `appleMenu` 绘制。
+// 用同包 id 重新注册即可覆盖，换成与 PWA/favicon 同源的 WatchDog OS 狗头 LOGO；
+// 模块顶层注册，保证桌面首帧就显示品牌 LOGO，不会先闪一下 Apple 图标。
+registerClassicySystemArt('platinum', { appleMenu: watchdogLogo });
 
 /**
  * classicy 内置文件管理器（Finder.app）已重新接入宿主机文件系统：
@@ -78,7 +85,7 @@ function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
   return null;
 }
 
-// 桌面：系统监控 / Finder（文件管理器）/ 文本编辑器 / 打印机 / 聊天 / HEIC 转换器 / 财务账本
+// 桌面：Finder（文件管理器）/ 文本编辑器 / 打印机 / 聊天 / HEIC 转换器 / 财务账本 / 终端
 export function Desktop({ onLogout }: { onLogout: () => void }) {
   return (
     <ClassicyAppManagerProvider
@@ -93,12 +100,12 @@ export function Desktop({ onLogout }: { onLogout: () => void }) {
       <ClassicyDesktop startupScreen={false} startupLogo={ClassicyIcons.system.macosSvg}>
         <HostFsLazyLoader />
         <FinderApp onLogout={onLogout} />
-        <MonitorApp onLogout={onLogout} />
         <EditorApp onLogout={onLogout} />
         <PrinterApp onLogout={onLogout} />
         <ChatApp onLogout={onLogout} />
         <ConverterApp onLogout={onLogout} />
         <LedgerApp onLogout={onLogout} />
+        <TerminalApp />
       </ClassicyDesktop>
       <SystemMenuExtras onLogout={onLogout} />
     </ClassicyAppManagerProvider>

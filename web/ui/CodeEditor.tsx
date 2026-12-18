@@ -1,6 +1,7 @@
 // CodeMirror 6 封装：按扩展名动态加载语言高亮、社区主题切换、字号字体、撤销重做。
 // 文件管理器（只读预览）与文本编辑器（完整编辑）共用。
 import { useEffect, useRef } from 'react';
+import './CodeEditor.css';
 import { Compartment, EditorState, Transaction } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
 import {

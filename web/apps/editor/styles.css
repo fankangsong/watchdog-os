@@ -1,0 +1,130 @@
+/* ---------- Editor ---------- */
+
+.wd-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--control-padding);
+  height: 100%;
+  min-height: 0;
+  padding: var(--window-padding-size);
+  box-sizing: border-box;
+}
+
+.wd-editor-banner {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--control-padding);
+  padding: var(--control-padding-tight) var(--control-padding);
+  font-size: var(--ui-font-size-small);
+  color: var(--color-black);
+  background: var(--color-system-02);
+  border: 1px solid var(--color-system-04);
+}
+
+.wd-editor-banner-warn { border-color: var(--color-error); }
+
+.wd-editor-banner-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wd-editor-banner-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--control-padding);
+}
+
+.wd-editor-empty {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--control-padding);
+  padding: var(--window-padding-size);
+  text-align: center;
+  color: var(--color-system-05);
+  font-size: var(--ui-font-size);
+}
+
+.wd-editor-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  gap: var(--control-padding);
+}
+
+.wd-editor-preview {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wd-editor-preview-scroll {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+
+.wd-editor-preview .wd-md-preview {
+  height: auto;
+  overflow: visible;
+}
+
+.wd-editor-plain {
+  margin: 0;
+  padding: var(--window-padding-size);
+  box-sizing: border-box;
+  font-family: var(--mono-font);
+  font-size: var(--mono-font-size);
+  line-height: 1.6;
+  color: var(--color-black);
+  background: var(--color-window-document);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wd-editor-code {
+  flex: 1 1 auto;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid var(--color-system-04);
+}
+
+.wd-editor-code .cm-editor { height: 100%; }
+.wd-editor-code .cm-editor.cm-focused { outline: none; }
+
+.wd-editor-status {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: space-between;
+  gap: var(--control-padding);
+  padding-top: var(--control-padding-tight);
+  border-top: 1px solid var(--color-system-04);
+  font-size: var(--ui-font-size-caption);
+  color: var(--color-system-05);
+}
+
+.wd-editor-status > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wd-draft-meta {
+  color: var(--color-system-05);
+  font-size: var(--ui-font-size-caption);
+  overflow-wrap: anywhere;
+}

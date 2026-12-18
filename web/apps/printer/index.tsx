@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import './styles.css';
 import {
   ClassicyAlert,
   ClassicyApp,

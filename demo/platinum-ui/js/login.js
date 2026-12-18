@@ -10,7 +10,7 @@
   var cancel = document.getElementById('login-cancel');
 
   var KEY = 'exe-demo-login';
-  var HINT = '演示账号 demo / watchdog · 按 Return 登录';
+  var HINT = 'Press Return to log in';
 
   // This is a static demo: the remembered credentials live in this browser's
   // localStorage only. A real application must use the system keychain.
@@ -53,19 +53,19 @@
     var secret = pass.value;
 
     if (!name) {
-      say('请输入用户名。', 'err');
+      say('Enter your user name.', 'err');
       user.setAttribute('aria-invalid', 'true');
       user.focus();
       return;
     }
     if (!secret) {
-      say('请输入密码。', 'err');
+      say('Enter your password.', 'err');
       pass.setAttribute('aria-invalid', 'true');
       pass.focus();
       return;
     }
     if (name !== 'demo' || secret !== 'watchdog') {
-      say('用户名或密码不正确，请重试。', 'err');
+      say('User name or password is incorrect. Try again.', 'err');
       pass.focus();
       pass.select();
       return;
@@ -73,7 +73,7 @@
 
     if (remember.checked) save(name, secret);
     else forget();
-    say('登录成功。欢迎回来，' + name + '。', 'ok');
+    say('Logged in. Welcome back, ' + name + '.', 'ok');
   });
 
   user.addEventListener('input', function () { clearFieldError(user); });

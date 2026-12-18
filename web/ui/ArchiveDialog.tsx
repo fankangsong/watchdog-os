@@ -4,6 +4,7 @@
 // 这里 await promise 即等到任务结束（无 job id、无轮询、无定时器）；
 // 进度靠 onProgress 回调实时刷新；取消 = abort() 断开连接，服务端负责杀进程与清理半成品。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import './ArchiveDialog.css';
 import {
   ClassicyAlert,
   ClassicyButton,

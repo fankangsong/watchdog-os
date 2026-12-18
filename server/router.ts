@@ -19,7 +19,7 @@ import { signJwt, checkAuth, deviceDigest } from './lib/auth';
 import { state } from './api/metrics';
 import { printTestPage, printFile, resumePrinter, controlPrinterJob, getPrinterHistory } from './api/printer';
 import { serveFile, serveIndex, servePwaFile } from './static';
-import { ttydReady, ttydError, proxyTerminalToken, proxyTerminalWs } from './api/terminal';
+import { terminalStatus, ttydReady, ttydError, proxyTerminalToken, proxyTerminalWs } from './api/terminal';
 import { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOptions } from './api/chat';
 import { getDeepseekUsage, getBigmodelUsage } from './api/usage';
 import { fsRoute } from './api/fs';
@@ -269,6 +269,12 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
       return send(res, 200, state);
     }
     if (p === '/api/processes') return send(res, 200, state.processes);
+  }
+
+  /* ---- 终端状态（信息性接口：未启用/未就绪也返回 200；401 仍优先于一切）---- */
+  if (p === '/api/terminal/status' && req.method === 'GET') {
+    if (!checkAuth(req)) return unauthorized(req, res);
+    return send(res, 200, terminalStatus());
   }
 
   /* ---- 终端代理（ttyd，复用 JWT 鉴权）---- */
