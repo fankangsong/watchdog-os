@@ -198,6 +198,71 @@ PALETTE = {
     # 固定色带来的三态缺口由 styles.css 的 filter 补（按下反白 / 禁用压灰）。
 }
 
+# ---------------------------------------------------------------- Platinum 调色板
+# docs/platinum-ui/platinum.md「Icons」：纯黑描边、纯白高光、灰阶、米色 ramp、
+# 文件夹蓝紫 ramp、一个强调色一个语义；图标自身不带投影。
+# 用独立键名与 PAL 字典承载，不改上面已验收的 PALETTE。
+PLATINUM = {
+    '.': None,
+    '0': '#000000',     # 描边：纯黑
+    '1': '#444444',     # 深灰：次级线
+    '2': '#777777',     # 中灰：可略过的字/线
+    '3': '#888888',     # 中浅灰：关闭的控件（本组不用）
+    '4': '#aaaaaa',     # 浅灰：暗面
+    '5': '#cccccc',     # 浅灰：面
+    '6': '#eeeeee',     # 近白：面
+    '7': '#ffffff',     # 高光：纯白
+    # 米色 ramp（金属/木/纸的壳）
+    'b': '#55524b', 'B': '#6e6a61', 'c': '#8b867b', 'C': '#b7b2a7',
+    'd': '#c8c3b8', 'D': '#dad5ca', 'e': '#edeae2',
+    # 文件夹蓝紫 ramp
+    'f': '#222244', 'F': '#444488', 'g': '#6666cc', 'G': '#9999ff',
+    'h': '#ccccff', 'H': '#ececfd',
+    # 单一语义强调色
+    'v': '#7fd67f',     # VM screen green（保留）
+    'p': '#1f9e33',     # 绿：运行/通过
+    'r': '#cc3333',     # 红：警报/失败
+    'y': '#ffcc00',     # 金黄：钱/提示
+    'o': '#ff9900',     # 橙：文档强调
+    'u': '#b36b00',     # 琥珀暗部（币缘/杆身暗面）
+    'i': '#fff2c0',     # 琥珀高光
+}
+
+# to_svg / parse_svg_grid / 预览需要一份「当前调色板」映射。
+# 默认仍指向旧 PALETTE；生成 Platinum 图标时由 switch_palette() 切换。
+ACTIVE = PALETTE
+ACTIVE_RGB = None  # 延迟构建
+
+
+def switch_palette(which):
+    """切换当前调色板：'legacy'（默认）或 'platinum'。"""
+    global PALETTE, RGB, ACTIVE, ACTIVE_RGB
+    if which == 'platinum':
+        PALETTE = PLATINUM
+    else:
+        PALETTE = LEGACY_PALETTE
+    ACTIVE = PALETTE
+    _build_rgb()
+    return PALETTE
+
+
+LEGACY_PALETTE = dict(PALETTE)
+
+
+def _build_rgb():
+    """从当前 PALETTE 重建 RGB（预览用）。"""
+    global RGB, ACTIVE_RGB
+    rgb = {}
+    for k, v in PALETTE.items():
+        if v is None or v == 'currentColor':
+            rgb[k] = (0, 0, 0, 255 if v == 'currentColor' else 0)
+        else:
+            rgb[k] = (int(v[1:3], 16), int(v[3:5], 16), int(v[5:7], 16), 255)
+    RGB.clear()
+    RGB.update(rgb)
+    ACTIVE_RGB = rgb
+
+
 # 换算成 RGB
 RGB = {}
 for _k, _v in PALETTE.items():
@@ -344,6 +409,204 @@ def face(g, edge='C', fill='W', thickness=1, min_area=3, core=None):
                 for (cx, cy) in blob:
                     g[cy][cx] = edge
     return g
+
+
+# ---------------------------------------------------------------- Platinum 绘图原语
+def psil(x0, y0, x1, y1):
+    """32 档 Platinum 剪影（闭区间）。"""
+    s = [[False] * W for _ in range(H)]
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            if 0 <= x < W and 0 <= y < H:
+                s[y][x] = True
+    return s
+
+
+def pshade(g, sil, base, hi=None, lo=None, edge='0', hix=3, hiy=3):
+    """Platinum 上色：纯黑外描边 + 左上高光 + 右下暗面 + 中间基色。
+
+    与 bevel() 的区别：允许指定高光只落在左上角前 hix*hiy 个像素内，
+    避免整条左边/上边都变成纯白（Platinum 图标的高光是角上的一小片）。
+    """
+    outline(g, sil, edge)
+    for y in range(H):
+        for x in range(W):
+            if not sil[y][x]:
+                continue
+            up = y > 0 and sil[y - 1][x]
+            down = y < H - 1 and sil[y + 1][x]
+            left = x > 0 and sil[y][x - 1]
+            right = x < W - 1 and sil[y][x + 1]
+            if hi and x <= hix and y <= hiy and (not up or not left):
+                g[y][x] = hi
+            elif lo and (not down or not right):
+                g[y][x] = lo
+            else:
+                g[y][x] = base
+
+
+def pdark(g, x, y, w, h, c='4'):
+    """在已有色块上压一条暗线（用于分隔两片同色形体）。"""
+    fill(g, x, y, w, h, c)
+
+
+# ---------------------------------------------------------------- Platinum 图标（32 档）
+def build_p_chat():
+    """Platinum 对话气泡：后蓝紫 + 前白，层叠两枚。"""
+    g = blank()
+    rear = psil(4, 5, 21, 18)
+    sil_rect(rear, 6, 19, 8, 21)
+    pshade(g, rear, 'g', hi='h', lo='F', hix=8, hiy=7)
+    front = psil(10, 12, 27, 25)
+    sil_rect(front, 20, 26, 22, 28)
+    pshade(g, front, '6', hi='7', lo='4', hix=13, hiy=15)
+    hline(g, 13, 16, 9, '2')
+    hline(g, 13, 19, 6, '2')
+    return g
+
+
+def build_p_converter():
+    """Platinum 转换：上下两条反向粗箭头（蓝紫 → / 琥珀 ←）。"""
+    g = blank()
+    upper = psil(3, 8, 21, 12)
+    for yy in range(5, 16):
+        d = min(abs(yy - 10), 5)
+        sil_rect(upper, 21, yy, 21 + (5 - d), yy)
+    pshade(g, upper, 'g', hi='h', lo='F', hix=9, hiy=10)
+    lower = psil(11, 19, 29, 23)
+    for yy in range(16, 27):
+        d = min(abs(yy - 21), 5)
+        sil_rect(lower, 11 - (5 - d), yy, 11, yy)
+    pshade(g, lower, 'y', hi='i', lo='u', hix=12, hiy=19)
+    return g
+
+
+def build_p_editor():
+    """Platinum 编辑器：白纸（左上折角）+ 斜压在右下的铅笔。"""
+    g = blank()
+    paper = psil(3, 2, 21, 26)
+    for i in range(5):
+        for j in range(5 - i):
+            paper[2 + j][21 - i] = False
+    pshade(g, paper, '7', hi='7', lo='5', hix=8, hiy=6)
+    hline(g, 6, 8, 10, '2')
+    hline(g, 6, 11, 11, '2')
+    hline(g, 6, 14, 8, '2')
+    # 铅笔斜置：从右上往左下，笔尖落在纸右下角外侧，不压到文本行
+    pen = [[False] * W for _ in range(H)]
+    for k in range(14):
+        sil_rect(pen, 11 + k, 12 + k // 2, 15 + k, 15 + k // 2)
+    pshade(g, pen, 'y', hi='i', lo='u', hix=13, hiy=14)
+    fill(g, 25, 22, 4, 4, 'r')       # 橡皮（右上端）
+    fill(g, 12, 27, 3, 2, '0')       # 笔尖
+    return g
+
+
+def build_p_files():
+    """Platinum 文件夹：蓝紫 ramp，tab + 上窄下宽梯形主体。"""
+    g = blank()
+    tab = psil(3, 6, 14, 10)
+    pshade(g, tab, 'g', hi='h', lo='F', hix=5, hiy=6)
+    body = psil(2, 11, 29, 26)
+    for y in range(11, 15):
+        inset = 14 - y
+        for x in range(2, 2 + inset):
+            body[y][x] = False
+        for x in range(29 - inset, 30):
+            body[y][x] = False
+    pshade(g, body, 'g', hi='h', lo='f', hix=8, hiy=12)
+    hline(g, 3, 12, 24, 'H')
+    return g
+
+
+def build_p_ledger():
+    """Platinum 账本：金币 ¥，琥珀 ramp + 纯黑描边 + 白高光。"""
+    g = blank()
+    disc = [[False] * W for _ in range(H)]
+    cx, cy, r = 16, 16, 12
+    for y in range(H):
+        for x in range(W):
+            if (x - cx) ** 2 + (y - cy) ** 2 <= r * r:
+                disc[y][x] = True
+    pshade(g, disc, 'y', hi='i', lo='u', hix=10, hiy=9)
+    yen = 'u'
+    vline(g, 16, 9, 15, yen)
+    hline(g, 11, 12, 10, yen)
+    hline(g, 11, 15, 10, yen)
+    for i in range(4):
+        g[8 + i][12 + i] = yen
+        g[8 + i][20 - i] = yen
+    return g
+
+
+def build_p_watchdog():
+    """Platinum WatchDog OS：经典 Mac 机器（米色机身 + 屏幕绿色运行灯）。"""
+    g = blank()
+    case = psil(5, 4, 26, 24)
+    pshade(g, case, 'd', hi='e', lo='B', hix=10, hiy=8)
+    scr = psil(8, 7, 23, 18)
+    pshade(g, scr, '1', hi='0', lo='0', hix=0, hiy=0)
+    fill(g, 10, 10, 4, 4, 'p')
+    fill(g, 11, 11, 2, 2, 'v')
+    hline(g, 16, 11, 5, '5')
+    hline(g, 16, 14, 4, '5')
+    base = psil(9, 25, 22, 27)
+    pshade(g, base, 'C', hi='e', lo='B', hix=11, hiy=25)
+    return g
+
+
+def build_p_printer():
+    """Platinum 打印机：米色机身 + 出纸口 + 纸张 + 绿灯。"""
+    g = blank()
+    paper = psil(9, 3, 22, 9)
+    pshade(g, paper, '7', hi='7', lo='5', hix=12, hiy=4)
+    body = psil(4, 9, 27, 24)
+    pshade(g, body, 'd', hi='e', lo='B', hix=9, hiy=10)
+    fill(g, 7, 12, 18, 2, '1')
+    hline(g, 7, 14, 18, '0')
+    fill(g, 9, 17, 14, 5, '6')
+    fill(g, 23, 20, 2, 2, 'p')
+    return g
+
+
+def build_p_logo():
+    """WatchDog OS LOGO：正面狗头（垂耳 + 口鼻 + 绿眼），品牌用。"""
+    g = blank()
+    # 下垂尖耳：上宽下窄
+    ear_l = psil(4, 5, 10, 14)
+    ear_r = psil(21, 5, 27, 14)
+    for k in range(5):
+        sil_rect(ear_l, 7 + k // 2, 14 + k, 8 + k // 2, 14 + k)
+        sil_rect(ear_r, 22 + k // 2, 14 + k, 23 + k // 2, 14 + k)
+    pshade(g, ear_l, 'B', hi='d', lo='b', hix=6, hiy=6)
+    pshade(g, ear_r, 'B', hi='d', lo='b', hix=22, hiy=6)
+    # 头
+    head = psil(7, 9, 24, 22)
+    pshade(g, head, 'd', hi='e', lo='B', hix=11, hiy=11)
+    # 口鼻（突出一块浅色）
+    muzzle = psil(11, 19, 20, 25)
+    pshade(g, muzzle, 'e', hi='7', lo='B', hix=12, hiy=20)
+    # 眼
+    fill(g, 10, 14, 3, 3, '0')
+    fill(g, 11, 15, 2, 2, 'p')
+    fill(g, 19, 14, 3, 3, '0')
+    fill(g, 20, 15, 2, 2, 'p')
+    # 鼻 + 嘴
+    fill(g, 14, 20, 4, 3, '0')
+    hline(g, 15, 24, 2, '0')
+    return g
+
+
+PLATINUM_BUILDS = [
+    (build_p_chat, 'chat'),
+    (build_p_converter, 'converter'),
+    (build_p_editor, 'editor'),
+    (build_p_files, 'files'),
+    (build_p_ledger, 'ledger'),
+    (build_p_watchdog, 'watchdog'),
+    (build_p_printer, 'printer'),
+    (build_p_logo, 'watchdog-logo'),
+]
 
 
 # ---------------------------------------------------------------- 图形
@@ -2063,6 +2326,13 @@ if __name__ == '__main__':
     os.makedirs(ICON_DIR, exist_ok=True)
     # 32 档：桌面/标题栏图标
     set_size(32)
+    # Platinum 规范图标：按 docs/platinum-ui/platinum.md 的 Icons 章节重画现有应用 + 品牌 LOGO
+    if '--platinum' in sys.argv:
+        switch_palette('platinum')
+        for builder, name in PLATINUM_BUILDS:
+            emit(builder(), name)
+        print('platinum icons: %d generated' % len(PLATINUM_BUILDS))
+        sys.exit(0)
     # 只重生成 Ledger 及其三案设计稿，不动其它已验收图标（改设计稿时反复用）
     if '--ledger' in sys.argv:
         os.makedirs(PREVIEW_DIR, exist_ok=True)

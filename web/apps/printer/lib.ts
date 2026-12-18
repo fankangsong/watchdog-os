@@ -1,7 +1,12 @@
 import type { PrinterJob, PrinterJobAction } from '../../api';
+// ⚠️ 必须带 ?no-inline：classicy 把图标地址写进 CSS 的 --classicy-icon-mask，
+// Vite 内联的 data URI 含单引号会让 CSS 无引号 url() 非法、遮罩静默失效（见 docs/icon-pipeline.md §6.2）。
+import printerIcon from '../../assets/icons/printer.svg?no-inline';
 
 export const APP_ID = 'srv-printer.app';
 export const APP_NAME = 'Printer';
+/** 应用图标：自绘 Platinum 像素画（米色机身 + 出纸口 + 纸张），见 web/assets/icons/printer.svg */
+export const ICON = printerIcon;
 
 /** 链路状态（link.state）：unknown 表示探测手段不可用，不是「没插」 */
 export const LINK_STATE_TEXT: Record<string, string> = {

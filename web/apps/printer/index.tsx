@@ -3,7 +3,6 @@ import {
   ClassicyAlert,
   ClassicyApp,
   ClassicyControlGroup,
-  ClassicyIcons,
   ClassicyWindow,
   useClassicyAboutMenu,
 } from '@classicy/classicy';
@@ -21,6 +20,7 @@ import { useAppOpen } from '../../common/hooks/useAppOpen';
 import {
   APP_ID,
   APP_NAME,
+  ICON,
   JOB_ACTION_OK_TEXT,
   jobKey,
   resumeKey,
@@ -91,7 +91,7 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
     }
   };
 
-  const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ClassicyIcons.system.printer);
+  const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
 
   useEffect(() => {
     if (poll.error instanceof Unauthorized) onLogout?.();
@@ -113,11 +113,11 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
   const busy = busyKey !== null || testingName !== '';
 
   return (
-    <ClassicyApp id={APP_ID} name={APP_NAME} icon={ClassicyIcons.system.printer} defaultWindow="printer-main">
+    <ClassicyApp id={APP_ID} name={APP_NAME} icon={ICON} defaultWindow="printer-main">
       <ClassicyWindow
         id="printer-main"
         title={APP_NAME}
-        icon={ClassicyIcons.system.printer}
+        icon={ICON}
         appId={APP_ID}
         scrollable
         resizable

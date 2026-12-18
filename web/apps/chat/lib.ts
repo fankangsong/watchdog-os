@@ -7,7 +7,7 @@ import chatIcon from '../../assets/icons/chat.svg?no-inline';
 
 export const APP_ID = 'srv-chat.app';
 export const APP_NAME = 'Chat';
-/** 应用图标：自绘 SVG（Mac OS 9 层叠对话气泡），见 web/assets/icons/chat.svg */
+/** 应用图标：Platinum 规范自绘（蓝紫 + 白双对话气泡，纯黑描边），见 web/assets/icons/chat.svg */
 export const ICON = chatIcon;
 
 /** 会话流中的一个气泡（UI 状态模型，发送时才映射回 OpenAI ChatMessage） */

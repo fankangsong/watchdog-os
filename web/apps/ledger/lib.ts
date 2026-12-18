@@ -3,7 +3,7 @@ import ledgerIcon from '../../assets/icons/ledger.svg?no-inline';
 /** 应用 id / 名称 / 图标：供入口与各子 Tab 共用，避免多处重复声明漂移 */
 export const APP_ID = 'srv-ledger.app';
 export const APP_NAME = 'Ledger';
-/** 应用图标：自绘 SVG（金币：厚度 + 16 齿滚花币缘 + ¥ 压印；由 tools/pixel-icon.py 生成），见 web/assets/icons/ledger.svg */
+/** 应用图标：Platinum 规范自绘（琥珀金币 + ¥ 压印 + 纯黑描边），见 web/assets/icons/ledger.svg */
 export const ICON = ledgerIcon;
 
 export type TabKey = 'import' | 'transactions' | 'reports' | 'maintenance';

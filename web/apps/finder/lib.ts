@@ -4,11 +4,11 @@
 import { ClassicyIcons } from '@classicy/classicy';
 import type { FsEntry } from '../../api';
 import { fmtBytes } from '../../utils/format';
-// 应用图标：自绘 32x32 像素画（与 terminal / converter 等同一套窗口外框），应用/窗口/对话框共用
+// 应用图标：Platinum 规范自绘 32x32 像素画（蓝紫 ramp 文件夹），应用/窗口/对话框共用
 import filesIcon from '../../assets/icons/files.svg?no-inline';
 export const APP_ID = 'srv-finder.app';
 export const APP_NAME = 'Files';
-/** 应用图标：自绘像素画（与 terminal / converter 等同一套窗口外框），应用/窗口/对话框共用 */
+/** 应用图标：Platinum 蓝紫 ramp 文件夹，应用/窗口/对话框共用 */
 export const ICON = filesIcon;
 /** 主窗口 id（根列表视图起步） */
 export const MAIN_WIN_ID = 'fm-main';
