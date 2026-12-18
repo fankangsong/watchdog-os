@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /*
- * 登录审计日志 API 冒烟测试：零依赖。
- * spawn server/index.js 子进程（LOGIN_LOG_DIR 指向临时目录），验证
- * 埋点（登录成功/失败/坏 body/登出/401）、脱敏、401 去重、统计聚合、
- * CSV 导出与保留期清理，最后重启一次确认日志可读后自清理。
+ * 登录审计写盘冒烟测试：零依赖。
+ * spawn server/index.ts 子进程（LOGIN_LOG_DIR 指向临时目录），验证
+ * 埋点（登录成功/失败/坏 body/登出/401）、脱敏、401 去重与保留期清理，
+ * 最后重启一次确认日志落盘后自清理。前端审计查看应用与读取接口已移除。
  */
 'use strict';
 const { spawn } = require('child_process');
@@ -20,7 +20,6 @@ const PASSWORD = process.env.PASSWORD || 'test123';
 const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
 /* 去重窗口压到 1s：测试里快速连发 401 后等 1.3s 即可看到合并结果 */
 const DEDUPE_SEC = 1;
-const BRUTE_THRESHOLD = 5;
 
 let passed = 0;
 let failed = 0;
@@ -44,12 +43,12 @@ function startServer() {
       PORT: String(PORT),
       PASSWORD,
       JWT_SECRET,
+      LOGIN_USERNAME: '', // 不继承部署 .env 的用户名要求，本测试只用 password 登录
       BASE_PATH: '/',
       LOGIN_LOG_ENABLED: 'true',
       LOGIN_LOG_DIR: LOG_DIR,
       LOGIN_LOG_RETENTION_DAYS: '3',
       LOGIN_LOG_401_DEDUPE_SEC: String(DEDUPE_SEC),
-      LOGIN_LOG_BRUTE_THRESHOLD: String(BRUTE_THRESHOLD),
       LOGIN_LOG_BRUTE_WINDOW_MIN: '10',
     },
     stdio: ['ignore', 'ignore', 'inherit'],
@@ -109,11 +108,9 @@ async function postLogin(password, rawBody) {
   try {
     ok('server health', await waitHealth());
     // 自起服务的护栏：端口上可能是别的实例（例如上次残留的 server），此时 health 也会 200。
-    // 审计接口存在时应回 401（未鉴权）——回 404 说明连错的不是本次 spawn 的进程。
-    const probe = await fetch(`${BASE}/api/audit/login-log`);
-    if (exited !== null || probe.status === 404) {
+    if (exited !== null) {
       throw new Error(
-        `端口 ${PORT} 上的服务不是本次启动的实例（child exit=${exited}, audit probe=${probe.status}）` +
+        `端口 ${PORT} 上的服务不是本次启动的实例（child exit=${exited}）` +
           `，请先释放端口：Get-NetTCPConnection -LocalPort ${PORT} | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`
       );
     }
@@ -122,8 +119,7 @@ async function postLogin(password, rawBody) {
     const bad = await postLogin('wrong-password');
     ok('wrong password 401', bad.status === 401, `status=${bad.status}`);
     await sleep(300);
-    let logs = readLogLines();
-    const badRec = logs.find((e) => e.type === 'login' && e.ok === false && e.reason === 'bad-password');
+    const badRec = readLogLines().find((e) => e.type === 'login' && e.ok === false && e.reason === 'bad-password');
     ok(
       'failed login logged',
       !!badRec && badRec.status === 401 && badRec.durationMs >= 600 && !!badRec.ip,
@@ -187,107 +183,12 @@ async function postLogin(password, rawBody) {
     const probeRecs = readLogLines().filter((e) => e.type === 'unauthorized' && e.path === '/api/auth/check');
     ok('auth probe 不写 401 审计', probeRecs.length === 0, `records=${probeRecs.length}`);
 
-    /* ---- 6. 审计接口鉴权：未登录 401 ---- */
-    const noAuth = await fetch(`${BASE}/api/audit/login-log`);
-    ok('audit api requires auth', noAuth.status === 401, `status=${noAuth.status}`);
-
-    /* ---- 7. 统计聚合 ---- */
-    const payload = await (await fetch(`${BASE}/api/audit/login-log?days=7&limit=50`, { headers: H })).json();
-    ok(
-      'payload shape',
-      payload.enabled === true &&
-        Array.isArray(payload.entries) &&
-        Array.isArray(payload.stats.byDay) &&
-        payload.stats.byHour.length === 24 &&
-        !!payload.meta.retentionDays,
-      `entries=${payload.entries?.length} totals=${payload.stats?.total}`
-    );
-    ok(
-      'stats counts',
-      payload.stats.success >= 1 && payload.stats.failures >= 2 && payload.stats.unauthorized >= 3,
-      `success=${payload.stats.success} failures=${payload.stats.failures} unauthorized=${payload.stats.unauthorized}`
-    );
-    ok(
-      'failure rate / sources',
-      payload.stats.failureRate > 0 && payload.stats.sources >= 1 && payload.stats.topSources.length >= 1,
-      `rate=${payload.stats.failureRate}% sources=${payload.stats.sources}`
-    );
-    ok(
-      'entries newest first',
-      payload.entries.length >= 2 && payload.entries[0].t >= payload.entries[1].t
-    );
-    ok(
-      'recentFailures + newSources',
-      payload.stats.recentFailures.length >= 1 && payload.stats.anomalies.newSources.length >= 1,
-      `recent=${payload.stats.recentFailures.length} new=${payload.stats.anomalies.newSources.length}`
-    );
-
-    /* ---- 8. 筛选：type / ok / ip ---- */
-    const onlyFail = await (
-      await fetch(`${BASE}/api/audit/login-log?days=7&type=login&ok=failure`, { headers: H })
-    ).json();
-    ok(
-      'filter type=login ok=failure',
-      onlyFail.entries.length >= 1 && onlyFail.entries.every((e) => e.type === 'login' && !e.ok),
-      `n=${onlyFail.entries.length}`
-    );
-    const onlyUnauth = await (
-      await fetch(`${BASE}/api/audit/login-log?days=7&type=unauthorized`, { headers: H })
-    ).json();
-    ok(
-      'filter type=unauthorized',
-      onlyUnauth.entries.length >= 1 && onlyUnauth.entries.every((e) => e.type === 'unauthorized')
-    );
-    const noMatch = await (
-      await fetch(`${BASE}/api/audit/login-log?days=7&ip=203.0.113.250`, { headers: H })
-    ).json();
-    ok('filter by unknown ip empty', noMatch.entries.length === 0 && noMatch.stats.total === 0);
-    const ipHit = await (
-      await fetch(`${BASE}/api/audit/login-log?days=7&ip=127.0.0.1`, { headers: H })
-    ).json();
-    ok('filter by ip hit', ipHit.entries.length >= 1);
-
-    /* ---- 9. CSV：BOM + 表头 + 不受 limit 限制 + 无凭据 ---- */
-    const csvRes = await fetch(`${BASE}/api/audit/login-log.csv?days=7&limit=1`, { headers: H });
-    const csvBuf = Buffer.from(await csvRes.arrayBuffer());
-    // BOM 必须在字节层校验：Response.text() 会把它吞掉
-    const csv = csvBuf.toString('utf8');
-    const csvLines = csv.trim().split('\r\n');
-    ok(
-      'csv headers / bom',
-      csvRes.status === 200 &&
-        (csvRes.headers.get('content-type') || '').includes('text/csv') &&
-        (csvRes.headers.get('content-disposition') || '').startsWith('attachment') &&
-        csvBuf[0] === 0xef &&
-        csvBuf[1] === 0xbb &&
-        csvBuf[2] === 0xbf &&
-        csvLines[0].includes('Event') &&
-        csvLines[0].includes('Source IP'),
-      `status=${csvRes.status} lines=${csvLines.length} bom=${csvBuf.slice(0, 3).toString('hex')}`
-    );
-    ok(
-      'csv ignores limit + no secrets',
-      csvLines.length - 1 >= payload.entries.length && !csv.includes(PASSWORD) && !csv.includes('sp_token'),
-      `rows=${csvLines.length - 1} entries(limit 50)=${payload.entries.length}`
-    );
-
-    /* ---- 10. 疑似暴力破解：连续失败达到阈值 ---- */
-    for (let i = 0; i < BRUTE_THRESHOLD; i++) await postLogin(`wrong-${i}`);
-    await sleep(400);
-    const brute = await (await fetch(`${BASE}/api/audit/login-log?days=7&type=login`, { headers: H })).json();
-    const hit = (brute.stats.anomalies.bruteForce || []).find((b) => b.count >= BRUTE_THRESHOLD);
-    ok(
-      'brute force detected',
-      !!hit && !!hit.ip && hit.lastSeen >= hit.firstSeen,
-      hit ? `ip=${hit.ip} count=${hit.count}` : 'no anomaly'
-    );
-
-    /* ---- 11. 登出落盘 ---- */
+    /* ---- 6. 登出落盘 ---- */
     await fetch(`${BASE}/api/logout`, { method: 'POST', headers: H });
     await sleep(300);
     ok('logout logged', readLogLines().some((e) => e.type === 'logout' && e.ok === true));
 
-    /* ---- 11b. 登出幂等：无会话也 200 且必须清 Cookie（否则失效 Cookie 会一直粘在浏览器上） ---- */
+    /* ---- 7. 登出幂等：无会话也 200 且必须清 Cookie ---- */
     const anonLogout = await fetch(`${BASE}/api/logout`, { method: 'POST' });
     const anonClear = anonLogout.headers.get('set-cookie') || '';
     ok(
@@ -301,20 +202,16 @@ async function postLogin(password, rawBody) {
       !readLogLines().some((e) => e.type === 'logout' && e.ok !== true)
     );
 
-    /* ---- 12. 保留期清理：启动时删掉过期日文件 ---- */
+    /* ---- 8. 保留期清理：启动时删掉过期日文件 ---- */
     ok('stale file cleaned', !fs.existsSync(staleFile), staleFile);
 
-    /* ---- 13. 重启后日志仍可读（跨进程持久化） ---- */
+    /* ---- 9. 重启后日志仍可读（跨进程持久化，直接读 JSONL） ---- */
     child.kill('SIGTERM');
     await sleep(800);
     child = startServer();
     ok('server restarted', await waitHealth());
     const relogin = await postLogin(PASSWORD);
-    const cookie2 = (relogin.headers.get('set-cookie') || '').split(';')[0];
-    const after = await (
-      await fetch(`${BASE}/api/audit/login-log?days=7`, { headers: { Cookie: cookie2 } })
-    ).json();
-    ok('log survives restart', after.stats && after.stats.total >= 1, `total=${after.stats?.total}`);
+    ok('log survives restart', readLogLines().some((e) => e.type === 'login' && e.ok === true), `status=${relogin.status}`);
   } finally {
     try {
       child.kill('SIGTERM');

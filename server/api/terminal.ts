@@ -1,5 +1,5 @@
 /**
- * 终端模块（TerminalApp 数据源）：ttyd 子进程生命周期管理（启动 / 退避重试 / WSL 清理）
+ * 终端模块：ttyd 子进程生命周期管理（启动 / 退避重试 / WSL 清理）
  * 与零依赖代理（token HTTP 转发 + WS 裸 TCP 管道升级转发）。
  * 从 server.js 原样搬移（原 661-743、1077-1124 行）；
  * shutdown 所需的清理能力封装为 stopTerminal() / cleanupSync() 供入口调用。

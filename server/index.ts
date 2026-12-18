@@ -6,12 +6,10 @@
  *  - config.js        配置加载（.env，唯一配置来源）
  *  - lib/http.js      HTTP 基础工具
  *  - lib/auth.js      JWT 鉴权
- *  - api/metrics.js   指标采集（MonitorApp / DockerApp）
+ *  - api/metrics.js   指标采集（MonitorApp）
  *  - api/printer.js   打印机采集
- *  - api/terminal.js  终端 ttyd 代理（TerminalApp）
- *  - api/runner.js    脚本任务（RunnerApp）
- *  - api/blog.js      博客构建触发（BlogApp）
- *  - api/chat.js      Hermes 聊天代理（ImcolinApp）
+ *  - api/terminal.js  终端 ttyd 代理（ttyd 后端服务）
+ *  - api/chat.js      Hermes 聊天代理（ChatApp）
  *  - api/fs.js        文件管理（FinderApp / EditorApp）
  *  - api/drafts.js    编辑器草稿缓存（EditorApp）
  *  - static.js        静态资源服务
@@ -28,14 +26,11 @@ import { send } from './lib/http';
 import { state, startCollectTimers } from './api/metrics';
 import { startPrinterTimer, startPrinterHistoryTimer } from './api/printer';
 import { startTerminal, stopTerminal, cleanupSync as terminalCleanupSync } from './api/terminal';
-import { stopRunnerJob } from './api/runner';
-import blog = require('./api/blog');
 import { startAudit, flushPending } from './api/audit';
 import { startDrafts } from './api/drafts';
 import { stopArchiveJob, cleanupSync as archiveCleanupSync } from './api/archive';
 import { startMounts } from './api/mounts';
 import { route, handleUpgrade } from './router';
-import { startTimeSync } from './api/time';
 import type { Req, Res } from './types';
 
 /** 兼容 strict 下 catch(unknown)：保持原 (x && x.field) || x 的取值语义 */
@@ -81,8 +76,6 @@ server.listen(cfg.port, cfg.host, () => {
 startCollectTimers();
 startPrinterTimer(state);
 startPrinterHistoryTimer();
-// NTP 校时：仅影响 Clock 应用的时间源，失败只 warn，不影响其他接口
-startTimeSync();
 // 登录审计：建目录 + 清理过期日文件；失败只 warn（日志不可写时登录照常，只是没有审计记录）
 try {
   startAudit();
@@ -128,14 +121,12 @@ function onAsyncCrash(origin: string, err: unknown): void {
 process.on('uncaughtException', (e) => onAsyncCrash('uncaughtException', e));
 process.on('unhandledRejection', (e) => onAsyncCrash('unhandledRejection', e));
 
-/** 退出前清理 ttyd / runner / 归档子进程（systemd stop / Ctrl-C） */
+/** 退出前清理 ttyd / 归档子进程（systemd stop / Ctrl-C） */
 let shuttingDown = false;
 function shutdown(): void {
   if (shuttingDown) return;
   shuttingDown = true;
   stopTerminal();
-  if (stopRunnerJob()) { /* 任务已 SIGTERM */ }
-  if (blog.stopJob()) { /* 构建已 SIGTERM */ }
   if (stopArchiveJob()) { /* 归档任务已终止 */ }
   process.exit(0);
 }
@@ -143,8 +134,6 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 process.on('exit', () => {
   terminalCleanupSync();
-  try { stopRunnerJob(); } catch { /* 已退出忽略 */ }
-  try { blog.stopJob(); } catch { /* 已退出忽略 */ }
   // 归档：同步杀子进程 + 清理 .wdpart-* 半成品（异步来不及）
   try { archiveCleanupSync(); } catch { /* 已退出忽略 */ }
   // 审计日志：把 401 去重窗口里未落盘的计数同步写出（异步队列此时已来不及）

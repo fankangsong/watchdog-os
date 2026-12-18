@@ -1,12 +1,12 @@
 /**
- * 登录审计日志（AuditApp 数据源）：记录与登录相关的操作（登录成功 / 失败、登出、
+ * 登录审计日志：记录与登录相关的操作（登录成功 / 失败、登出、
  * 受保护接口 401 未授权访问），按本地日期分文件落盘为 JSONL，并支持按范围读取、
  * 聚合统计与 CSV 导出。
  *
  * 设计要点（为什么这么写）：
  *  - 写入与认证解耦：所有 log* 调用都是 fire-and-forget，落盘失败只 [warn] 一次，
  *    绝不能因为「日志写不了」把登录流程搞挂（与 ttyd 后台模块同一条原则）。
- *  - 401 去重：前端页面级共享轮询（monitorPoll / dockerPoll / printerPoll）在会话失效后
+ *  - 401 去重：前端页面级共享轮询（monitorPoll / printerPoll）在会话失效后
  *    会每 5s 持续 401，逐条落盘会瞬间打爆磁盘、淹没真实撞库信号。策略：同 IP + 同路径
  *    在 LOGIN_LOG_401_DEDUPE_SEC 窗口内合并为一条（count 记次数），窗口结束 / 读取前 /
  *    进程退出前落盘。登录失败**不合并**——每次尝试都是独立事实。
@@ -647,40 +647,4 @@ function buildCsv(params: AuditQuery): string {
   return `\uFEFF${[head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
-/** /api/audit/* 子路由（鉴权由上层 router.js 统一完成） */
-function auditRoute(req: Req, res: Res, p: string, url: URL): void {
-  if (req.method !== 'GET') return send(res, 404, { error: 'not found' });
-  const params = parseQuery(url);
-  if (p === '/api/audit/login-log') {
-    // 未启用是「信息性」状态，返回 200 + enabled:false，便于前端区分「未开启」与「服务异常」
-    if (!cfg.audit.enabled) {
-      return send(res, 200, {
-        enabled: false,
-        error: 'Login audit disabled',
-        entries: [],
-        stats: buildStats([], { threshold: cfg.audit.bruteThreshold, windowMs: 0 }),
-        meta: {
-          retentionDays: cfg.audit.retentionDays,
-          days: params.days,
-          limit: params.limit,
-          truncated: false,
-          dir: '',
-          generatedAt: Date.now(),
-          bruteWindowMinutes: cfg.audit.bruteWindowMinutes,
-          bruteThreshold: cfg.audit.bruteThreshold,
-        },
-      });
-    }
-    return send(res, 200, buildPayload(params));
-  }
-  if (p === '/api/audit/login-log.csv') {
-    if (!cfg.audit.enabled) return send(res, 503, { error: 'Login audit disabled' });
-    return send(res, 200, buildCsv(params), {
-      'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="login-log-${dayKey(Date.now())}.csv"`,
-    });
-  }
-  return send(res, 404, { error: 'not found' });
-}
-
-export { auditRoute, startAudit, flushPending, logLogin, logLogout, logUnauthorized, auditDir };
+export { startAudit, flushPending, logLogin, logLogout, logUnauthorized, auditDir };

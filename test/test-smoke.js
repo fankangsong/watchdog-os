@@ -32,8 +32,6 @@ async function req(path, opts = {}, cookies = '') {
   check('首页返回 SPA 入口(200)', r.status === 200 && r.body.includes('id="root"'), `status=${r.status}`);
   r = await req('/api/metrics');
   check('metrics 未授权 401', r.status === 401, `status=${r.status}`);
-  r = await req('/api/docker');
-  check('docker 未授权 401', r.status === 401, `status=${r.status}`);
 
   // 会话探测接口：公开且恒 200（前端登录页用它判定鉴权态）。
   // 若改回用受保护接口探测，未登录访客每次打开登录页都会产生一条 401 审计记录。

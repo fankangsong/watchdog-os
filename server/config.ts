@@ -23,28 +23,6 @@ export interface TerminalConfig {
 }
 
 /** Runner：远程触发脚本任务配置 */
-export interface RunnerConfig {
-  enabled: boolean;
-  scriptPath: string;
-  shell: string;
-  maxLogBytes: number;
-}
-
-/** Blog：static-gallary-generator 构建触发配置 */
-export interface BlogConfig {
-  enabled: boolean;
-  scriptPath: string;
-  shell: string;
-  maxLogBytes: number;
-}
-
-/** 时间源（Clock 应用）配置 */
-export interface TimeConfig {
-  timeZone: string;
-  ntpHost: string;
-  ntpEnabled: boolean;
-}
-
 /** 登录审计日志配置 */
 export interface AuditConfig {
   enabled: boolean;
@@ -134,9 +112,6 @@ export interface AppConfig {
   processInterval: number;
   processTopN: number;
   terminal: TerminalConfig;
-  runner: RunnerConfig;
-  blog: BlogConfig;
-  time: TimeConfig;
   audit: AuditConfig;
   drafts: DraftsConfig;
   archive: ArchiveConfig;
@@ -254,30 +229,6 @@ const cfg: AppConfig = {
     ttydArgs: envJsonArray('TTYD_ARGS', ['bash']), // 要运行的 shell 及参数
     cwd: envStr('TTYD_CWD', ''), // 终端启动工作目录；留空 = 用户主目录（支持 ~ 前缀）
     wsl: envBool('TTYD_WSL', false), // Windows 下经 WSL 运行 Linux 版 ttyd
-  },
-
-  /* Runner：远程触发脚本任务。scriptPath 只接受服务端配置，客户端不可传路径 */
-  runner: {
-    enabled: envBool('RUNNER_ENABLED', false),
-    scriptPath: envStr('RUNNER_SCRIPT', ''), // 启用时必配：脚本绝对路径
-    shell: envStr('RUNNER_SHELL', 'bash'), // Linux 服务器默认 bash
-    maxLogBytes: envInt('RUNNER_MAX_LOG_BYTES', 5 * 1024 * 1024), // 超过则归档为 .old
-  },
-
-  /* Blog：static-gallary-generator 构建触发（复用 Runner 引擎，日志独立落 data/blog.log）。scriptPath 只接受服务端配置 */
-  blog: {
-    enabled: envBool('BLOG_ENABLED', true),
-    scriptPath: envStr('BLOG_SCRIPT', '~/workspace/static-gallary-generator/build.sh'), // 支持 ~ 前缀（引擎内展开为用户主目录）
-    shell: envStr('BLOG_SHELL', 'bash'),
-    maxLogBytes: envInt('BLOG_MAX_LOG_BYTES', 5 * 1024 * 1024), // 超过则归档为 .old
-  },
-
-  /* 时间源（Clock 应用）：服务端向 NTP 校时后返回权威 UTC 时间戳，前端按显式时区渲染。
-     ntpEnabled=false 时完全不发网络请求，回退系统时间（测试 / 离线部署用）。 */
-  time: {
-    timeZone: envStr('TIME_ZONE', 'Asia/Shanghai'), // IANA 时区，非法时回退 Asia/Shanghai
-    ntpHost: envStr('NTP_HOST', 'pool.ntp.org'),
-    ntpEnabled: envBool('NTP_ENABLED', true),
   },
 
   /* 登录审计日志：登录成功/失败、登出、受保护接口 401 按本地日期分文件落盘（JSONL） */

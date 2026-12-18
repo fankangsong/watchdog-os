@@ -368,7 +368,6 @@ body.chat-page {
   .wd-chat-toolbar, .wd-chat-toolbar-newdel { gap: 5px; }
   .wd-chat-toolbar { padding: 0 5px; }
   .wd-chat-toolbar-sep { display: none; }
-  #btn-tool-new, #btn-tool-del { min-width: 0; padding-left: 7px; padding-right: 7px; }
   #btn-model, #btn-effort { font-size: 11px; padding-left: 6px; padding-right: 6px; }
 }
 

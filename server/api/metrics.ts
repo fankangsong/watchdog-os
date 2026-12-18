@@ -1,5 +1,5 @@
 /**
- * 指标采集模块（MonitorApp / DockerApp 数据源）：
+ * 指标采集模块（MonitorApp 数据源）：
  * CPU / 内存 / 温度 / 磁盘 / Docker / 进程采集 + 局域网/公网 IP + state 快照。
  * 从 server.js 原样搬移（原 267-634 行）；原文件顶部的立即执行采样改为
  * startCollectTimers() 由入口显式启动，其余函数体不变。

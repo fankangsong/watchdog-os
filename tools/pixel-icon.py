@@ -7,8 +7,7 @@
       同时输出 8x PNG 预览（含棋盘格透明底），用于自检迭代。
 
 产物：
-  web/assets/icons/terminal.svg   32x32, viewBox="0 0 32 32", crispEdges, 仅 <path>
-  web/assets/icons/chat.svg       同上
+  web/assets/icons/chat.svg       32x32, viewBox="0 0 32 32", crispEdges, 仅 <path>
   web/assets/icons/docker.svg     同上
   web/assets/icons/runner.svg     同上（窗口 + 绿色圆形播放徽章 + 日志行 + 进度条）
   web/assets/icons/blog.svg       同上（窗口 + 白纸文本行 + 铅笔）
@@ -150,7 +149,7 @@ ICON_DIR = os.path.join(ROOT, 'web', 'assets', 'icons')
 PREVIEW_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'preview')
 
 # ---------------------------------------------------------------- 调色板
-# 沿用现有 terminal.svg / chat.svg 的取色，保证换图后桌面整体色调不跳。
+# 沿用现有 chat.svg 的取色，保证换图后桌面整体色调不跳。
 PALETTE = {
     '.': None,          # 透明
     # --- 终端 ---

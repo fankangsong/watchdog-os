@@ -25,7 +25,7 @@ export interface SharedPoll<T> {
   getSnapshot: () => SharedPollState<T>;
   setPaused: (paused: boolean) => void;
   setIntervalMs: (ms: number) => void;
-  /** 立即刷新一次（暂停 / 无订阅者 / 已停止时为 no-op，对齐旧 usePolling 行为） */
+  /** 立即刷新一次（暂停 / 无订阅者 / 已停止时为 no-op） */
   reload: () => void;
 }
 

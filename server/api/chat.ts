@@ -1,5 +1,5 @@
 /**
- * Hermes 聊天代理模块（ImcolinApp 数据源）：OpenAI 兼容 API 转发（/api/chat/*）。
+ * Hermes 聊天代理模块（ChatApp 数据源）：OpenAI 兼容 API 转发（/api/chat/*）。
  * 从 server.js 原样搬移（原 1126-1216 行），函数体不变。
  */
 'use strict';

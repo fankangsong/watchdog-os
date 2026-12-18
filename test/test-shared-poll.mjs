@@ -6,7 +6,7 @@
         暂停停请求、恢复立即拉一次；改间隔立即生效；
      3. 401（会话失效）停止轮询，重新订阅（重登）后自动重启；
      4. 慢接口不叠加请求；快照引用稳定；reload 语义（暂停中 / 无订阅者时 no-op）；
-     5. polls.ts 接线：monitor/docker/printer 各自命中正确的端点。 */
+     5. polls.ts 接线：monitor/printer 各自命中正确的端点。 */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -287,17 +287,15 @@ const IV = 250; // 测试用轮询间隔（createSharedPoll 下限 200ms）
     ok('reload 无订阅者时 no-op', net.count(U) === afterUn, `${afterUn} → ${net.count(U)}`);
   }
 
-  /* 9. polls.ts 接线：三个单例各自命中正确端点（订阅即首拉） */
+  /* 9. polls.ts 接线：两个单例各自命中正确端点（订阅即首拉） */
   {
     const net = mockFetch({
       './api/metrics': { body: { host: { hostname: 'h' } } },
       './api/processes': { body: { available: true, list: [] } },
-      './api/docker': { body: { available: true, containers: [] } },
       './api/printer': { body: { available: true, printers: [] } },
     });
     const polls = await freshPolls();
     const unM = polls.monitorPoll.subscribe(() => {});
-    const unD = polls.dockerPoll.subscribe(() => {});
     const unP = polls.printerPoll.subscribe(() => {});
     await sleep(150);
     const urls = net.urls().filter((u) => !/\/x\d+b?$/.test(u)); // 排除前几个用例的遗留轮询
@@ -305,7 +303,6 @@ const IV = 250; // 测试用轮询间隔（createSharedPoll 下限 200ms）
       'polls.ts 端点接线',
       urls.includes('./api/metrics') &&
         urls.includes('./api/processes') &&
-        urls.includes('./api/docker') &&
         urls.includes('./api/printer'),
       urls.join(', ')
     );
@@ -316,7 +313,6 @@ const IV = 250; // 测试用轮询间隔（createSharedPoll 下限 200ms）
       JSON.stringify(Object.keys(snap.data ?? {}))
     );
     unM();
-    unD();
     unP();
   }
 

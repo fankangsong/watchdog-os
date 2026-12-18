@@ -4,7 +4,7 @@
 
 ## 项目概述
 
-**watchdog-os** 是一个系统探针监控应用（Classicy 桌面版），用于采集并展示服务器的 CPU / 内存 / 交换分区 / 硬件温度 / 磁盘使用率 / Docker 容器 / 进程列表等指标。
+**watchdog-os** 是一个系统探针监控应用（Classicy 桌面版），用于采集并展示服务器的 CPU / 内存 / 交换分区 / 硬件温度 / 磁盘使用率 / 进程列表等指标；桌面另含文件管理器、文本编辑器、打印机、财务账本、HEIC 转换器与 AI 聊天代理。
 
 - 版本：2.0.0，许可证：MIT
 - 前端：React 19 + TypeScript + Vite，桌面 UI 基于 Classicy（规范见下节）
@@ -30,9 +30,8 @@ npm run secret:rotate                 # 生成新 JWT_SECRET 并写回 .env（--
 node scripts/check-commit-env.mjs     # 提交前检查 .env 中的值 / 硬编码密钥（.githooks/pre-commit 自动调用）
 node test/test-fs-api.js            # 文件管理 API 冒烟测试（自起自停 server 子进程）
 node test/test-mounts-api.js        # 网络挂载 API 冒烟测试（SMB/WebDAV 连接 CRUD、鉴权、密码隔离、输入校验；不执行真实 mount）
-node test/test-runner-api.js        # Runner API 冒烟测试（自起自停 server 子进程，无 bash 时跳过）
 node test/test-archive-api.js        # 压缩/解压 API 冒烟测试（NDJSON 进度流、Zip Slip、并发单槽、abort 清理、压缩↔解压往返）
-node test/test-audit-log-api.js      # 登录审计 API 冒烟测试（临时 LOGIN_LOG_DIR：埋点/脱敏/401 去重/统计/CSV/保留期清理）
+node test/test-audit-log-api.js      # 登录审计埋点冒烟测试（临时 LOGIN_LOG_DIR：埋点/脱敏/401 去重/保留期清理）
 node test/test-chat-api.js          # Hermes 聊天代理 API 冒烟测试（自起 mock 上游）
 node test/test-chat-sessions-api.js # Hermes 会话 API 冒烟测试
 node test/test-terminal-ws.js [port]# 终端链路验证（直连 ttyd 端口：/token、WS 握手、ttyd 帧协议、输入回显；零依赖，默认 7681）
@@ -121,9 +120,9 @@ node --import tsx server/index.ts
 
 > **新增配置项的规矩**：在 `server/config.ts` 里用 `envStr` / `envInt` / `envBool` / `envJsonArray` / `envClampedInt` 声明（不要裸写 `process.env.X`，否则空串与非法值会静默污染配置），并同步更新 `.env.example`（当前仓库无 `config.example.json`，不必新建）。
 
-Runner（脚本任务构建）：由 `RUNNER_ENABLED` / `RUNNER_SCRIPT` / `RUNNER_SHELL` / `RUNNER_MAX_LOG_BYTES` 控制，`RUNNER_SCRIPT` 为必配的脚本绝对路径且只接受服务端配置（客户端不可传路径）；日志写 `data/runner.log`（超过 `RUNNER_MAX_LOG_BYTES` 归档为 `.old`）。
 
-登录审计日志：`server/api/audit.ts` 把登录成功/失败、登出、受保护接口 401 按**本地日期**分文件写 `~/.watchdog-os/login-log/YYYY-MM-DD.jsonl`，保留 `LOGIN_LOG_RETENTION_DAYS` 天（启动时 + 跨天首次写入时清理）。三条硬约束：① 只记请求元信息，**绝不记录密码 / 哈希 / Cookie / Authorization**；② 写入 fire-and-forget，落盘失败只 `[warn]`，不得影响登录结果；③ 同 IP + 同路径 401 在 `LOGIN_LOG_401_DEDUPE_SEC` 窗口内合并为一条（登录失败不合并），否则前端页面级轮询在会话失效后会把日志刷爆并淹没真实撞墙信号。审查入口是桌面应用 `Audit Log`（`web/apps/AuditApp.tsx`，数据源 `GET /api/audit/login-log`，导出 `GET /api/audit/login-log.csv`）。完整字段、统计口径与异常判定见 `docs/login-audit-log.md`。
+
+登录审计日志：`server/api/audit.ts` 把登录成功/失败、登出、受保护接口 401 按**本地日期**分文件写 `~/.watchdog-os/login-log/YYYY-MM-DD.jsonl`，保留 `LOGIN_LOG_RETENTION_DAYS` 天（启动时 + 跨天首次写入时清理）。三条硬约束：① 只记请求元信息，**绝不记录密码 / 哈希 / Cookie / Authorization**；② 写入 fire-and-forget，落盘失败只 `[warn]`，不得影响登录结果；③ 同 IP + 同路径 401 在 `LOGIN_LOG_401_DEDUPE_SEC` 窗口内合并为一条（登录失败不合并），否则前端页面级轮询在会话失效后会把日志刷爆并淹没真实撞墙信号。前端审计查看应用已移除；审计写入与清理仍在，读取接口 `/api/audit/*` 已移除。完整字段、统计口径与异常判定见 `docs/login-audit-log.md`。
 
 编辑器草稿（`server/api/drafts.ts` + `server/lib/drafts.ts`）：编辑中的未保存内容自动缓存到 `~/.watchdog-os/drafts/`（`DRAFT_DIR` 可覆盖），**不写 data.json**——正文最大 2MB，而 `saveUserData` 每次整体重读 + 重写 + 全量常驻内存，打字期每 2s 一次的写入会把偏好文件反复刷盘，且没有按条淘汰 / 过期的能力。每个草稿是一个自描述文件：`WDDRAFT/1\n{JSON 头}\n正文原文`，**不维护独立索引**——单文件让元数据与正文同生共死，配合「临时文件 + rename」原子写，崩溃最多残留 `.tmp`（启动清理）；列表只短读前 16KB 头部，正文一个字节都不读。API（全部先过 `checkAuth`）：`GET /api/drafts`（列表 + 源文件 `disk` 状态，不含正文）/ `GET /api/drafts/:id`（含正文）/ `PUT /api/drafts?path=&baseMtime=`（body 为 UTF-8 原文，>2MB 413）/ `DELETE ?path=`（幂等）/ `DELETE /:id` / `DELETE`（全部丢弃）。写 / 删走全局串行链（保证「保存成功后删」不会被在途写覆盖），读不进链。路径只作 sha1 键（win32 小写归一），**从不拼进文件名**，故无穿越面；**不校验 `FS_ROOTS`**（该 API 不读写目标路径，限制它只会让收窄根目录后的历史草稿删不掉）。容量：单份 2MB、`DRAFT_MAX_ENTRIES` 条、`DRAFT_RETENTION_DAYS` 天，启动时强制清理 + 每次写后节流 10 分钟清理。前端调度在 `web/common/stores/editorDraft.ts`（2s 防抖 / 15s 不饿死 / 单飞合并 / 同内容去重 / 先写后删 / 失败暂停不刷请求），恢复**只由用户显式选择**（窗口首次打开提醒一次 + File > Restore Draft…），不自动载入。
 
@@ -131,17 +130,17 @@ Runner（脚本任务构建）：由 `RUNNER_ENABLED` / `RUNNER_SCRIPT` / `RUNNE
 
 - **无默认口令**：`PASSWORD` 未配置时进程直接退出（内置默认口令会让「以为改了配置」的部署直接暴露在局域网）。
 - **只认 Cookie**：`checkAuth` 仅从 HttpOnly 会话 Cookie 取令牌，**不接受** `Authorization: Bearer` / `x-auth-token`（令牌不应脱离浏览器使用）。脚本化调用请从 `/api/login` 的 `Set-Cookie` 取 `name=value` 段放到 `Cookie` 头。
-- **会话探测走专用公开接口 `/api/auth/check`**（`server/router.ts` 公开段 + `web/api/index.ts` 的 `probeAuth`）：恒 `200 { authenticated: boolean }`，不产生 401、不写审计、不返回主机名（匿名面不扩大——它只回答「你自己带来的 Cookie 是否有效」）。**不要**再拿 `/api/metrics` 之类受保护接口当探测：登录页访客每次打开都会落一条 `unauthorized` 审计（把「自己刷新页面」混进撞库信号），且已登录时白拉整份 metrics 响应体（含 history / processes / docker / printer）。探测在响应异常 / 网络异常时按「已登录」处理，交由后续接口自然报错。
+- **会话探测走专用公开接口 `/api/auth/check`**（`server/router.ts` 公开段 + `web/api/index.ts` 的 `probeAuth`）：恒 `200 { authenticated: boolean }`，不产生 401、不写审计、不返回主机名（匿名面不扩大——它只回答「你自己带来的 Cookie 是否有效」）。**不要**再拿 `/api/metrics` 之类受保护接口当探测：登录页访客每次打开都会落一条 `unauthorized` 审计（把「自己刷新页面」混进撞库信号），且已登录时白拉整份 metrics 响应体（含 history / processes / printer）。探测在响应异常 / 网络异常时按「已登录」处理，交由后续接口自然报错。
 - **令牌不回传**：`/api/login` 响应体只有 `{ ok, expiresIn }`，token 仅存在于 `Set-Cookie`；Cookie 属性为 `Path=BASE; HttpOnly; SameSite=Lax` + 按策略追加的 `Secure`。
 - **记住密码 = 长期 token + 设备绑定**：勾选后签发 `REMEMBER_EXPIRES_IN`（默认 7 天）的 token，payload 含 `sub`（用户名）、`dfp`（设备指纹摘要）、`pwd`（密码因子摘要）、`rmb:true`；**绝不写入明文密码**（JWT 只是 base64url 编码，拿到 token 即可解码）。设备 ID 由前端 `web/utils/device.ts` 生成并写入 JS 可读 Cookie `sp_did`（localStorage `wd-device-id` 为权威源，跨登出保留），`deviceDigest(req)`（`server/lib/auth.ts`）从 `sp_did` 经 `HMAC-SHA256(JWT_SECRET)` 派生摘要——**登录签发与 `checkAuth` 必须共用此函数**，否则字节级不一致会导致 7 天免登失效。仅当 token 带 `dfp` 时 `checkAuth` 才校验设备，故普通 token 与只传 `{password}` 的老客户端完全兼容。无 `sp_did` 却勾选记住密码 → 400 + 审计 `missing-device`。设备绑定防的是「token 被单独拷到另一台机器」；`sp_did` 是 JS 可读的，会话不可吊销的取舍依旧成立。前端 `ensureDeviceCookie()` 必须在 `main.tsx` 首屏渲染前**同步**调用（不能放 useEffect），否则持有 remember token 的用户首次 `probeAuth()` 会被误判未登录。
 - **WS 来源校验**：终端 WS 升级在鉴权之后额外校验 `Origin`（缺 `Origin` 放行以兼容 curl / 脚本；跨站来源一律拒绝）。反向代理或跨协议访问时显式配置 `PUBLIC_ORIGIN`（逗号分隔多域名）。**升级被拒时返回明确 HTTP 状态（401/403/503）而非静默断开**——静默 destroy 会被反代翻成 502 Bad Gateway，把「Origin 不匹配」掩盖成“连接失败”，是排障第一手线索；浏览器 Network 面板可直接看到被拒的状态码
 - **签名校验固定 HS256**：`verifyJwt` 不读取 `header.alg`（`alg:none` 与 RS256→HS256 混淆攻击因此不成立），签名用 `timingSafeEqual` 常数时间比较，`exp` 必须为有限数字。
 - **会话不可吊销**（已知取舍）：`/api/logout` 只清 Cookie，服务端无会话表，泄露的 token 在 `JWT_EXPIRES_IN` 内始终有效。缩短有效期是当前唯一的缓解手段。
-- **登录审计不成为新的泄露面**：审计记录只含时间 / 事件类型 / 结果 / IP / UA / 路径 / 状态码 / 耗时，**永不写入密码、密码哈希、JWT、Cookie 值**（`test/test-audit-log-api.js` 有对应断言）；`/api/audit/*` 与其它接口一样先过 `checkAuth`（只认 Cookie），客户端不能传路径参数；CSV 导出对 `= + - @` 开头的值加 `'` 前缀防公式注入。
+- **登录审计不成为新的泄露面**：审计记录只含时间 / 事件类型 / 结果 / IP / UA / 路径 / 状态码 / 耗时，**永不写入密码、密码哈希、JWT、Cookie 值**（`test/test-audit-log-api.js` 有对应断言）；审计写入在服务端完成；历史读取接口与 CSV 导出已随前端审计应用一并移除。
 - **登出必须幂等**：`/api/logout` 刻意**不要求有效会话**，恒返回 `200` 并清 `Set-Cookie`（`Max-Age=0`）。若像普通接口那样先鉴权，过期 Cookie 就永远清不掉——浏览器每次轮询都 401，用户被卡在「桌面 ↔ 401」之间。仅在会话有效时写审计（避免未授权登出伪造日志）。
 - **退出登录必须两端同时收口**（`web/common/session.ts`）：① 服务端清 Cookie；② 前端删除与会话相关的 localStorage（`classicyDesktopState` / `classicyStorage` / `classicyStorage:seq` / `srv-editor-recent` / `watchdog-chat-*`，纯外观偏好保留），再置一次性 `wd-signed-out` 标记并 `location.replace` 整页重载（只有重载才能清掉模块级单例里的上一会话数据）。**任一接口 401 走同一条路径**（`api.ts` 的 `unauthorized()` 统一通知，App 启动探测 `probeAuth()` 例外——它走 `/api/auth/check` 恒 200，本就产生不了 401；这个豁免必须保留，否则「未登录」会被当成「会话失效」形成 401↔重载死循环）。
 - **401 绝不再发 `/api/logout`**：会话失效时应用只调 `onLogout()`（= `endSession`）。曾经的写法（MonitorApp / FinderApp / FinderBrowser / EditorApp / ConverterApp 各自 `await logout()` 再登出）会让一次 401 主动清掉仍在有效期内的 Cookie，把「一个过期请求」放大成「整轮接口 401 雪崩」，并在审计里写入并非用户主动的 logout 记录。只有苹果菜单 Sign Out 才 POST `/api/logout`（浏览器实测可断言：清掉 Cookie 让 `metrics` 变 401 后，网络面板里**没有** logout 请求，而点 Sign Out 恰好一次）。
-- **轮询 store 的新订阅会清掉上一会话的 401**（`sharedPoll.ts`）：`monitorPoll` / `dockerPoll` / `printerPoll` 是模块级单例，`error` 会跨登录切换残留；若不清，组件挂载即读到旧的 `Unauthorized` 并立刻触发登出（表现为「刚登录就被踢出 / 登录后自动调用一次 logout」）。
+- **轮询 store 的新订阅会清掉上一会话的 401**（`sharedPoll.ts`）：`monitorPoll` / `printerPoll` 是模块级单例，`error` 会跨登录切换残留；若不清，组件挂载即读到旧的 `Unauthorized` 并立刻触发登出（表现为「刚登录就被踢出 / 登录后自动调用一次 logout」）。
 - ⚠️ **桌面持久化菜单项没有处理函数**：桌面状态会把菜单序列化进 localStorage，而函数无法序列化——刷新后残留的 `Sign Out` 项只有 `{ id, title }`，点击无反应。因此 `Desktop.tsx` 的 `AppleMenuLogoutItem` **每次挂载都先剔除同 id 旧项再用新的 `onClickFunc` 重建**，不能写成「已存在就跳过」。（持久化机制见 [design guide](docs/classicy-design-guide.md) §7）
 - ✅ **终端端口的网络隔离（已评估，当前接受）**：ttyd 以 `-i 127.0.0.1` 启动，只监听回环地址（实测确认，不绑 `0.0.0.0`），且对外只暴露面板端口、经反向代理 /端口转发访问。**走面板的 WS 路径必须先过 JWT 校验**（实测：无 Cookie / 伪造 `Authorization` / 伪造 `x-auth-token` 一律被拒，正确 Cookie 才升级），因此互联网与局域网攻击者都无法触达终端。
 - ⚠️ **已知风险（已评估为可接受，暂缓修复）**：ttyd 未配置 `-c` 凭据时，**直连 `127.0.0.1:<ttydPort>/ws` 连 token 都不需要**即可握手成功（ttyd 1.7.7 实测：无凭据 `GET /token` 返回 `{"token":""}`，`/ws` 直接 `101 Switching Protocols`）——即本机进程可绕过面板口令取得终端 shell。当前部署为**单机单用户**，无本机恶意进程、面板自身也不存在可利用的 SSRF（`/api/fs/*` 有允许根白名单、`/api/chat/*` 目标地址写死在服务端配置），故判定为可接受。
@@ -161,16 +160,16 @@ config.js # 配置加载（.env，唯一来源）+ basePath 规范化
 router.js # API 路由分发与 WS 升级处理
 static.js # 静态资源服务（只服务 dist/：serveIndex 返回 SPA 入口，dist 缺失时 503 提示构建）
 lib/ # http.js 基础工具 / auth.js JWT 鉴权 / userdata.js 用户数据文件（~/.watchdog-os/data.json）读写 / drafts.js 草稿文件存储（~/.watchdog-os/drafts）
-api/ # metrics / printer / terminal / runner / chat / fs / archive（压缩/解压）/ drafts（编辑器草稿缓存）/ audit（登录审计：JSONL 落盘 + 统计 + CSV）
+api/ # metrics / printer / terminal / chat / fs / archive（压缩/解压）/ drafts（编辑器草稿缓存）/ audit（登录审计：JSONL 落盘）
 web/ # React 前端源码（按职责分层，见下方「前端目录与命名约定」）
 main.tsx # Vite 入口：初始化视口 / 设备 Cookie，挂载 App，注册 PWA
 framework/ # 框架：App（鉴权路由）、BootScreen、LoginApp、PreAuthShell
 desktop/ # 桌面：Desktop（ClassicyDesktop 根 + Apple 菜单接线 + 各应用挂载）
-apps/ # 应用：各 *App.tsx 桌面窗口（Monitor / Docker / Imcolin / Terminal / Finder(Files) / Editor / Runner / Printer / Chat / Converter / Audit / Disk / Ledger / Clock）与 FinderBrowser
-components/ # 组件：应用专属业务组件（AuditPanels / AuditTrendChart、Ledger*Tab / LedgerCharts、Monitor 各 Panel、DockerTable、DiskPanel 等）
+apps/ # 应用：各 *App.tsx 桌面窗口（Monitor / Finder(Files) / Editor / Printer / Chat / Converter / Ledger）与 FinderBrowser
+components/ # 组件：应用专属业务组件（Ledger*Tab / LedgerCharts、Monitor 各 Panel 等）
 ui/ # 公共组件：跨应用复用 UI（CodeEditor、MarkdownPreview、DocxPreview、PrintDialog、ArchiveDialog、Gauge、HistoryChart）
-common/ # 公共代码：hooks/（useAppOpen、usePolling）、stores/（偏好与草稿）、bridges/（跨应用联动）、session.ts、polls.ts、sharedPoll.ts
-api/ # API 调用：index.ts 封装后端接口（getTerminalToken、/api/fs/*、/api/prefs/*、/api/drafts/*、/api/audit/* 等）
+common/ # 公共代码：hooks/（useAppOpen）、stores/（偏好与草稿）、bridges/（跨应用联动）、session.ts、polls.ts、sharedPoll.ts
+api/ # API 调用：index.ts 封装后端接口（/api/fs/*、/api/prefs/*、/api/drafts/* 等）
 utils/ # 函数和工具库：format、fontStacks、clipboard、imageLoader、device、pwa、quitMenuItem、responsive（断点层）
 assets/ # 静态资源：fonts/、icons/
 styles.css # 自绘控件样式（当前 main.tsx 未引入）
@@ -210,7 +209,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 - 其它行为不变：`reconcile` 用 `FS_ROOTS` 真实树整树替换内存数据（`SEED_DEPTH=2`）、`onChange` 回放 `mkdir`/`write`/`rmdir`（`meta`/`load` 不回放，重启以磁盘为准）、单目录失败降级空壳
 - 后端 `/api/fs/*` 由自研 Files、Converter、Editor、drafts 等共用，勿删
 
-### 终端模块（TerminalApp + ttyd）
+### 终端模块（ttyd 后端服务）
 
 - `server/index.ts` 启动时按 `terminal` 配置节 spawn ttyd 子进程（仅监听 127.0.0.1），收到 SIGTERM/SIGINT 时先 SIGTERM 清理子进程；ttyd 启动失败（未安装 / 端口被占用等）不会禁用终端，而是透传其 stderr 诊断信息并按 5s→60s 退避自动重试（主服务不受影响）
 - **ttyd 启动与主服务硬解耦**（曾出现「ttyd 起不来，其他接口全 500」的误判）：`server.listen()` 先于一切后台模块，`terminal.startTerminal()` 延后一个 tick 并包 try/catch；另有进程级兜底——`uncaughtException` / `unhandledRejection` 打印堆栈后保持服务（60s 内连续崩溃 ≥10 次才退出交 systemd 重启），`server.on('error')` 对 EADDRINUSE 给出可操作的报错（含清理命令）而非裸堆栈。结论：ttyd 不可用时只有 `/api/terminal/*` 返回 503，其余接口必须照常 200
@@ -220,25 +219,16 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 - `terminal.cwd`（`TTYD_CWD`）：ttyd 子进程的工作目录（终端启动后的默认路径）。留空 = 用户主目录；支持 `~` / `~/xxx`，相对路径按服务进程 cwd 解析。目录不存在或不是目录时 `[warn]` 并回退主目录（否则 spawn ENOENT 会进入无限退避重试）。WSL 模式下目录在 WSL 内解析：留空或 `~` 用 `$HOME`，配置值 `cd` 失败同样回退 `$HOME`
 - `terminal.ttydArgs`：传给 ttyd 的要运行 shell 及参数，默认 `["bash"]`。⚠️ **坑**：ttyd 继承的是 systemd 的最小 PATH 且 `bash` 非登录 shell 不加载用户 profile，导致用户自行安装的命令（如 mise 管理的 `pi`、`~/.local/bin` 等）在 Dashboard 终端里「command not found」。服务器（tkp）上已改为 `TTYD_ARGS=["zsh","-l"]`（在远端 `.env` 配置，同步脚本不上传 `.env`，不会回退），使终端与 ssh 登录环境一致（交互式登录 zsh 会加载 `~/.zshrc`，含 `eval "$(mise activate zsh)"`）
 - 鉴权：`/api/terminal/token`（HTTP 转发 ttyd /token）与 `/api/terminal/ws`（upgrade 裸 TCP 管道转发到 ttyd /ws）均先走 `checkAuth` JWT 校验（只认 Cookie），再判启用状态（401 优先于 503）；WS 升级在鉴权之后额外校验 `Origin`（见「会话鉴权安全约定」）。`503 Terminal disabled` 表示配置未启用，`503 Terminal unavailable` 表示 ttyd 进程未就绪（前端会显示浮层并每 5s 自动重连）
-- 前端 `web/apps/TerminalApp.tsx`：xterm.js（@xterm/xterm + @xterm/addon-fit）直连代理后的 WebSocket，实现 ttyd 二进制帧协议（服务端首字节 `0` 输出 / `1` 标题；客户端 `0` 输入 / `1` resize + 首条 JSON 认证消息）。握手必须声明子协议 `tty`（`new WebSocket(url, 'tty')`），1.6.x / 1.7.x 均要求，否则连接会被立即关闭（黑屏无输出）
-- **多窗口（File > New Window，⌘N）**：`TerminalApp` 为外壳（窗口注册表 `extraWins` + 应用级偏好/About/Help/Settings + File/Font 菜单），`TerminalWindow` 为每窗口组件（独立 xterm 实例 + ttyd WS 连接 + 会话，互不干扰；ttyd 每条 WS 各拉起一个 shell）。⚠️ 次窗一律**条件渲染**（按照 [design guide](docs/classicy-design-guide.md) §2 的窗口注册语义，常驻渲染的次窗在 app 重开时会随 store 一起弹出抢焦点——勿改回「常驻渲染树 + Open/Focus」模式）；窗口 id `terminal-win-N` 单调递增不复用，避免与 store 残留记录相撞。⌘N 与 Copy/Paste 同模式：菜单项标 `nativeShortcut`（仅 macOS 展示字形），由各窗终端的 `attachCustomKeyEventHandler` 拦截（Windows/Linux 的 Ctrl+N 是 readline「下一行」，不绑定）。应用级注册只能在外壳做一次：`useClassicyHelpMenu` 卸载即删整个 app 的帮助项，每窗口重复注册会互相删。偏好（字号/字体/复制粘贴开关）为应用级，改 Font 菜单/Settings 会同步更新所有已开窗口的 xterm 选项（不重建终端、不断连）
-- **WS 握手失败必须可见**：`ws.onerror` / `onclose`（未经 open 的关闭）与 `connect()` 的其余异常都会 `setError` 弹出浮层并接入 5s 自动重连——历史上只打 console，界面停在「只闪光标、无法输入、无任何反馈」；被替换/清理的连接（设置变更重建终端）不误报。ttyd 1.6.x 无凭据时 `/token` 返回 `{"token":""}`，URL 带空 token 不影响 1.6.x 握手（1.7.x 同样放行）
+- 前端终端应用已移除；`/api/terminal/token` 与 `/api/terminal/ws` 后端代理与 ttyd 生命周期管理仍保留，供其它客户端或后续需要时接入
+- ttyd 客户端帧协议：服务端首字节 `0` 输出 / `1` 标题；客户端 `0` 输入 / `1` resize + 首条 JSON 认证消息。WS 握手必须声明子协议 `tty`，1.6.x / 1.7.x 均要求
 - WS 代理为裸 TCP 管道（`net.connect` 改写请求行后双向 pipe），不实现 WS 帧编解码；修改升级逻辑时保持 Cookie / `Authorization` / `x-auth-token` 均不外传给 ttyd、对端 socket 对称销毁
-
-### Runner（脚本任务构建，RunnerApp + `/api/runner/*`）
-
-- 后端 `server/index.ts` 以 `spawn(shell, [脚本名])`（cwd 为脚本所在目录；用相对名 + cwd 而非绝对路径，兼容 Windows Git Bash 的 POSIX 路径限制）执行服务端配置的脚本（生产为 running_page 的 `build.sh`），stdout/stderr 合并落盘 `data/runner.log`，构建开始写分隔头、结束写 `[exit code N]`；同时只允许一个任务（内存单槽锁，重复触发 409），`SIGINT/SIGTERM/exit` 时对运行中任务 SIGTERM
-- API（统一 `checkAuth`，401 优先）：`POST /api/runner/start`（立即返回不阻塞；未启用 503 `Runner disabled`、重复 409、脚本不存在 400）、`GET /api/runner/status?lines=N`（信息性接口，未启用也 200 返回 `enabled:false`；含 running/job/last 摘要与日志尾部，lines 上限 2000）、`POST /api/runner/stop`（SIGTERM 中断，空闲 409）
-- 安全约定：脚本路径只来自服务端配置（`.env` 的 `RUNNER_SCRIPT`），客户端不可传路径；能触发 = 能登录（与终端/文件管理同级鉴权）
-- 前端 `RunnerApp`：状态区（Idle/Running/上次结果）+ Build/Stop 按钮 + 等宽日志区；轮询间隔运行中 2s、空闲 10s，新日志自动滚底
-- ⚠️ `build.sh` 含 `git push` 与 COS 上传等真实发布动作，Windows 本机验证 UI 时不要点击 Build
 
 ### 轮询架构（页面级共享轮询：web/common/sharedPoll.ts + web/common/polls.ts）
 
-- **背景（docs/tasks.md 已修复的问题）**：`/api/metrics`、`/api/processes`、`/api/docker`、`/api/printer` 的轮询原挂在各 App 组件内（`usePolling`），生命周期受 classicy 窗口 / 应用开关影响（「APP 退出就不再轮询」）；且 MonitorApp / DockerApp 的源码注释对「窗口关闭后是否续轮」各说不一，属于未验证的臆断。现收敛为**模块级单例 store**，与 `favoritesStore` 同一模式（模块状态 + `useSyncExternalStore` 订阅），生命周期等同页面
+- **背景（docs/tasks.md 已修复的问题）**：`/api/metrics`、`/api/processes`、`/api/printer` 的轮询原挂在各 App 组件内，生命周期受 classicy 窗口 / 应用开关影响（「APP 退出就不再轮询」）。现收敛为**模块级单例 store**，与 `favoritesStore` 同一模式（模块状态 + `useSyncExternalStore` 订阅），生命周期等同页面
 - `createSharedPoll(fetcher, { intervalMs })`（sharedPoll.ts）：订阅即启动并立即首拉；**最后一个订阅者退出不停止**（退出 App / 关闭窗口 / 组件卸载均不中断，重开即有最新数据）；`setPaused` 暂停（停定时器、保留数据，Resume 恢复并立即拉一次）；`setIntervalMs` 改间隔（重启定时器并立即拉一次）；`reload()` 立即刷新（暂停中 no-op）；慢接口保护（上一次未返回则跳过本轮，不叠加请求）；快照对象无变更时引用稳定（`useSyncExternalStore` 契约）
 - **401 自愈**：轮询抓到 `Unauthorized` 即停止（避免 401 风暴）并记入 `error`（各 App 的 401 → 登出逻辑不变）；重新登录后桌面重建、新订阅进来自动重置并重启
-- `web/common/polls.ts` 单例：`monitorPoll`（metrics + processes 合并为一次轮询内的顺序两个请求，同一节奏）、`dockerPoll`、`printerPoll`；RunnerApp 的构建状态轮询保持组件级 `usePolling`（手动触发型界面，退出即停无妨）
+- `web/common/polls.ts` 单例：`monitorPoll`（metrics + processes 合并为一次轮询内的顺序两个请求，同一节奏）、`printerPoll`
 - 回归测试 `node test/test-shared-poll.mjs`（零订阅者续轮 / 立即首拉 / 暂停恢复 / 改间隔 / 401 停止与重启 / 慢接口防叠加 / 快照稳定性 / reload 语义 / 端点接线）
 - **应用 / 窗口生命周期以 [design guide](docs/classicy-design-guide.md) §2 为准**：`ClassicyApp` 仅在 open 时渲染其窗口子树；共享 store 的生命周期等同页面，不依赖窗口 / 应用开关。
 
@@ -298,13 +288,6 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
 - 图标为自绘 `web/assets/icons/converter.svg`（双照片 + 箭头，`?no-inline` 引入）；自绘样式 `sp-conv-` 前缀在 `styles.css`。
 - 注：HEIC 可含多图（连拍/实况深度图），只转换主图；上传受 `/api/fs/upload` 50MB 上限约束（iPhone 照片一般 2-5MB，无虞）
 
-### 时间（ClockApp + `/api/time`：NTP 校时表盘）
-
-- 解决「每次手动同步时间、时区不对」：服务端 `server/api/time.ts` 用 Node 内置 `dgram` 做轻量 NTP 客户端（RFC5905，首字节 `0x1B`，t1~t4 算 offset/delay），启动即异步首校、成功每 5 分钟重校、失败 1 分钟重试并保留上次偏差（从未成功则回退系统时间，source=`system`）。配置 `TIME_ZONE`（默认 Asia/Shanghai）/ `NTP_HOST`（默认 pool.ntp.org）/ `NTP_ENABLED`（默认 true，测试可关网络）
-- `GET /api/time` 为**公开接口**（非敏感，不写审计）：返回 `{ nowMs: Date.now()+offset, timeZone, source, offsetMs, delayMs, stratum, syncedAt }`；`index.js` 在 listen 后调 `startTimeSync()`，失败只 warn，不影响其他接口
-- 前端 `ClockApp.tsx`：用「请求前 `sentAt` / 响应后 `receivedAt` / `rtt`」算 `offset = nowMs + rtt/2 - receivedAt`（NTP 式单边估算），之后 `Date.now()+offset` 驱动 200ms 走时——**秒针按秒跳动**（不做毫秒插值，与数字秒数同步跳变），分/时针随秒缓动；每 60s 自动重同步，失败沿用上次 offset 不跳回本地时间。数字与日期用 `Intl.DateTimeFormat` **显式 timeZone** 渲染，不受浏览器时区影响；应用内可切常见 IANA 时区（默认取服务器时区）。样式 `sp-clock-` 前缀，图标 `clock.svg`（`tools/pixel-icon.py` 的 `build_clock()` 生成）
-- 回归测试 `node test/test-time-api.js`（NTP_ENABLED=false 关网络，断言公开可取 / 字段 / 时间前进 / 时区合法），11 项
-
 ### 响应式断点（web/utils/responsive.ts）
 
 - **三档断点**：`layoutForWidth` 是纯函数：`<768px` → `mobile`、`768~1024px` → `tablet`、`>1024px` → `desktop`。结果写入 `<html data-wd-layout>`，`main.tsx` 在 `createRoot` 前调 `initViewport()` 保证首帧档位正确；`useViewport()` 是 `matchMedia` 单例订阅，只在跨断点时重渲染。**不要在组件里各自监听 resize**。
@@ -330,7 +313,7 @@ run.sh # Linux systemd 服务管理入口（保持项目根，不在 scripts/ �
    - 外代多会改写 `Host` 头，watchdog 的 `originAllowed()` 按 Host 推导同源白名单，匹配不上浏览器 `Origin` → 升级被拒（返回 403）。**修复：`.env` 的 `PUBLIC_ORIGIN` 显式加入外部访问域名（逗号分隔多域名）后 `./run.sh restart`**；
    - 判别技巧：不带 `Origin` 头的脚本请求走外代能 101、带则失败，即可锁定是 Origin 校验而非代理本身。
 10. **桌面上的 `Finder.app` 图标（`Macintosh HD`）现在是有意保留的**：它是 Classicy 自带文件管理器的磁盘入口，已恢复接入宿主机文件系统（见「内置 Finder / hostFsAdapter」一节），与自研 Files（`srv-finder.app`）图标并存。不要再用 `RemoveClassicySampleFinderIcon` 运行时移除它；排查桌面图标时仍可用 `document.querySelectorAll('.classicyDesktopIcon')` 读 DOM 上的 `id`（即 appId）确认归属。
-11. ⚠️ **次窗口显隐遵循框架的窗口注册语义**（见 [design guide](docs/classicy-design-guide.md) §2 / §7）：`ClassicyWindow` **挂载即自发 dispatch `ClassicyWindowOpen`**，且 app 被打开时会把该 app 所有 store 窗口的 `closed` 置 false。因此「常驻渲染树 + dispatch Open/Focus 控制显隐」的模式（Finder 收藏夹窗 `fm-favorites`、Chat 会话窗 `chat-sessions` 现用此法）在每次打开 app 时次窗会一并可见并抢焦点。**新应用需要隐藏次窗时一律用条件渲染**（`{open && <ClassicyWindow … onCloseFunc={() => setOpen(false)}>`，TerminalApp 快捷键窗模式）——挂载自注册会自动入 store 并聚焦，无需手动 Open/Focus 双发。既有的 Finder/Chat 两个常驻次窗受同一机制影响，修复前先确认产品侧是否可接受。
+11. ⚠️ **次窗口显隐遵循框架的窗口注册语义**（见 [design guide](docs/classicy-design-guide.md) §2 / §7）：`ClassicyWindow` **挂载即自发 dispatch `ClassicyWindowOpen`**，且 app 被打开时会把该 app 所有 store 窗口的 `closed` 置 false。因此「常驻渲染树 + dispatch Open/Focus 控制显隐」的模式（Finder 收藏夹窗 `fm-favorites`、Chat 会话窗 `chat-sessions` 现用此法）在每次打开 app 时次窗会一并可见并抢焦点。**新应用需要隐藏次窗时一律用条件渲染**（`{open && <ClassicyWindow … onCloseFunc={() => setOpen(false)}>`）——挂载自注册会自动入 store 并聚焦，无需手动 Open/Focus 双发。既有的 Finder/Chat 两个常驻次窗受同一机制影响，修复前先确认产品侧是否可接受。
 
 ## 菜单规范
 
@@ -397,7 +380,6 @@ const appMenu: ClassicyMenuItem[] = useMemo(
 - 压缩 / 解压 API：`node test/test-archive-api.js` 全部 PASS（79 项：鉴权/能力探测与 503 降级/NDJSON 帧合法与百分比单调/默认同名子目录与 ` 2` 去重/顶层目录上提/tar.gz/空归档/目标非空 409 与 overwrite/Zip Slip 四种形态/并发 409 BUSY/abort 取消后无 `.wdpart-*` 残留且槽已释放/压缩↔解压往返内容一致/非法 body；`pickTool` 四种 via→二进制映射与缺工具返回 null、zip 命令以 `-r` 开头、`unzip -O` 按能力开关、spawnOpts 的 UTF-8 locale/LANGUAGE 清空（Windows 上该两条 SKIP）、压缩→解压中文名不变形、Windows 风格（FAT host）zip 中文名不变形、空归档不再被 unzip 的退出码 1 判失败；工具缺失的用例打印 SKIP 属正常）
 - 文件管理 API：`node test/test-fs-api.js` 全部 PASS（鉴权/列表/读写/新建文件/上传/复制/收藏（含 `~/.watchdog-os/data.json` 落盘位置断言）/越权防护等 30 项）。
 - PWA：`node test/test-pwa.js` 全部 PASS（自起 server，`BASE_PATH=/tkp`，覆盖 manifest 字段/相对 scope/SW 占位符替换/图标尺寸/缓存头/穿越防护；未先 `npm run build` 时 SKIP）
-- Runner API：`node test/test-runner-api.js` 全部 PASS（成功/失败/stop/409/401/400/503 等 22 项；无 bash 环境显示 SKIP 属正常）。
 - 用户偏好 API：`node test/test-prefs-api.js` 全部 PASS（41 项：401/默认读取/单字段 PUT/合并语义/布尔与类型化字段白名单/字号范围/400/GET 回传真实落盘路径/落盘 `~/.watchdog-os/data.json`/editor 与 finder 作用域互不破坏、均不被 favorites 写覆盖；测试前后快照恢复真实 data.json，零残留）。
 - 编辑器草稿 API：`node test/test-drafts-api.js` 全部 PASS（51 项：401/空列表/写入与 id=sha1(路径)/列表不含正文/正文逐字节往返/大小写与 `./` 归一/含 `%` 的路径只解码一次/非法路径 400/2MB 413/幂等删除/坏文件跳过/`disk` 状态/并发原子性/落盘格式/重启清理保留期 + 条数 + 残留 `.tmp`；全程 `DRAFT_DIR` 指向临时目录，不触碰真实 `~/.watchdog-os`）。
 - 自动草稿调度器：`node test/test-editor-draft.mjs` 全部 PASS（18 项：防抖合并 / maxWait 不饿死 / 单飞 + 尾随 / 同内容去重 / 切文件先写旧 / flush 排空 / 失败上报一次且不刷请求 / 恢复清错误态 / 先写后删 / 异常原样上抛 / dispose 停请求；优先 esbuild，缺失时退回 Node 22+ 类型擦除）。
@@ -406,10 +388,10 @@ const appMenu: ClassicyMenuItem[] = useMemo(
 - Files 偏好 store：`node test/test-finder-prefs-store.mjs` 全部 PASS（26 项：侧栏默认展开 + 隐藏文件默认关闭且未设置不写盘 / 服务端值生效 / 切换落盘且同值去重 / 加载在途本地胜出并补推 / GET 失败保持默认 / PUT 失败不回滚 UI 且下次重试成功 / showHiddenFiles 落盘与侧栏偏好互不覆盖）。
 - 页面级共享轮询：`node test/test-shared-poll.mjs` 全部 PASS（16 项：零订阅者续轮 / 订阅即首拉 / 暂停恢复 / 改间隔 / 401 停止与重登重启 / 慢接口防叠加 / 快照引用稳定 / reload 语义 / polls.ts 端点接线）。
 - 退出登录收尾：`node test/test-session-store.mjs` 全部 PASS（11 项：会话相关 storage 清理且保留纯外观偏好 / 并发 401 只导航一次 / `wd-signed-out` 一次性标记 / 401 与主动退出同路径 / storage 被禁仍完成收尾；优先直接 import `.ts`，旧 Node 回退 esbuild）。
-- 登录审计：`node test/test-audit-log-api.js` 全部 PASS（28 项：登录成功/失败/坏 body/登出落盘、日志不含凭据、401 去重合并、审计接口 401、统计与筛选、CSV 的 BOM/表头/不受 limit 限制、疑似暴力破解命中、保留期清理、重启后可读；临时 `LOGIN_LOG_DIR`，零残留）。
+- 登录审计：`node test/test-audit-log-api.js` 验证埋点写盘（登录成功/失败/坏 body/登出落盘、日志不含凭据、401 去重合并、保留期清理；临时 `LOGIN_LOG_DIR`，零残留）。读取/统计/CSV 接口已移除，相关断言随之删除。
 - 用量 Dashboard：`node test/test-usage-api.js` 全部 PASS（13 项：401 / 503 未启用 / key 未配置 503 / 200 转发透传 / 上游 401→502 / key 留空时经 USAGE_ENV_FILE 读取 hermes 配置并作为上游 key / BigModel 账户报告 200 且国内站用原始 API Key 认证 / `/api/usage/zai` 已下线 404；自起 mock 上游）。
 - 移动外壳：`node test/test-mobile-shell.mjs` 全部 PASS（36 项：三档断点边界含 iPad 分屏 320/507 / 首页图标过滤（classicy 内置 app、废纸篓、hidden、inApplications:false）/ 同名项去重且 app 优先 / 打开动作 event 优先 / 首页可见性只看未关闭窗口 / 返回首页窗口枚举 / 主窗口选择；优先直接 import `.ts`，旧 Node 回退 esbuild）。
 - 会话鉴权：`$env:PASSWORD='<密码>'; node test/test-smoke.js` 全部 PASS（31 项，含 Cookie 属性、`Secure` 的 auto 策略、响应体不含 token、请求头不通鉴权、畸形 Cookie 返回 401）。
 - 桌面图标：改桌面应用（新增/改名/换图标）或触碰 `Desktop.tsx` 的图标清理逻辑后，用浏览器实测 `document.querySelectorAll('.classicyDesktopIcon')` 的数量与 `id`（`id` 即 appId），确认没有多余图标（如框架示例的 `Finder.app.shortcut`）。
-- Terminal 多窗口：改 `TerminalApp.tsx` 后用真实浏览器实测「File > New Window 开多窗 → 各窗独立输入互不串扰（对比各窗 `.xterm-rows` 回显）→ 关窗释放」。零依赖 CDP 探针要点：桌面图标 DOM id 为 `<appId>.shortcut`（如 `srv-terminal.app.shortcut`）；窗口 DOM id 为 `<appId>_<windowId>`；headless Chrome 需 `--single-process --no-zygote --no-sandbox --disable-dev-shm-usage` 且用 `Page.navigate`（初始 URL 参数不生效）；⌘N 分支仅 macOS 生效，Linux 无头验证需先 `Emulation.setUserAgentOverride`（platform=MacIntel）再合成 metaKey+N keydown。
+- [已移除 Terminal 前端应用] 历史验证要点（ttyd 后端仍保留）：「File > New Window 开多窗 → 各窗独立输入互不串扰（对比各窗 `.xterm-rows` 回显）→ 关窗释放」。零依赖 CDP 探针要点：桌面图标 DOM id 为 `<appId>.shortcut`（如 `srv-terminal.app.shortcut`）；窗口 DOM id 为 `<appId>_<windowId>`；headless Chrome 需 `--single-process --no-zygote --no-sandbox --disable-dev-shm-usage` 且用 `Page.navigate`（初始 URL 参数不生效）；⌘N 分支仅 macOS 生效，Linux 无头验证需先 `Emulation.setUserAgentOverride`（platform=MacIntel）再合成 metaKey+N keydown。
 - HEIC 转换器（Converter）：heic-to 的 WASM 解码依赖 blob Worker，**Node 冒烟测不了，必须真实浏览器**。一次性验证法（Playwright，用完 `npm uninstall -D playwright`，勿入库）：`npm i -D playwright && npx playwright install chromium`，起服务（`PASSWORD/JWT_SECRET/PORT/FS_ROOTS=<样本目录>`，注意项目 `.env` 的 `BASE_PATH` 会生效，基址要带子路径），无头 Chromium 走「登录 → 双击桌面图标开 Converter → 双击根目录行进样本目录 → Shift 连选 HEIC 行 → Convert… → 等状态栏 Converted N」，然后断言磁盘产物（解析 JPEG SOF 帧宽高；含 EXIF 方向用例）。样本可用 pillow-heif 生成（`venv + pip install pillow-heif`，`register_heif_opener()` 后才能 `save('.heic')`）。

@@ -344,11 +344,9 @@
 
     const setButtons = () => {
       const sel = selectedSession();
-      for (const id of ["#btn-delete", "#btn-tool-del"]) {
-        const b = $(id);
-        b.disabled = !sel;
-        b.title = sel ? `Delete “${sel.title || sel.id}”` : "Select A Session To Delete";
-      }
+      const b = $("#btn-delete");
+      b.disabled = !sel;
+      b.title = sel ? `Delete “${sel.title || sel.id}”` : "Select A Session To Delete";
     };
 
     if (S.sessionsLoading) {
@@ -1105,7 +1103,6 @@
   $("#btn-tool-new").addEventListener("click", newSession);
   const del = () => { const s = selectedSession(); if (s) requestDelete(s); };
   $("#btn-delete").addEventListener("click", del);
-  $("#btn-tool-del").addEventListener("click", del);
   $("#btn-toggle-side").addEventListener("click", toggleSidebar);
   $("#btn-send").addEventListener("click", send);
   $("#btn-stop").addEventListener("click", stop);

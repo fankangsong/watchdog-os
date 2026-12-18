@@ -29,8 +29,24 @@
     <div class="app-bar">
       <span class="app-node">zsh · tmux 3.5a · spark.local</span>
       <span class="sp"></span>
-      <button class="ghost" type="button" id="btn-clear">Clear</button>
+
+      <div class="bar-wrap search-wrap">
+        <button class="ghost" type="button" id="btn-search" aria-haspopup="dialog" aria-expanded="false" aria-controls="search-pop">Search</button>
+        <div class="pop-panel search-pop" id="search-pop" role="dialog" aria-label="Find in screen" hidden>
+          <div class="search-bar">
+            <input type="text" id="search-input" placeholder="Find in screen…" aria-label="Find in screen" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <button class="ghost" type="button" id="search-find">Find</button>
+            <button class="ghost nav" type="button" id="search-prev" aria-label="Previous match" title="Previous match"><svg width="9" height="6" viewBox="0 0 9 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M4 0h1v1H4zM3 1h3v1H3zM2 2h5v1H2zM1 3h7v1H1zM0 4h9v1H0z"/></svg></button>
+            <button class="ghost nav" type="button" id="search-next" aria-label="Next match" title="Next match"><svg width="9" height="6" viewBox="0 0 9 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M0 1h9v1H0zM1 2h7v1H1zM2 3h5v1H2zM3 4h3v1H3zM4 5h1v1H4z"/></svg></button>
+          </div>
+          <div class="search-meta" id="search-count" aria-live="polite">Type to find text on the screen.</div>
+        </div>
+      </div>
+
       <button class="ghost demo-btn" type="button" id="btn-demo" aria-haspopup="menu" aria-expanded="false">Demo<i class="pop-tri" aria-hidden="true"></i></button>
+
+      <button class="ghost demo-btn" type="button" id="btn-settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-window">Settings<i class="pop-tri" aria-hidden="true"></i></button>
+
       <label class="check night-check"><input type="checkbox" id="night-toggle"> Night</label>
     </div>
 
@@ -54,7 +70,6 @@
         </div>
         <div class="sess-actions">
           <button class="ghost" type="button" id="btn-new">New</button>
-          <button class="ghost" type="button" id="btn-search">Search</button>
         </div>
         <div class="sess-grip" id="sess-grip" title="Drag to resize the session column" aria-hidden="true"></div>
       </div>
@@ -103,6 +118,7 @@
     <div class="statusbar">
       <span class="conn"><i class="dot" aria-hidden="true"></i><span class="word">connected</span></span>
       <span class="sp"></span>
+      <span class="linecount" id="term-linecount" aria-live="polite">7 lines</span>
       <span class="figclip"><span class="figures" id="term-figures">80×24 · tmux 3.5a · utf-8</span></span>
       <span><a href="index.html">← All demos</a></span>
     </div>
@@ -110,8 +126,63 @@
   </div>
 </div>
 
+<div class="window settings-window front" id="settings-window" role="dialog" aria-labelledby="settings-title" hidden>
+  <div class="titlebar">
+    <button class="tbox close" type="button" aria-label="Close settings" title="Close"></button>
+    <div class="stripe"></div>
+    <div class="title" id="settings-title">Terminal Settings</div>
+    <div class="stripe"></div>
+  </div>
+  <div class="win-frame">
+    <div class="set-body">
+      <div class="set-row">
+        <span class="set-name">Font size</span>
+        <span class="stepper" role="group" aria-label="Font size">
+          <button class="ghost" type="button" id="set-size-down" aria-label="Smaller text">−</button>
+          <span class="step-val" id="set-size-num">12 px</span>
+          <button class="ghost" type="button" id="set-size-up" aria-label="Larger text">+</button>
+        </span>
+      </div>
+      <div class="set-row">
+        <label class="set-name" for="set-font">Font</label>
+        <select class="set-select" id="set-font">
+          <option value="meslo">Meslo (default)</option>
+          <option value="monaco">Monaco</option>
+          <option value="menlo">Menlo</option>
+          <option value="consolas">Consolas</option>
+          <option value="courier">Courier New</option>
+        </select>
+      </div>
+      <div class="set-row">
+        <span class="set-name">Copy on select</span>
+        <label class="check"><input type="checkbox" id="set-copy"> Copy selected text</label>
+      </div>
+      <div class="set-row">
+        <span class="set-name">Cursor colour</span>
+        <span class="set-cursor" id="set-cursor" role="group" aria-label="Cursor colour">
+          <button class="ghost sw-white on" type="button" data-color="#ffffff" aria-label="White cursor" aria-pressed="true" title="White"></button>
+          <button class="ghost sw-green" type="button" data-color="#33cc66" aria-label="Green cursor" aria-pressed="false" title="Green"></button>
+          <button class="ghost sw-amber" type="button" data-color="#ffcc33" aria-label="Amber cursor" aria-pressed="false" title="Amber"></button>
+          <button class="ghost sw-cyan" type="button" data-color="#66ccff" aria-label="Cyan cursor" aria-pressed="false" title="Cyan"></button>
+        </span>
+      </div>
+      <div class="set-row">
+        <span class="set-name">Scroll bar</span>
+        <label class="check"><input type="checkbox" id="set-scrollbar"> Show bar on the screen</label>
+      </div>
+      <div class="set-row">
+        <span class="set-name">Motion</span>
+        <label class="check"><input type="checkbox" id="set-motion"> Reduce animation</label>
+      </div>
+    </div>
+    <div class="set-foot">
+      <button class="ghost" type="button" id="set-reset">Reset</button>
+      <button class="ghost default" type="button" id="set-done">Done</button>
+    </div>
+  </div>
+</div>
+
 <div class="dropdown" id="menu-demo" role="menu" hidden></div>
-<div class="dropdown" id="menu-sessions" role="menu" hidden></div>
 <p class="term-hint" id="term-hint">Type <code>help</code> in the screen, or use the Demo menu to reach the states a static page cannot get into by itself.</p>
 
 <script src="platinum/menu.js"></script>

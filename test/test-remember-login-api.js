@@ -107,7 +107,7 @@ function readLogLines() {
   child.on('exit', (code) => { if (exited === null) exited = code; });
   try {
     ok('server health', await waitHealth());
-    const probe = await fetch(`${BASE}/api/audit/login-log`);
+    const probe = await fetch(`${BASE}/api/metrics`);
     if (exited !== null || probe.status !== 401) {
       throw new Error(`端口 ${PORT} 上的服务不是本次实例（child exit=${exited}, probe=${probe.status}）`);
     }

@@ -8,21 +8,13 @@ import {
 import type { ClassicyStore } from '@classicy/classicy';
 import { logout } from '../api';
 import { HostFsLazyLoader } from '../common/bridges/hostFsAdapter';
-import { MonitorApp } from '../apps/MonitorApp';
-import { DockerApp } from '../apps/DockerApp';
-import { ImcolinApp } from '../apps/ImcolinApp';
-import { TerminalApp } from '../apps/TerminalApp';
-import { FinderApp } from '../apps/FinderApp';
-import { EditorApp } from '../apps/EditorApp';
-import { RunnerApp } from '../apps/RunnerApp';
-import { BlogApp } from '../apps/BlogApp';
-import { PrinterApp } from '../apps/PrinterApp';
-import { ChatApp } from '../apps/ChatApp';
-import { ConverterApp } from '../apps/ConverterApp';
-import { AuditApp } from '../apps/AuditApp';
-import { DiskApp } from '../apps/DiskApp';
-import { LedgerApp } from '../apps/LedgerApp';
-import { ClockApp } from '../apps/ClockApp';
+import { MonitorApp } from '../apps/monitor';
+import { FinderApp } from '../apps/finder';
+import { EditorApp } from '../apps/editor';
+import { PrinterApp } from '../apps/printer';
+import { ChatApp } from '../apps/chat';
+import { ConverterApp } from '../apps/converter';
+import { LedgerApp } from '../apps/ledger';
 
 const APPLE_MENU_LOGOUT_ID = 'sp-menu-logout';
 
@@ -86,7 +78,7 @@ function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
   return null;
 }
 
-// 桌面：系统监控 / Docker / imcolin.fan / 终端 / Files（文件管理器）/ 文本编辑器 / Runner / Blog / 打印机 / 聊天 / HEIC 转换器 / 登录审计 / 磁盘容量 / 时间（NTP 校时表盘）
+// 桌面：系统监控 / Finder（文件管理器）/ 文本编辑器 / 打印机 / 聊天 / HEIC 转换器 / 财务账本
 export function Desktop({ onLogout }: { onLogout: () => void }) {
   return (
     <ClassicyAppManagerProvider
@@ -102,19 +94,11 @@ export function Desktop({ onLogout }: { onLogout: () => void }) {
         <HostFsLazyLoader />
         <FinderApp onLogout={onLogout} />
         <MonitorApp onLogout={onLogout} />
-        <DockerApp onLogout={onLogout} />
-        <ImcolinApp />
-        <TerminalApp onLogout={onLogout} />
         <EditorApp onLogout={onLogout} />
-        <RunnerApp onLogout={onLogout} />
-        <BlogApp onLogout={onLogout} />
         <PrinterApp onLogout={onLogout} />
         <ChatApp onLogout={onLogout} />
         <ConverterApp onLogout={onLogout} />
-        <AuditApp onLogout={onLogout} />
-        <DiskApp onLogout={onLogout} />
         <LedgerApp onLogout={onLogout} />
-        <ClockApp />
       </ClassicyDesktop>
       <SystemMenuExtras onLogout={onLogout} />
     </ClassicyAppManagerProvider>

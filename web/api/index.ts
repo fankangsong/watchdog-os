@@ -12,27 +12,6 @@ export async function fetchHealth(): Promise<HealthInfo> {
   return r.json() as Promise<HealthInfo>;
 }
 
-/**
- * 服务端权威时间（公开接口，无需登录）。
- * nowMs 已含服务端 NTP 偏差修正；前端用请求往返时间估算客户端与服务器的时钟差，
- * 再用 Date.now()+offset 驱动界面，避免客户端时钟 / 时区不准导致显示错误。
- */
-export interface ServerTime {
-  nowMs: number;
-  timeZone: string;
-  source: 'ntp' | 'system';
-  offsetMs: number;
-  delayMs: number | null;
-  stratum: number | null;
-  syncedAt: string | null;
-}
-
-export async function fetchServerTime(): Promise<ServerTime> {
-  const r = await fetch('./api/time');
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json() as Promise<ServerTime>;
-}
-
 export class Unauthorized extends Error {
   constructor() {
     super('Unauthorized');
@@ -131,52 +110,8 @@ export interface Processes {
   error?: string;
 }
 
-export interface DockerContainer {
-  name: string;
-  image: string;
-  status: string;
-  state: string;
-  cpu: string;
-  mem: string;
-  memPct: string;
-  net: string;
-  block: string;
-  pids: string;
-}
-
-export interface DockerState {
-  available: boolean;
-  containers: DockerContainer[];
-  error?: string;
-}
-
 export const fetchMetrics = () => request<Metrics>('./api/metrics');
 export const fetchProcesses = () => request<Processes>('./api/processes');
-export const fetchDocker = () => request<DockerState>('./api/docker');
-
-/** 获取终端（ttyd）访问令牌；503 + Terminal disabled 表示后端未启用终端功能 */
-export async function getTerminalToken(): Promise<string> {
-  const r = await fetch('./api/terminal/token');
-  if (r.status === 401) throw unauthorized();
-  if (r.status === 503) {
-    const data = (await r.json().catch(() => null)) as { error?: string; detail?: string } | null;
-    if (data?.error === 'Terminal disabled') throw new Error('Terminal disabled');
-    // 后端已启用终端，但 ttyd 进程未就绪（未安装/端口冲突/重试中）
-    throw new TerminalUnavailable(data?.detail || data?.error || 'ttyd 未运行');
-  }
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const data = (await r.json()) as { token?: string };
-  // ttyd 1.7+ 返回 { token }，旧版返回纯文本 token
-  return data.token ?? (data as unknown as string);
-}
-
-/** 终端暂时不可用（ttyd 未就绪），与“未启用”区分，可由用户重试 */
-export class TerminalUnavailable extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'TerminalUnavailable';
-  }
-}
 
 export interface LoginResult {
   ok: boolean;
@@ -608,55 +543,6 @@ export function fsCompress(
 ): { promise: Promise<ArchiveResult>; abort: () => void } {
   return archiveStream('./api/fs/archive/compress', { paths, format, dest, name }, onProgress);
 }
-
-/* ---------- Runner（脚本任务触发，如 running_page build.sh）---------- */
-
-/** /api/runner/status 返回的 job：运行中 exitCode/finishedAt 为 null */
-export interface RunnerJob {
-  id: string;
-  startedAt: number;
-  script?: string;
-  exitCode?: number | null;
-  finishedAt?: number | null;
-}
-
-/** 最近一次结束的任务摘要 */
-export interface RunnerLast {
-  id: string;
-  startedAt: number;
-  finishedAt: number;
-  exitCode: number | null;
-  failed: boolean;
-  durationMs: number;
-}
-
-export interface RunnerStatus {
-  enabled: boolean;
-  script: string;
-  running: boolean;
-  job: RunnerJob | null;
-  last: RunnerLast | null;
-  log: string;
-}
-
-export const fetchRunnerStatus = () =>
-  request<RunnerStatus>('./api/runner/status?lines=400');
-
-export const startRunnerBuild = () =>
-  request<{ ok: true; jobId: string; startedAt: number }>('./api/runner/start', { method: 'POST' });
-
-export const stopRunnerBuild = () =>
-  request<{ ok: true; job: RunnerJob | null }>('./api/runner/stop', { method: 'POST' });
-
-/* ---------- Blog（static-gallary-generator 构建，复用 Runner 引擎响应结构）---------- */
-
-export const fetchBlogStatus = () => request<RunnerStatus>('./api/blog/status?lines=400');
-
-export const startBlogBuild = () =>
-  request<{ ok: true; jobId: string; startedAt: number }>('./api/blog/start', { method: 'POST' });
-
-export const stopBlogBuild = () =>
-  request<{ ok: true; job: RunnerJob | null }>('./api/blog/stop', { method: 'POST' });
 
 /* ---------- Printer（CUPS 打印机与任务监控）---------- */
 
@@ -1369,150 +1255,6 @@ async function fetchUsage<T>(path: string): Promise<UsageResult<T>> {
 
 export const fetchDeepseekUsage = () => fetchUsage<DeepseekBalance>('./api/usage/deepseek');
 export const fetchBigmodelUsage = () => fetchUsage<BigmodelBalance>('./api/usage/bigmodel');
-
-/* ---------- 登录审计日志（/api/audit/*，AuditApp）---------- */
-
-export type AuditEventType = 'login' | 'logout' | 'unauthorized';
-export type AuditTypeFilter = 'all' | AuditEventType;
-export type AuditResultFilter = 'all' | 'success' | 'failure';
-
-/** 一条审计事件（服务端 JSONL 一行的读取视图；字段全部容错，缺失即空） */
-export interface AuditEvent {
-  /** 事件时间（ms） */
-  t: number;
-  type: AuditEventType;
-  ok: boolean;
-  /** 失败原因：bad-password / bad-body / unauthorized / logout / ok */
-  reason: string;
-  /** 客户端 IP（反代下取 X-Forwarded-For 首段） */
-  ip: string;
-  /** 直连地址（未过代理时为同一值） */
-  remoteIp: string;
-  ua: string;
-  path: string;
-  status: number;
-  durationMs?: number;
-  /** 401 去重窗口内合并的次数（登录事件恒为 1） */
-  count: number;
-  /** 合并窗口内最后一次出现时间（登录事件与 t 相同） */
-  lastSeen: number;
-}
-
-export interface AuditSource {
-  ip: string;
-  total: number;
-  failures: number;
-  firstSeen: number;
-  lastSeen: number;
-}
-
-export interface AuditBruteForce {
-  ip: string;
-  /** 窗口内命中次数 */
-  count: number;
-  firstSeen: number;
-  lastSeen: number;
-}
-
-export interface AuditNewSource {
-  ip: string;
-  firstSeen: number;
-}
-
-export interface AuditStats {
-  total: number;
-  success: number;
-  failures: number;
-  /** 失败率（百分比，一位小数） */
-  failureRate: number;
-  unauthorized: number;
-  sources: number;
-  byDay: Array<{ day: string; success: number; failures: number }>;
-  byHour: Array<{ hour: number; success: number; failures: number }>;
-  topSources: AuditSource[];
-  recentFailures: AuditEvent[];
-  anomalies: {
-    bruteForce: AuditBruteForce[];
-    newSources: AuditNewSource[];
-  };
-}
-
-export interface AuditMeta {
-  retentionDays: number;
-  /** 查询范围天数，0 = 全部保留期 */
-  days: number;
-  limit: number;
-  /** 命中服务端解析条数上限（更早的数据被截断） */
-  truncated: boolean;
-  dir: string;
-  generatedAt: number;
-  /** 疑似暴力破解判定窗口（分钟）与阈值：用于异常条目文案（服务端配置下发） */
-  bruteWindowMinutes?: number;
-  bruteThreshold?: number;
-}
-
-export interface AuditLogResponse {
-  enabled: boolean;
-  /** 目录不可写等原因（enabled 仍为 true 时也会带上） */
-  error?: string;
-  entries: AuditEvent[];
-  stats: AuditStats;
-  meta: AuditMeta;
-}
-
-export interface AuditQuery {
-  days: number;
-  type?: AuditTypeFilter;
-  ok?: AuditResultFilter;
-  ip?: string;
-  limit?: number;
-}
-
-function auditQs(q: AuditQuery): string {
-  const p = new URLSearchParams({
-    days: String(q.days),
-    type: q.type || 'all',
-    ok: q.ok || 'all',
-    limit: String(q.limit ?? 200),
-  });
-  const ip = (q.ip || '').trim();
-  if (ip) p.set('ip', ip);
-  return p.toString();
-}
-
-export const fetchAuditLog = (q: AuditQuery) =>
-  request<AuditLogResponse>(`./api/audit/login-log?${auditQs(q)}`);
-
-/** 从 Content-Disposition 取文件名（服务端保证带引号；解析失败回退本地日期名） */
-function csvFileName(cd: string): string {
-  const m = /filename="([^"]+)"/.exec(cd || '');
-  return m ? m[1] : `login-log-${new Date().toISOString().slice(0, 10)}.csv`;
-}
-
-/**
- * 导出当前筛选的完整日志（CSV，不受列表 limit 限制）。
- * 用 fetch + Blob 而非 `a[href]` 直链：会话只在 HttpOnly Cookie 里，直链无法区分 401 与其它错误；
- * 与其它接口一致，401 抛 Unauthorized 交给调用方登出。
- */
-export async function downloadAuditCsv(q: AuditQuery): Promise<void> {
-  const r = await fetch(`./api/audit/login-log.csv?${auditQs(q)}`);
-  if (r.status === 401) throw unauthorized();
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const blob = await r.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = csvFileName(r.headers.get('content-disposition') || '');
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  // 立即移除锚点 / revoke 会让部分浏览器把下载中断成「Download canceled」，
-  // 等下载真正开始后再释放（4s 足够，内存占用可忽略）
-  window.setTimeout(() => {
-    a.remove();
-    URL.revokeObjectURL(url);
-  }, 4000);
-}
 
 /* ============================ 财务账本 Ledger ============================ *
  * 所有接口走相对路径 ./api/ledger/...（兼容 basePath 子路径部署），

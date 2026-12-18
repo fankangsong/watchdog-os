@@ -1,6 +1,6 @@
 # watchdog-os
 
-系统探针监控面板（Classicy 桌面风格）：CPU / 内存 / 交换分区 / 硬件温度 / 磁盘使用率 / Docker 容器 / 进程列表 / 打印机，另含网页终端、文件管理器、文本编辑器、脚本任务构建与 AI 聊天代理。
+系统探针监控面板（Classicy 桌面风格）：CPU / 内存 / 交换分区 / 硬件温度 / 磁盘使用率 / 进程列表 / 打印机，另含文件管理器、文本编辑器、财务账本、HEIC 转换器与 AI 聊天代理。
 
 - **前端**：React 19 + TypeScript + Vite，UI 组件库 classicy（仿 Mac OS 9 桌面风格）
 - **后端**：`server/index.ts`（TypeScript 源码，编译产物在 `dist/server/index.js`）—— **零第三方运行时依赖**的 Node.js 原生 HTTP 服务
@@ -14,7 +14,7 @@
 | 包管理器 | pnpm（仓库使用 `pnpm-lock.yaml`，请用 `pnpm install` / `pnpm run`） |
 | TypeScript | 前后端均为 TS/TSX：`web/**` 编译进 `dist/client`，`server/**` 编译进 `dist/server` |
 | 操作系统 | Windows / Linux / macOS；Linux 下额外需 systemd（`run.sh`） |
-| 可选 | `ttyd`（网页终端）、`bash`（Runner）、CUPS（打印机） |
+| 可选 | CUPS（打印机） |
 
 ## 必配项（不配置无法启动）
 
@@ -80,7 +80,6 @@ pnpm start                   # 运行 dist/server/index.js，单进程同时提�
 ```bash
 # 自起 server 子进程（自动注入测试用 JWT_SECRET，无需额外准备）
 node test/test-fs-api.js              # 文件管理 API（20 项）
-node test/test-runner-api.js          # 脚本任务 API（22 项，无 bash 时跳过）
 node test/test-chat-api.js            # 聊天代理 API（25 项）
 node test/test-chat-sessions-api.js   # 会话 API（20 项）
 ```
@@ -123,7 +122,7 @@ BASE_PATH=/              # 子路径前缀，如 /tkp/（无需尾斜杠）
 DISK_MOUNTS=[]           # 监控的磁盘挂载点，JSON 数组；留空按平台默认
                          # ⚠️ 与 FS_ROOTS 不同：这里是采样目标，FS_ROOTS 是文件管理器权限白名单
 COLLECT_INTERVAL=2000    # CPU/内存采样间隔（ms）
-DOCKER_INTERVAL=5000     # docker stats 刷新间隔（ms）
+DOCKER_INTERVAL=5000     # docker stats 采样间隔（ms）
 PROCESS_INTERVAL=10000   # 进程列表刷新间隔（ms）
 PROCESS_TOP_N=50         # 进程列表返回条数（按 CPU 排序）
 
@@ -137,19 +136,13 @@ FS_ROOTS=                # 允许浏览的根目录，按系统分隔符（Windo
                          # 留空：Windows = 项目所在盘 + C:\，Linux = /
                          # 例：FS_ROOTS=/data:/home     例：FS_ROOTS=C:\;D:\
 
-# ── 终端 ttyd（可选）────────────────────────────────
+# ── 终端 ttyd 后端服务（可选，前端应用已移除）───────
 TERMINAL_ENABLED=false  # true / 1 / yes / on 开启
 TTYD_PATH=ttyd           # ttyd 可执行文件路径
 TTYD_PORT=7681           # 仅监听 127.0.0.1
 TTYD_ARGS=["bash"]       # 要运行的 shell 及参数，JSON 数组
 TTYD_CWD=                # 终端启动工作目录；留空 = 用户主目录（~/），支持 ~ 前缀
 TTYD_WSL=false           # Windows 下经 WSL 运行 Linux 版 ttyd（此时忽略 TTYD_PATH）
-
-# ── 脚本任务 Runner（可选）──────────────────────────
-RUNNER_ENABLED=false     # 开启后可在面板触发服务端配置的脚本
-RUNNER_SCRIPT=           # 脚本绝对路径（必配，仅服务端可设，客户端不可传）
-RUNNER_SHELL=bash        # 执行所用 shell
-RUNNER_MAX_LOG_BYTES=5242880  # 日志超过此值归档为 .old
 
 # ── 打印机 CUPS（可选）──────────────────────────────
 PRINTER_ENABLED=true     # 关闭后 /api/printer 返回 503
@@ -175,13 +168,10 @@ HERMES_TIMEOUT_MS=300000
 
 | 功能 | 依赖 | 未安装 / 未启用时 |
 |---|---|---|
-| 网页终端 | `ttyd` ≥ 1.7 | `/api/terminal/token` 返回 503，终端窗口显示提示并自动重连 |
-| 脚本任务 | `bash` + 可执行脚本 | Runner 窗口显示未启用或启动失败 |
 | 打印机 | CUPS（`lpinfo` / `ipptool`） | `/api/printer` 返回 `available: false` |
-| Docker 面板 | `docker` CLI 在 PATH 中 | 显示不可用及错误原因 |
 | 文件管理器 | 无 | — |
 
-**Windows 本地联调终端**：可用 `tools/mock-ttyd.cs`（模拟 ttyd 的 HTTP `/token` + WebSocket 帧回显）：
+**Windows 本地联调 ttyd 后端**：可用 `tools/mock-ttyd.cs`（模拟 ttyd 的 HTTP `/token` + WebSocket 帧回显）：
 
 ```powershell
 C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /out:tools\ttyd.exe tools\mock-ttyd.cs
@@ -242,7 +232,7 @@ ExecStart=/usr/bin/node /root/watchdog-os/dist/server/index.js
 **改了密码，已登录用户没有被踢下线**
 预期行为：`PASSWORD` 与 `JWT_SECRET` 已解耦，换密钥才会使旧令牌失效。
 
-**终端提示「ttyd 未运行 / Terminal unavailable」**
+**ttyd 后端日志出现「ttyd 不可用 / 退避重试」**
 服务会按 5s → 60s 退避自动重试。检查 ttyd 是否安装、端口是否被其它 ttyd 实例占用（同一台机器只能有一个 ttyd 监听同一端口）。
 
 ## 开发规范

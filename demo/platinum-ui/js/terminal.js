@@ -10,7 +10,7 @@
   const title = $("#term-title"), hint = $("#term-hint");
   const sessCol = $("#sess-col"), sessList = $("#sess-list"), sessStrip = $("#sess-strip");
   const held = $("#held-row"), insertBtn = $("#held-insert"), ring = $("#drop-ring");
-  const fig = $("#term-figures");
+  const fig = $("#term-figures"), lineCount = $("#term-linecount");
 
   const S = {
     agent: true, phone: false, longStatus: false, drop: false, held: false,
@@ -21,6 +21,10 @@
   const prompt = '<span class="p">fanka@spark</span><span class="c">:</span><span class="d">~/watchdog-os</span><span class="c">$ </span>';
 
   function say(text) { hint.textContent = text; }
+  function syncLineCount() {
+    const n = $$(".tline", scroll).filter(l => l !== inputLine).length;
+    lineCount.textContent = n + (n === 1 ? " line" : " lines");
+  }
   function setTitle(sub) {
     const t = "Terminal 2" + (sub ? " — " + sub : "");
     title.textContent = t.length > 80 ? t.slice(0, 79) + "…" : t;
@@ -31,10 +35,15 @@
     d.className = "tline";
     d.innerHTML = html;
     inputLine.parentElement.insertBefore(d, inputLine);
+    syncLineCount();
     return d;
   }
   function toTail() { scroll.scrollTop = scroll.scrollHeight; }
-  function clearScreen() { $$(".tline", scroll).forEach(l => { if (l !== inputLine) l.remove(); }); }
+  function clearScreen() {
+    clearHits();
+    $$(".tline", scroll).forEach(l => { if (l !== inputLine) l.remove(); });
+    syncLineCount();
+  }
 
   /* ---------- a small, self-contained shell ----------------------------- */
   function run(raw) {
@@ -139,7 +148,7 @@
     say(on ? "Status figures are wider than their room: they glide in a clip." : "Status figures fit: no transform at all.");
   }
 
-  /* ---------- sessions: selection, New, and a shared menu for Search ---- */
+  /* ---------- sessions: selection and New -------------------------------- */
   function selectSession(row) {
     $$(".sess-row", sessList).forEach(r => {
       const on = r === row;
@@ -173,14 +182,6 @@
     sessList.scrollTop = 0;
     say("New session at the top of the list.");
   });
-  const searchMenu = platinumMenu($("#menu-sessions"), {
-    button: $("#btn-search"),
-    fill: () => $("#menu-sessions").replaceChildren(...$$(".sess-row", sessList).map(row =>
-      platinumMenu.row({ label: row.dataset.title, check: row.classList.contains("sel"),
-        act: () => selectSession(row) })))
-  });
-  void searchMenu;
-
   function buildTabs() {
     if (!document.body.classList.contains("phone-mode") && !document.body.classList.contains("narrow")) return;
     sessStrip.replaceChildren(...$$(".sess-row", sessList).map(row => {
@@ -269,13 +270,223 @@
   screen.addEventListener("pointerup", endDrag);
   screen.addEventListener("pointercancel", endDrag);
 
+  /* ---------- find in the screen: a pop-over under the Search button --- */
+  const searchPop = $("#search-pop"), searchInput = $("#search-input");
+  const searchCount = $("#search-count");
+  let hits = [], hitAt = -1;
+
+  function clearHits() {
+    hits.forEach(m => { if (m.isConnected) m.replaceWith(document.createTextNode(m.textContent)); });
+    hits = []; hitAt = -1;
+    scroll.normalize();
+    searchCount.classList.remove("none");
+    searchCount.textContent = "Type to find text on the screen.";
+  }
+  function showHit(i) {
+    if (!hits.length) return;
+    hitAt = (i + hits.length) % hits.length;
+    hits.forEach((m, n) => m.classList.toggle("cur", n === hitAt));
+    searchCount.classList.remove("none");
+    searchCount.textContent = (hitAt + 1) + " of " + hits.length + " matches";
+    const r = hits[hitAt].getBoundingClientRect();
+    const box = scroll.getBoundingClientRect();
+    scroll.scrollTop += r.top - box.top - (box.height - r.height) / 2;
+  }
+  function findHits() {
+    clearHits();
+    const q = searchInput.value.trim();
+    if (!q) return;
+    const needle = q.toLowerCase();
+    const walker = document.createTreeWalker(scroll, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const host = node.parentElement;
+        if (!host || host.closest(".tinput") || !node.nodeValue.toLowerCase().includes(needle))
+          return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(node => {
+      const text = node.nodeValue, low = text.toLowerCase(), frag = document.createDocumentFragment();
+      let from = 0, at;
+      while ((at = low.indexOf(needle, from)) !== -1) {
+        if (at > from) frag.append(document.createTextNode(text.slice(from, at)));
+        const mark = document.createElement("mark");
+        mark.className = "term-hit";
+        mark.textContent = text.slice(at, at + q.length);
+        frag.append(mark);
+        hits.push(mark);
+        from = at + q.length;
+      }
+      if (from < text.length) frag.append(document.createTextNode(text.slice(from)));
+      node.replaceWith(frag);
+    });
+    if (!hits.length) {
+      searchCount.textContent = "No matches for “" + q + "”.";
+      searchCount.classList.add("none");
+      return;
+    }
+    showHit(0);
+  }
+  function closeSearch() {
+    searchPop.hidden = true;
+    $("#btn-search").classList.remove("open");
+    $("#btn-search").setAttribute("aria-expanded", "false");
+    clearHits();
+  }
+  $("#btn-search").addEventListener("click", () => {
+    if (!searchPop.hidden) { closeSearch(); return; }
+    closeSettings(); platinumMenu.close();
+    searchPop.hidden = false;
+    $("#btn-search").classList.add("open");
+    $("#btn-search").setAttribute("aria-expanded", "true");
+    searchInput.focus(); searchInput.select();
+  });
+  searchInput.addEventListener("input", findHits);
+  searchInput.addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    e.preventDefault(); e.stopPropagation();
+    if (hits.length) showHit(hitAt + 1); else findHits();
+  });
+  $("#search-find").addEventListener("click", () => { if (hits.length) showHit(hitAt + 1); else findHits(); });
+  $("#search-next").addEventListener("click", () => showHit(hitAt + 1));
+  $("#search-prev").addEventListener("click", () => showHit(hitAt - 1));
+
+  /* ---------- settings: the screen's type, caret, copy and motion ------ */
+  const settingsWin = $("#settings-window"), settingsBtn = $("#btn-settings");
+  const TERM_FONTS = {
+    meslo: '"MesloLGS NF", "Monaco", ui-monospace, SFMono-Regular, Menlo, monospace, "exe Terminal Symbols"',
+    monaco: '"Monaco", ui-monospace, SFMono-Regular, Menlo, monospace, "exe Terminal Symbols"',
+    menlo: '"Menlo", "Monaco", ui-monospace, monospace, "exe Terminal Symbols"',
+    consolas: '"Consolas", "Courier New", ui-monospace, monospace, "exe Terminal Symbols"',
+    courier: '"Courier New", ui-monospace, monospace, "exe Terminal Symbols"'
+  };
+  const DEFAULTS = { size: 12, font: "meslo", copy: false, cursor: "#ffffff", bar: false, motion: false };
+  const cfg = { ...DEFAULTS };
+
+  function applySettings() {
+    screen.style.setProperty("--term-fs", cfg.size + "px");
+    screen.style.setProperty("--term-lh", (cfg.size + 3) + "px");
+    screen.style.setProperty("--term-font", TERM_FONTS[cfg.font]);
+    screen.style.setProperty("--term-caret", cfg.cursor);
+    scroll.classList.toggle("show-bar", cfg.bar);
+    document.body.classList.toggle("reduce-motion", cfg.motion);
+    $("#set-size-num").textContent = cfg.size + " px";
+    $("#set-font").value = cfg.font;
+    $("#set-copy").checked = cfg.copy;
+    $("#set-scrollbar").checked = cfg.bar;
+    $("#set-motion").checked = cfg.motion;
+    $$("#set-cursor button").forEach(b => {
+      const on = b.dataset.color.toLowerCase() === cfg.cursor.toLowerCase();
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    requestAnimationFrame(retimeGlide);
+  }
+  function placeSettings() {
+    const r = win.getBoundingClientRect();
+    const w = settingsWin.offsetWidth, h = settingsWin.offsetHeight;
+    settingsWin.style.left = Math.max(8, Math.min(r.right - w - 12, innerWidth - w - 8)) + "px";
+    settingsWin.style.top = Math.max(8, Math.min(r.top + 28, innerHeight - h - 8)) + "px";
+  }
+  function clampSettings() {
+    if (settingsWin.hidden) return;
+    const r = settingsWin.getBoundingClientRect();
+    settingsWin.style.left = Math.max(8, Math.min(r.left, innerWidth - r.width - 8)) + "px";
+    settingsWin.style.top = Math.max(8, Math.min(r.top, innerHeight - r.height - 8)) + "px";
+  }
+  function closeSettings() {
+    settingsWin.hidden = true;
+    settingsBtn.classList.remove("open");
+    settingsBtn.setAttribute("aria-expanded", "false");
+    win.classList.add("front");
+  }
+  settingsBtn.addEventListener("click", () => {
+    if (!settingsWin.hidden) { closeSettings(); return; }
+    closeSearch(); platinumMenu.close();
+    settingsWin.hidden = false;
+    placeSettings();
+    settingsBtn.classList.add("open");
+    settingsBtn.setAttribute("aria-expanded", "true");
+    win.classList.remove("front");
+    $("#set-font").focus();
+  });
+  $(".tbox.close", settingsWin).addEventListener("click", () => closeSettings());
+  const setBar = $(".titlebar", settingsWin);
+  setBar.addEventListener("pointerdown", e => {
+    if (e.target.closest(".tbox")) return;
+    e.preventDefault();
+    const r = settingsWin.getBoundingClientRect();
+    const x0 = e.clientX, y0 = e.clientY, l0 = r.left, t0 = r.top;
+    setBar.setPointerCapture(e.pointerId);
+    const move = ev => {
+      settingsWin.style.left = Math.max(8, Math.min(l0 + ev.clientX - x0, innerWidth - r.width - 8)) + "px";
+      settingsWin.style.top = Math.max(8, Math.min(t0 + ev.clientY - y0, innerHeight - r.height - 8)) + "px";
+    };
+    const up = () => {
+      setBar.removeEventListener("pointermove", move);
+      setBar.removeEventListener("pointerup", up);
+      setBar.removeEventListener("pointercancel", up);
+    };
+    setBar.addEventListener("pointermove", move);
+    setBar.addEventListener("pointerup", up);
+    setBar.addEventListener("pointercancel", up);
+  });
+  $("#set-size-down").addEventListener("click", () => {
+    cfg.size = Math.max(10, cfg.size - 1); applySettings(); say("Font size " + cfg.size + "px.");
+  });
+  $("#set-size-up").addEventListener("click", () => {
+    cfg.size = Math.min(20, cfg.size + 1); applySettings(); say("Font size " + cfg.size + "px.");
+  });
+  $("#set-font").addEventListener("change", e => {
+    cfg.font = e.target.value; applySettings(); say("Terminal font: " + e.target.selectedOptions[0].textContent + ".");
+  });
+  $("#set-copy").addEventListener("change", e => {
+    cfg.copy = e.target.checked; say(cfg.copy ? "Selected screen text is copied." : "Selection no longer copies.");
+  });
+  $("#set-scrollbar").addEventListener("change", e => {
+    cfg.bar = e.target.checked; applySettings(); say(cfg.bar ? "Screen scroll bar shown." : "Screen scroll bar hidden.");
+  });
+  $("#set-motion").addEventListener("change", e => {
+    cfg.motion = e.target.checked; applySettings(); say(cfg.motion ? "Animations reduced." : "Animations restored.");
+  });
+  $("#set-cursor").addEventListener("click", e => {
+    const b = e.target.closest("button[data-color]");
+    if (!b) return;
+    cfg.cursor = b.dataset.color; applySettings(); say("Cursor colour: " + b.title + ".");
+  });
+  $("#set-reset").addEventListener("click", () => {
+    Object.assign(cfg, DEFAULTS); applySettings(); say("Settings reset to defaults.");
+  });
+  $("#set-done").addEventListener("click", () => { closeSettings(); say("Settings applied."); });
+
+  screen.addEventListener("mouseup", () => {
+    if (!cfg.copy) return;
+    const sel = getSelection(), text = sel && sel.toString().trim();
+    if (!text || !sel.anchorNode || !screen.contains(sel.anchorNode)) return;
+    if (!navigator.clipboard?.writeText) { say("Copy is not available on this page."); return; }
+    navigator.clipboard.writeText(text)
+      .then(() => say("Copied " + text.length + " characters."))
+      .catch(() => say("Copy is not available on this page."));
+  });
+
+  document.addEventListener("pointerdown", e => {
+    if (!searchPop.hidden && !e.target.closest(".search-wrap")) closeSearch();
+  }, true);
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    if (!searchPop.hidden) { closeSearch(); e.stopPropagation(); }
+    else if (!settingsWin.hidden) { closeSettings(); e.stopPropagation(); }
+  }, true);
+
   /* ---------- status figures: clip, whole-device-pixel glide ------------ */
   let glideAnim = null, glideDist = 0;
   function retimeGlide() {
     const over = Math.ceil(fig.scrollWidth - fig.parentElement.clientWidth);
     const dpr = window.devicePixelRatio || 1;
     const dist = over > 0 ? Math.ceil(over * dpr) / dpr : 0;
-    if (!dist || reduce.matches) {
+    if (!dist || reduce.matches || document.body.classList.contains("reduce-motion")) {
       if (glideAnim) { glideAnim.cancel(); glideAnim = null; }
       return;
     }
@@ -296,7 +507,10 @@
     }
     glideDist = dist;
   }
-  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(retimeGlide, 80); });
+  window.addEventListener("resize", () => {
+    clampSettings();
+    clearTimeout(resizeTimer); resizeTimer = setTimeout(retimeGlide, 80);
+  });
   let resizeTimer = 0;
   if (document.fonts) document.fonts.ready.then(retimeGlide);
   reduce.addEventListener?.("change", retimeGlide);
@@ -340,7 +554,6 @@
   $("#night-toggle").addEventListener("change", e => {
     document.documentElement.classList.toggle("night", e.target.checked);
   });
-  $("#btn-clear").addEventListener("click", () => { clearScreen(); say("Screen cleared."); });
   insertBtn.addEventListener("click", () => { say("Inserted /Users/fanka/Documents/platinum-notes.txt"); showHeld(false); });
   $("#held-discard").addEventListener("click", () => { say("Dropped path discarded."); showHeld(false); });
   $("#held-view").addEventListener("click", () => { addLine('<span class="dim">--- platinum-notes.txt ---</span>'); toTail(); });
@@ -350,6 +563,8 @@
   const syncNarrow = () => { document.body.classList.toggle("narrow", narrow.matches); buildTabs(); retimeGlide(); };
   narrow.addEventListener?.("change", syncNarrow);
   setTitle($(".sess-row.sel").dataset.title);
+  applySettings();
+  syncLineCount();
   syncNarrow();
   requestAnimationFrame(retimeGlide);
 })();

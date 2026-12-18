@@ -20,20 +20,16 @@ import { state } from './api/metrics';
 import { printTestPage, printFile, resumePrinter, controlPrinterJob, getPrinterHistory } from './api/printer';
 import { serveFile, serveIndex, servePwaFile } from './static';
 import { ttydReady, ttydError, proxyTerminalToken, proxyTerminalWs } from './api/terminal';
-import { runnerStatusPayload, startRunnerJob, stopRunnerJob, currentJob } from './api/runner';
-import blog = require('./api/blog');
 import { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOptions } from './api/chat';
 import { getDeepseekUsage, getBigmodelUsage } from './api/usage';
-import { getTimeSnapshot } from './api/time';
 import { fsRoute } from './api/fs';
 import { mountsRoute } from './api/mounts';
 import { archiveRoute } from './api/archive';
 import { prefsRoute } from './api/prefs';
 import { draftsRoute } from './api/drafts';
-import { logUnauthorized, logLogin, logLogout, auditRoute } from './api/audit';
+import { logUnauthorized, logLogin, logLogout } from './api/audit';
 import type { Req, Res, JwtPayload } from './types';
 import type { PrintRequest, PrinterOpError, PrinterOpSuccess } from './api/printer';
-import type { RunnerJob } from './api/runner';
 
 /** 登录请求体（宽松解析，鉴权时逐项校验；字段类型刻意放宽以承接 JSON.parse 的任意输入） */
 export interface LoginBody {
@@ -48,13 +44,6 @@ export type PrinterOpOutcome = PrinterOpSuccess | PrinterOpError;
 /** printer 模块返回的 error → HTTP 状态码映射（所有 printer 写接口共用；未列出的按 500） */
 export interface PrinterErrorStatus {
   [error: string]: number;
-}
-
-/** runner / blog 任务启动返回（成功带 job，失败带 error/detail；兼容两分支的可选字段） */
-export interface JobStartOutcome {
-  error?: string;
-  detail?: string;
-  job?: RunnerJob | null;
 }
 
 /**
@@ -138,10 +127,6 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
 
   /* ---- 公开接口 ---- */
   if (p === '/api/health') return send(res, 200, { ok: true, basePath: BASE });
-  // 权威时间：非敏感信息，公开可取（登录页/未登录也能用，便于排查客户端时钟漂移）。
-  // 只返回时间戳与校时元数据，不写审计、不触发前端全局登出。
-  if (p === '/api/time') return send(res, 200, getTimeSnapshot());
-
   /* ---- 会话探测（公开接口，恒 200，刻意不返回 401）----
      登录页需要知道「当前浏览器是否持有有效会话」，但前端读不到 HttpOnly Cookie，
      只能问服务端。用受保护接口探测有两个副作用：① 访客每次打开登录页都会走 unauthorized()
@@ -275,7 +260,7 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
   }
 
   /* ---- 需要鉴权的接口 ---- */
-  if (p === '/api/metrics' || p === '/api/docker' || p === '/api/processes') {
+  if (p === '/api/metrics' || p === '/api/processes') {
     if (!checkAuth(req)) {
       return unauthorized(req, res);
     }
@@ -283,7 +268,6 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
       state.host.uptime = os.uptime();
       return send(res, 200, state);
     }
-    if (p === '/api/docker') return send(res, 200, state.docker);
     if (p === '/api/processes') return send(res, 200, state.processes);
   }
 
@@ -341,74 +325,6 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
       return unauthorized(req, res);
     }
     return draftsRoute(req, res, p, url);
-  }
-
-  /* ---- 登录审计日志 API（审查 + 统计 + CSV 导出，统一 JWT 鉴权）---- */
-  if (p.startsWith('/api/audit/')) {
-    if (!checkAuth(req)) {
-      return unauthorized(req, res);
-    }
-    return auditRoute(req, res, p, url);
-  }
-
-  /* ---- Runner API（脚本任务触发，统一 JWT 鉴权）---- */
-  if (p.startsWith('/api/runner/')) {
-    if (!checkAuth(req)) {
-      return unauthorized(req, res);
-    }
-    // status 是信息性接口：未启用时也返回 200 + enabled=false，便于前端区分"未配置"与"服务异常"
-    if (p === '/api/runner/status' && req.method === 'GET') {
-      const q = url.searchParams;
-      let lines = parseInt(q.get('lines') || '300', 10);
-      if (!Number.isFinite(lines) || lines < 1) lines = 300;
-      lines = Math.min(lines, 2000);
-      return send(res, 200, runnerStatusPayload(lines));
-    }
-    if (!cfg.runner.enabled || !cfg.runner.scriptPath) {
-      return send(res, 503, { error: 'Runner disabled' });
-    }
-    if (p === '/api/runner/start' && req.method === 'POST') {
-      const r: JobStartOutcome = startRunnerJob();
-      if (r.error === 'Job already running') return send(res, 409, { error: r.error, job: r.job });
-      if (r.error === 'Script not found') return send(res, 400, { error: r.error });
-      if (r.error) return send(res, 500, { error: r.error, detail: r.detail || '' });
-      return send(res, 200, { ok: true, jobId: r.job!.id, startedAt: r.job!.startedAt, script: r.job!.script });
-    }
-    if (p === '/api/runner/stop' && req.method === 'POST') {
-      if (!stopRunnerJob()) return send(res, 409, { error: 'No job running' });
-      return send(res, 200, { ok: true, job: currentJob() });
-    }
-    return send(res, 404, { error: 'not found' });
-  }
-
-  /* ---- Blog API（static-gallary-generator 构建触发，统一 JWT 鉴权，与 Runner 同构）---- */
-  if (p.startsWith('/api/blog/')) {
-    if (!checkAuth(req)) {
-      return unauthorized(req, res);
-    }
-    // status 是信息性接口：未启用时也返回 200 + enabled=false，便于前端区分"未配置"与"服务异常"
-    if (p === '/api/blog/status' && req.method === 'GET') {
-      const q = url.searchParams;
-      let lines = parseInt(q.get('lines') || '300', 10);
-      if (!Number.isFinite(lines) || lines < 1) lines = 300;
-      lines = Math.min(lines, 2000);
-      return send(res, 200, blog.statusPayload(lines));
-    }
-    if (!cfg.blog.enabled || !cfg.blog.scriptPath) {
-      return send(res, 503, { error: 'Blog disabled' });
-    }
-    if (p === '/api/blog/start' && req.method === 'POST') {
-      const r: JobStartOutcome = blog.startJob();
-      if (r.error === 'Job already running') return send(res, 409, { error: r.error, job: r.job });
-      if (r.error === 'Script not found') return send(res, 400, { error: r.error });
-      if (r.error) return send(res, 500, { error: r.error, detail: r.detail || '' });
-      return send(res, 200, { ok: true, jobId: r.job!.id, startedAt: r.job!.startedAt, script: r.job!.script });
-    }
-    if (p === '/api/blog/stop' && req.method === 'POST') {
-      if (!blog.stopJob()) return send(res, 409, { error: 'No job running' });
-      return send(res, 200, { ok: true, job: blog.currentJob() });
-    }
-    return send(res, 404, { error: 'not found' });
   }
 
   /* ---- Hermes 聊天代理（OpenAI 兼容 API + Sessions 转发，统一 JWT 鉴权）---- */
