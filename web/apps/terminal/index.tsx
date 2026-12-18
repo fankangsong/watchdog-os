@@ -22,7 +22,7 @@ import {
 } from './lib';
 import { TerminalScreen, type TerminalScreenHandle } from './components/TerminalScreen';
 import { TerminalStatusBar } from './components/TerminalStatusBar';
-import { TerminalFindPopover } from './components/TerminalFindBar';
+import { FIND_WINDOW_WIDTH, TerminalFindWindow } from './components/TerminalFindBar';
 import { TerminalSettingsWindow } from './components/TerminalSettingsWindow';
 
 /**
@@ -36,6 +36,7 @@ export function TerminalApp() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [findOpen, setFindOpen] = useState(false);
+  const [findPosition, setFindPosition] = useState<[number, number] | null>(null);
   const [query, setQuery] = useState('');
   const [currentMatch, setCurrentMatch] = useState(0);
   const [totalMatches, setTotalMatches] = useState(0);
@@ -134,6 +135,18 @@ export function TerminalApp() {
 
   /* ---------- 窗口内查找 ---------- */
   const openFind = useCallback(() => {
+    // 默认贴主窗口右上角：窗口坐标相对桌面，rect 是视口坐标，故先减去桌面原点。
+    // 320 内容宽再加窗框两侧余量，让查找窗右缘与主窗口右缘对齐。
+    const main = document.getElementById(`${APP_ID}_term-main`);
+    const desktop = main?.closest('.classicyDesktop');
+    if (main && desktop) {
+      const mr = main.getBoundingClientRect();
+      const dr = desktop.getBoundingClientRect();
+      setFindPosition([
+        Math.round(mr.right - dr.left - FIND_WINDOW_WIDTH - 6),
+        Math.round(mr.top - dr.top),
+      ]);
+    }
     setFindOpen(true);
     setCurrentMatch(1);
     requestAnimationFrame(() => findInputRef.current?.focus());
@@ -235,18 +248,6 @@ export function TerminalApp() {
               onTitle={setTitle}
               onSize={onSize}
             />
-            <TerminalFindPopover
-              open={findOpen}
-              query={query}
-              total={totalMatches}
-              current={currentMatch}
-              inputRef={findInputRef}
-              onQuery={onQuery}
-              onFind={nextMatch}
-              onPrev={prevMatch}
-              onNext={nextMatch}
-              onClose={closeFind}
-            />
             {link.state !== 'idle' && link.state !== 'connected' && (
               <div className="wd-term-overlay">
                 <div className="wd-term-overlay-msg">
@@ -263,6 +264,20 @@ export function TerminalApp() {
           <TerminalStatusBar link={link} cols={cols} rows={rows} shell={shell} />
         </div>
       </ClassicyWindow>
+      {findOpen && (
+        <TerminalFindWindow
+          query={query}
+          total={totalMatches}
+          current={currentMatch}
+          position={findPosition ?? undefined}
+          inputRef={findInputRef}
+          onQuery={onQuery}
+          onFind={nextMatch}
+          onPrev={prevMatch}
+          onNext={nextMatch}
+          onClose={closeFind}
+        />
+      )}
       {settingsOpen && (
         <TerminalSettingsWindow
           settings={settings}

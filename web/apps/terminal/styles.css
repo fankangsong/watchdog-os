@@ -275,27 +275,13 @@
   color: var(--color-system-05);
 }
 
-/* 查找浮层：输入 + Find + 上/下一个 + 常驻计数，从右上角直接显隐（无滑入动画）。 */
-.wd-term-find-pop {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  z-index: 4;
-  width: 320px;
-  max-width: calc(100% - 16px);
+/* 查找 utility 窗只负责留白：窗口铬由 Classicy 负责，内容沿用 Platinum 控件。 */
+.wd-term-find-body {
   box-sizing: border-box;
   padding: var(--control-padding);
-  background: var(--color-window-document);
-  border: 1px solid var(--color-system-04);
-  box-shadow: inset 1px 1px 0 var(--color-white), 2px 2px 0 rgba(0, 0, 0, 0.35);
-  display: none;
 }
 
-.wd-term-find-pop.open {
-  display: block;
-}
-
-/* 输入框与按钮共用同一控件高度 / 字号 / 间距：四个按钮同高，图标按钮等宽。 */
+/* 输入框与按钮共用同一控件高度 / 字号 / 间距：三个按钮同高，图标按钮等宽。 */
 .wd-term-find-bar {
   display: flex;
   align-items: center;
@@ -303,9 +289,9 @@
 }
 .wd-term-find-input { flex: 1 1 auto; min-width: 0; }
 .wd-term-find-input input {
-  height: var(--control-row-height);
+  /* height: var(--control-row-height); */
   box-sizing: border-box;
-  font-size: var(--ui-font-size-mini);
+  /* font-size: var(--ui-font-size-mini); */
 }
 .wd-term-find-btn {
   height: var(--control-row-height);
@@ -317,6 +303,10 @@
   width: var(--control-row-height);
   min-width: var(--control-row-height);
   padding: 0;
+}
+/* 上/下一个箭头比放大镜小一档，退为次要灰；颜色走主题 token，明暗主题自适应。 */
+.wd-term-find-nav-icon {
+  color: var(--color-system-05);
 }
 
 .wd-term-find-meta {
