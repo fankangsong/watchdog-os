@@ -1,9 +1,11 @@
 import type { RefObject } from 'react';
-import { SORT_LABEL, type SortKey } from '../lib';
+import { SORT_LABEL, type ShortcutViewMode, type SortKey } from '../lib';
 import { CloseIcon, InspectorIcon, PlusIcon, SearchIcon, SidebarIcon } from '../icons';
 
 /** 顶部工具栏：New Shortcut / 排序 popup / 搜索 / 两侧面板开关 */
 export function ShortcutsToolbar({
+  view,
+  onViewChange,
   sort,
   onSortChange,
   search,
@@ -19,6 +21,8 @@ export function ShortcutsToolbar({
   sideToggleRef,
   logToggleRef,
 }: {
+  view: ShortcutViewMode;
+  onViewChange: (view: ShortcutViewMode) => void;
   sort: SortKey;
   onSortChange: (sort: SortKey) => void;
   search: string;
@@ -50,6 +54,27 @@ export function ShortcutsToolbar({
         <PlusIcon size={12} />
         <span className="pt-sc-btn-label">New Shortcut</span>
       </button>
+
+      <span className="pt-sc-sep" aria-hidden="true" />
+
+      <div className="pt-sc-seg" role="group" aria-label="View as">
+        <button
+          type="button"
+          className="pt-sc-btn"
+          aria-pressed={view === 'list'}
+          onClick={() => onViewChange('list')}
+        >
+          List
+        </button>
+        <button
+          type="button"
+          className="pt-sc-btn"
+          aria-pressed={view === 'cards'}
+          onClick={() => onViewChange('cards')}
+        >
+          Cards
+        </button>
+      </div>
 
       <span className="pt-sc-sep" aria-hidden="true" />
 

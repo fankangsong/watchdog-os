@@ -34,6 +34,7 @@ import {
   type FilterKey,
   type Shortcut,
   type ShortcutView,
+  type ShortcutViewMode,
   type SortKey,
 } from './lib';
 import { LibrarySidebar } from './components/LibrarySidebar';
@@ -59,6 +60,7 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
   const [filter, setFilter] = useState<FilterKey>('all');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortKey>('recent');
+  const [view, setView] = useState<ShortcutViewMode>('cards');
   const [sideOpen, setSideOpen] = useState(true);
   const [logOpen, setLogOpen] = useState(true);
   const [sideWidth, setSideWidth] = useState<number>(SIDE_WIDTH.initial);
@@ -344,6 +346,9 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
         menuChildren: [
           { id: 'sc-m-refresh', title: 'Refresh', keyboardShortcut: '⇧⌘R', checked: false, onClickFunc: () => { void refresh(); refreshNotice(); } },
           { id: 'spacer' },
+          { id: 'sc-m-cards', title: 'Cards', checked: view === 'cards', onClickFunc: () => setView('cards') },
+          { id: 'sc-m-list', title: 'List', checked: view === 'list', onClickFunc: () => setView('list') },
+          { id: 'spacer' },
           { id: 'sc-m-side', title: 'Show Library', keyboardShortcut: '⌘L', checked: sideOpen, onClickFunc: toggleSide },
           { id: 'sc-m-log', title: 'Show Run Log', keyboardShortcut: '⌥⌘L', checked: logOpen, onClickFunc: toggleLog },
         ],
@@ -357,6 +362,7 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
       selectedShortcut,
       sideOpen,
       logOpen,
+      view,
       startRun,
       stopRun,
       toggleSide,
@@ -397,6 +403,8 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
           }
         >
           <ShortcutsToolbar
+            view={view}
+            onViewChange={setView}
             sort={sort}
             onSortChange={setSort}
             search={search}
@@ -441,6 +449,7 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
               hint={SORT_HINT[sort]}
               shortcuts={disabled ? [] : visibleShortcuts}
               totalShortcuts={disabled ? 0 : views.length}
+              view={view}
               selectedId={selectedId}
               onSelect={selectShortcut}
             />

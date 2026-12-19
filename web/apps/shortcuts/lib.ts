@@ -13,6 +13,7 @@ export type InterpreterId = 'bash' | 'python' | 'node' | 'powershell';
 export type RunStatus = 'running' | 'succeeded' | 'failed' | 'stopped' | 'interrupted' | 'lost';
 export type FilterKey = 'all' | 'running' | 'failed' | 'background' | 'foreground';
 export type SortKey = 'recent' | 'name' | 'newest';
+export type ShortcutViewMode = 'cards' | 'list';
 
 export interface Shortcut {
   id: string;
