@@ -23,6 +23,8 @@
   --pt-sc-highlight: var(--color-highlight);
   --pt-sc-highlight-text: var(--color-highlight-text);
   --pt-sc-focus: var(--color-outline);
+  --pt-sc-log-font: var(--mono-font);
+  --pt-sc-log-size: calc(var(--ui-font-size) + 2px);
   --pt-sc-secondary: calc(var(--ui-font-size) - 1px);
   --pt-sc-tertiary: calc(var(--ui-font-size) - 2px);
   color: var(--pt-sc-ink);
@@ -155,6 +157,25 @@
 
 .pt-sc-btn-danger:disabled {
   color: var(--pt-sc-muted);
+}
+
+/* 30px Glyph 按钮：12px currentColor 像素图标居中（demo/icons.html） */
+.pt-sc-glyph {
+  width: 30px;
+  padding: 0;
+}
+
+.pt-sc-glyph svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+@media (min-resolution: 1.01dppx) and (max-resolution: 1.99dppx) {
+  .pt-sc-glyph svg {
+    shape-rendering: geometricPrecision;
+  }
 }
 
 /* 20×20 图标工具按钮；aria-pressed 表达面板打开态 */
@@ -405,16 +426,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--pt-sc-secondary);
-  line-height: 14px;
+  font-size: var(--ui-font-size);
+  line-height: 16px;
   font-weight: 700;
 }
 
 .pt-sc-panel-meta {
   flex: none;
-  font-size: var(--pt-sc-tertiary);
-  line-height: 14px;
-  color: var(--pt-sc-muted);
+  font-size: var(--pt-sc-secondary);
+  line-height: 16px;
+  color: var(--pt-sc-text2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -688,25 +709,35 @@
   padding: 0 12px 12px;
 }
 
+/* 卡片：照 demo/window.html 的 title / excerpt / meta 三段式 */
 .pt-sc-cards {
   flex: none;
   display: grid;
   align-content: start;
-  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(186px, 1fr));
   gap: 8px;
 }
 
 .pt-sc-card {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  min-height: 124px;
+  min-height: 90px;
+  margin: 0;
   padding: 8px 10px 7px;
-  box-sizing: border-box;
   border: 1px solid var(--pt-sc-ink);
+  border-radius: 0;
   background: var(--pt-sc-paper);
   color: var(--pt-sc-ink);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.45;
+  text-align: left;
+  cursor: default;
   box-shadow:
     -1px -1px 0 var(--pt-sc-text2),
     -1px 0 0 var(--pt-sc-text2),
@@ -716,76 +747,18 @@
     0 1px 0 var(--color-white);
 }
 
-.pt-sc-card.sel {
-  background: var(--pt-sc-highlight);
-  color: var(--pt-sc-highlight-text);
-}
-
-.pt-sc-card-select {
-  appearance: none;
-  -webkit-appearance: none;
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: default;
-}
-
-.pt-sc-card-select:focus {
-  outline: none;
-}
-
-.pt-sc-card-select:focus-visible {
-  outline: 2px solid var(--pt-sc-focus);
-  outline-offset: 1px;
-}
-
-.pt-sc-card-top {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
-}
-
-.pt-sc-card-tile {
-  flex: none;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  background: var(--pt-sc-chrome);
-  color: var(--pt-sc-ink);
-  border: 1px solid var(--pt-sc-ink);
-  box-shadow:
-    inset 1px 1px 0 var(--color-white),
-    inset -1px -1px 0 var(--pt-sc-shade),
-    1px 1px 0 var(--color-white);
-}
-
-.pt-sc-card-name {
-  flex: 1 1 auto;
+.pt-sc-card-title {
   min-width: 0;
   font-size: var(--ui-font-size);
   line-height: 16px;
   font-weight: 700;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.pt-sc-card-path {
+.pt-sc-card-excerpt {
   min-width: 0;
-  font-family: var(--mono-font);
   font-size: var(--pt-sc-secondary);
   line-height: 15px;
   color: var(--pt-sc-text2);
@@ -793,55 +766,59 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-.pt-sc-card.sel .pt-sc-card-path,
-.pt-sc-card.sel .pt-sc-card-meta {
-  color: var(--pt-sc-highlight-text);
 }
 
 .pt-sc-card-meta {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  font-size: var(--pt-sc-tertiary);
-  line-height: 14px;
-  color: var(--pt-sc-muted);
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.pt-sc-card-status {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  font-size: var(--pt-sc-tertiary);
-  line-height: 14px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.pt-sc-card-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
   margin-top: auto;
-}
-
-.pt-sc-card-actions .pt-sc-btn {
-  color: var(--pt-sc-ink);
-}
-
-.pt-sc-card-actions .pt-sc-btn-danger {
-  color: var(--pt-sc-bad);
-}
-
-.pt-sc-card-actions .pt-sc-btn:disabled {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--pt-sc-tertiary);
+  line-height: 14px;
   color: var(--pt-sc-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-sc-card-status,
+.pt-sc-card-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.pt-sc-card-status > span,
+.pt-sc-card-tag > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 选中卡片跟 demo/window.html 走深蓝 #333399（theme-05），不用浅紫的 --color-highlight。
+   --color-highlight 是浅紫 #CCCCFF，拿它当背景会让同色的 meta 文字消失。 */
+.pt-sc-card.sel {
+  background: var(--color-theme-05);
+  color: var(--color-white);
+}
+
+.pt-sc-card.sel .pt-sc-card-excerpt,
+.pt-sc-card.sel .pt-sc-card-meta {
+  color: var(--color-theme-02);
+}
+
+.pt-sc-card.sel .pt-sc-tag-sq {
+  border-color: var(--color-white);
+}
+
+.pt-sc-card:focus {
+  outline: none;
+}
+
+.pt-sc-card:focus-visible {
+  outline: 2px solid var(--pt-sc-focus);
+  outline-offset: 1px;
 }
 
 /* 状态点与色调：全部走语义 token */
@@ -866,12 +843,27 @@
   background: var(--pt-sc-warn);
 }
 
-.pt-sc-dot.active {
+.pt-sc-dot.active,
+.pt-sc-dot.tone-active {
   background: var(--pt-sc-ok);
 }
 
-.pt-sc-dot.idle {
+.pt-sc-dot.idle,
+.pt-sc-dot.tone-idle,
+.pt-sc-dot.tone-muted {
   background: var(--pt-sc-shade);
+}
+
+.pt-sc-dot.tone-ok {
+  background: var(--pt-sc-ok);
+}
+
+.pt-sc-dot.tone-bad {
+  background: var(--pt-sc-bad);
+}
+
+.pt-sc-dot.tone-warn {
+  background: var(--pt-sc-warn);
 }
 
 /* 空态：32px 图标 + 12px 标题 + 11px 说明 */
@@ -918,6 +910,20 @@
   flex-direction: column;
   background: var(--pt-sc-canvas);
   border-left: 1px solid var(--pt-sc-ink);
+}
+
+.pt-sc-log-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  background: var(--pt-sc-chrome);
+  border-bottom: 1px solid var(--pt-sc-ink);
+  box-shadow:
+    inset 1px 1px 0 var(--color-white),
+    inset -1px -1px 0 var(--pt-sc-shade);
 }
 
 .pt-sc-log-body {
@@ -973,9 +979,9 @@
 
 .pt-sc-object-path {
   font-family: var(--mono-font);
-  font-size: var(--pt-sc-tertiary);
-  line-height: 14px;
-  color: var(--pt-sc-muted);
+  font-size: var(--pt-sc-log-size);
+  line-height: 15px;
+  color: var(--pt-sc-text2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1038,8 +1044,8 @@
 .pt-sc-section-title {
   margin: 0;
   min-width: 0;
-  font-size: var(--pt-sc-secondary);
-  line-height: 14px;
+  font-size: var(--ui-font-size);
+  line-height: 16px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -1124,15 +1130,15 @@
 .pt-sc-terminal-note {
   margin-bottom: 5px;
   font-family: var(--mono-font);
-  font-size: var(--pt-sc-tertiary);
-  line-height: 14px;
+  font-size: var(--pt-sc-secondary);
+  line-height: 15px;
   color: var(--pt-sc-warn);
 }
 
 .pt-sc-terminal-text {
   margin: 0;
-  font-family: var(--mono-font);
-  font-size: calc(var(--ui-font-size) + 2px);
+  font-family: var(--pt-sc-log-font);
+  font-size: var(--pt-sc-log-size);
   line-height: 20px;
   color: var(--color-white);
   white-space: pre;
@@ -1143,8 +1149,8 @@
 }
 
 .pt-sc-terminal-empty {
-  font-family: var(--mono-font);
-  font-size: calc(var(--ui-font-size) + 2px);
+  font-family: var(--pt-sc-log-font);
+  font-size: var(--pt-sc-log-size);
   line-height: 20px;
   color: var(--color-white);
   opacity: 0.72;
@@ -1170,14 +1176,14 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  min-height: 22px;
+  min-height: 24px;
   padding: 0 7px;
   border: 0;
   border-bottom: 1px solid var(--pt-sc-canvas);
   background: transparent;
   color: var(--pt-sc-ink);
-  font-size: var(--pt-sc-tertiary);
-  line-height: 14px;
+  font-size: var(--pt-sc-secondary);
+  line-height: 16px;
   text-align: left;
   cursor: default;
 }

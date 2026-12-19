@@ -1,5 +1,5 @@
 // 预览窗口：图片内联 / Markdown 渲染（可切源码）/ 文本只读高亮 / PDF 与 Docx
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './PreviewWindow.css';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { ClassicyWindow } from '@classicy/classicy';
@@ -8,10 +8,16 @@ import { fsRawUrl, fsRead, Unauthorized } from '../../../api';
 import type { FsEntry } from '../../../api';
 import { fmtBytes } from '../../../utils/format';
 import { cancelScope, loadImage } from '../../../utils/imageLoader';
-import { CodeEditor } from '../../../ui/CodeEditor';
-import { MarkdownPreview } from '../../../ui/MarkdownPreview';
 import { DocxPreview } from '../../../ui/DocxPreview';
 import { APP_ID, APP_NAME, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, iconFor } from '../lib';
+
+/* 重型预览渲染器按需加载：CodeMirror / marked+DOMPurify 只在打开对应预览时下载。 */
+const CodeEditor = lazy(() => import('../../../ui/CodeEditor').then((m) => ({ default: m.CodeEditor })));
+const MarkdownPreview = lazy(() =>
+  import('../../../ui/MarkdownPreview').then((m) => ({ default: m.MarkdownPreview }))
+);
+const lazyFallback = <div className="wd-fm-preview-body"><span className="wd-muted">Loading…</span></div>;
+
 /** 预览窗口：图片内联 / Markdown 渲染（可切源码）/ 文本只读高亮 */
 export function PreviewWindow({
   entry,
@@ -471,17 +477,21 @@ export function PreviewWindow({
             <DocxPreview path={entry.path} scope={mediaScope} />
           ) : isMd && !source ? (
             <div className="wd-fm-preview-body wd-fm-md">
-              <MarkdownPreview source={state.content} docPath={entry.path} scope={mediaScope} />
+              <Suspense fallback={lazyFallback}>
+                <MarkdownPreview source={state.content} docPath={entry.path} scope={mediaScope} />
+              </Suspense>
             </div>
           ) : (
             <div className="wd-fm-preview-body wd-fm-code">
-              <CodeEditor
-                path={entry.path}
-                value={state.content}
-                readOnly
-                theme="dracula"
-                fontSize={13}
-              />
+              <Suspense fallback={lazyFallback}>
+                <CodeEditor
+                  path={entry.path}
+                  value={state.content}
+                  readOnly
+                  theme="dracula"
+                  fontSize={13}
+                />
+              </Suspense>
             </div>
           )}
         </div>

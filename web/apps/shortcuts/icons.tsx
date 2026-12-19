@@ -91,18 +91,22 @@ export function ScriptIcon({ size = 16, className }: PixelIconProps) {
         fillRule="evenodd"
         d={
           size >= 16
-            ? 'M3 1h8l2 2v12H3zM4 2h6l2 2v10H4zM5 6h2v1H5zM6 7h1v1H6zM5 8h2v1H5zM8 7h3v1H8zM5 10h6v1H5zM5 12h4v1H5z'
-            : 'M2 1h7l1 1v9H2zM3 2h5v1h1v8H3zM4 5h1v1H4zM5 6h1v1H5zM4 7h1v1H4zM6 6h2v1H6zM4 9h4v1H4z'
+            ? 'M4 1h6l3 3v11H4zM5 2h4v4h4v9H5zM6 8h6v1H6zM6 10h6v1H6zM6 12h4v1H6z'
+            : 'M3 1h5l2 2v9H3zM4 2h3v3h3v7H4zM5 7h5v1H5zM5 9h5v1H5zM5 11h3v1H5z'
         }
       />
     </PixelSvg>
   );
 }
 
+/* 12px currentColor glyph：Run / Stop 切换、Edit、Delete（demo/icons.html） */
 export function RunIcon({ size = 12, className }: PixelIconProps) {
   return (
     <PixelSvg size={size} className={className}>
-      <path fill="currentColor" d="M3 2h1v8H3zM4 3h1v6H4zM5 4h1v4H5zM6 5h1v2H6z" />
+      <path
+        fill="currentColor"
+        d="M4 3h2v1H4zM4 4h3v1H4zM4 5h4v1H4zM4 6h5v1H4zM4 7h4v1H4zM4 8h3v1H4zM4 9h2v1H4z"
+      />
     </PixelSvg>
   );
 }
@@ -120,7 +124,7 @@ export function EditIcon({ size = 12, className }: PixelIconProps) {
     <PixelSvg size={size} className={className}>
       <path
         fill="currentColor"
-        d="M8 2h1v1H8zM7 3h1v1H7zM6 4h1v1H6zM5 5h1v1H5zM4 6h1v1H4zM3 7h1v1H3zM2 8h1v2H2zM3 10h1v1H3z"
+        d="M8 1h2v2H8zM7 3h2v1H7zM6 4h2v1H6zM5 5h2v1H5zM4 6h2v1H4zM3 7h2v1H3zM2 8h2v1H2zM2 9h1v1H2zM1 10h1v1H1z"
       />
     </PixelSvg>
   );
@@ -131,7 +135,7 @@ export function TrashIcon({ size = 12, className }: PixelIconProps) {
     <PixelSvg size={size} className={className}>
       <path
         fill="currentColor"
-        d="M4 2h4v1H4zM3 3h6v1H3zM4 4h1v7H4zM7 4h1v7H7zM5 4h2v7H5zM2 3h1v1H2zM9 3h1v1H9z"
+        d="M4 1h4v1H4zM1 2h10v1H1zM2 3h2v8H2zM8 3h2v8H8zM4 4h1v5H4zM7 4h1v5H7zM4 10h4v1H4z"
       />
     </PixelSvg>
   );

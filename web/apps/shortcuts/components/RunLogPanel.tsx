@@ -8,7 +8,7 @@ import {
   type RunRecord,
   type ShortcutView,
 } from '../lib';
-import { DocumentIcon, ScriptIcon } from '../icons';
+import { DocumentIcon, EditIcon, RunIcon, ScriptIcon, StopIcon, TrashIcon } from '../icons';
 import { CollapsibleSection } from './CollapsibleSection';
 import { EmptyState } from './EmptyState';
 import { PanelHeader } from './PanelHeader';
@@ -21,6 +21,10 @@ export function RunLogPanel({
   logText,
   onSelectRun,
   onBackToActive,
+  onRun,
+  onStop,
+  onEdit,
+  onDelete,
   onClose,
   separator,
 }: {
@@ -30,6 +34,10 @@ export function RunLogPanel({
   logText: string;
   onSelectRun: (runId: string) => void;
   onBackToActive: () => void;
+  onRun: () => void;
+  onStop: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
   onClose: () => void;
   separator?: ReactNode;
 }) {
@@ -40,6 +48,7 @@ export function RunLogPanel({
   const [outputOpen, setOutputOpen] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(false);
   const runId = selectedRun?.id ?? null;
+  const isActive = shortcut?.activeRun != null;
 
   // 切换运行时回到底部；日志增量到达时仅在“贴底跟随”时滚动
   useEffect(() => {
@@ -84,6 +93,62 @@ export function RunLogPanel({
   return (
     <aside className="pt-sc-log" aria-label="Run log">
       <PanelHeader title="Run Log" meta={headerMeta} closeLabel="Hide Run Log" onClose={onClose} />
+      <div className="pt-sc-log-actions" role="toolbar" aria-label="Shortcut actions">
+        {isActive ? (
+          <button
+            type="button"
+            className="pt-sc-btn pt-sc-glyph"
+            aria-label="Stop Shortcut"
+            title="Stop Shortcut"
+            onClick={onStop}
+          >
+            <StopIcon size={12} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="pt-sc-btn pt-sc-glyph"
+            aria-label="Run Shortcut"
+            title={shortcut ? 'Run Shortcut' : 'Select a shortcut to run'}
+            disabled={!shortcut}
+            onClick={onRun}
+          >
+            <RunIcon size={12} />
+          </button>
+        )}
+        <button
+          type="button"
+          className="pt-sc-btn pt-sc-glyph"
+          aria-label="Edit Shortcut"
+          title={
+            !shortcut
+              ? 'No shortcut selected'
+              : isActive
+                ? `${RUN_STATUS_LABEL.running} — stop first`
+                : 'Edit Shortcut'
+          }
+          disabled={!shortcut || isActive}
+          onClick={onEdit}
+        >
+          <EditIcon size={12} />
+        </button>
+        <button
+          type="button"
+          className="pt-sc-btn pt-sc-glyph pt-sc-btn-danger"
+          aria-label="Delete Shortcut"
+          title={
+            !shortcut
+              ? 'No shortcut selected'
+              : isActive
+                ? `${RUN_STATUS_LABEL.running} — stop first`
+                : 'Delete Shortcut'
+          }
+          disabled={!shortcut || isActive}
+          onClick={onDelete}
+        >
+          <TrashIcon size={12} />
+        </button>
+      </div>
       <div className="pt-sc-log-body">
         {!shortcut ? (
           <EmptyState
@@ -97,7 +162,7 @@ export function RunLogPanel({
             <EmptyState
               icon={<DocumentIcon size={32} />}
               title="No Runs Yet"
-              text="Run this shortcut from its card to see output here."
+              text="Use Run above to see output here."
             />
           </>
         ) : (

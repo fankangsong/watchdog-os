@@ -47,6 +47,7 @@ import { githubDark, githubLight } from '@uiw/codemirror-theme-github';
 import { vscodeDark } from '@uiw/codemirror-theme-vscode';
 import { DEFAULT_EDITOR_FONT } from '../common/stores/editorThemes';
 import { withCjkFallback } from '../utils/fontStacks';
+import { langKeyForPath } from '../utils/codeLang';
 
 export type EditorThemeId = 'dracula' | 'githubDark' | 'githubLight' | 'vscodeDark';
 
@@ -61,37 +62,6 @@ function asExtension(v: unknown): Extension {
 }
 
 const DEFAULT_FONT = DEFAULT_EDITOR_FONT;
-
-/* 扩展名 → 语言包 key；语言包按需动态 import，避免全部打进主包 */
-const EXT_LANG: Record<string, string> = {
-  js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'jsx',
-  ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'tsx',
-  json: 'json', jsonc: 'json', map: 'json',
-  md: 'markdown', markdown: 'markdown',
-  py: 'python', pyw: 'python',
-  html: 'html', htm: 'html',
-  css: 'css', scss: 'css', less: 'css',
-  xml: 'xml', xsl: 'xml', xslt: 'xml', plist: 'xml', svg: 'xml',
-  sql: 'sql',
-  yml: 'yaml', yaml: 'yaml',
-  c: 'c', h: 'c',
-  cpp: 'cpp', cc: 'cpp', cxx: 'cpp', 'c++': 'cpp', hpp: 'cpp', hh: 'cpp', hxx: 'cpp',
-  cs: 'csharp',
-  java: 'java',
-  go: 'go',
-  rs: 'rust',
-  kt: 'kotlin', kts: 'kotlin',
-  swift: 'swift',
-  rb: 'ruby',
-  sh: 'shell', bash: 'shell', zsh: 'shell',
-  lua: 'lua',
-  ps1: 'powershell', psm1: 'powershell', psd1: 'powershell',
-  toml: 'toml',
-  scala: 'scala', sc: 'scala',
-  dart: 'dart',
-  r: 'r',
-  pl: 'perl', pm: 'perl',
-};
 
 type LegacyModule = Record<string, StreamParser<unknown>>;
 
@@ -140,16 +110,6 @@ const LANG_LOADERS: Record<string, () => Promise<LanguageSupport>> = {
   r: legacyLanguage(() => import('@codemirror/legacy-modes/mode/r'), 'r'),
   perl: legacyLanguage(() => import('@codemirror/legacy-modes/mode/perl'), 'perl'),
 };
-
-/** 依据文件路径推断语言包 key（无扩展名/未知类型返回 null，按纯文本处理） */
-export function langKeyForPath(p: string): string | null {
-  const slash = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
-  const name = p.slice(slash + 1).toLowerCase();
-  if (name === 'dockerfile' || name === 'containerfile' || name.startsWith('dockerfile.')) return 'dockerfile';
-  const dot = p.lastIndexOf('.');
-  if (dot === -1 || dot <= slash) return null;
-  return EXT_LANG[p.slice(dot + 1).toLowerCase()] ?? null;
-}
 
 function themeExtension(id: EditorThemeId): Extension {
   return [asExtension(THEME_RAW[id]), EditorView.darkTheme.of(DARK_THEMES.has(id))];

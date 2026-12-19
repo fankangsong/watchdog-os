@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './styles.css';
 import {
   ClassicyApp,
@@ -22,8 +22,12 @@ import {
   type TerminalLink,
   type TerminalSettings,
 } from './lib';
-import { TerminalWindow } from './components/TerminalWindow';
 import { TerminalSettingsWindow } from './components/TerminalSettingsWindow';
+
+/* xterm（含 addon-fit / addon-search）只在打开终端窗口时下载，不压进桌面首屏入口 chunk。 */
+const TerminalWindow = lazy(() =>
+  import('./components/TerminalWindow').then((m) => ({ default: m.TerminalWindow }))
+);
 
 const MAIN_WINDOW_ID = 'term-main';
 
@@ -240,21 +244,22 @@ export function TerminalApp() {
       onReopen={openNewWindow}
     >
       {windows.map((win) => (
-        <TerminalWindow
-          key={win.id}
-          windowId={win.id}
-          position={win.position}
-          settings={settings}
-          backendReady={backendReady}
-          backendLink={backendLink}
-          shell={shell}
-          aboutMenuItem={aboutMenuItem}
-          editMenuItem={editMenuItem}
-          settingsItem={settingsItem}
-          newWindowItem={newWindowItem}
-          onRefreshStatus={refreshStatus}
-          onCloseWindow={closeWindow}
-        />
+        <Suspense key={win.id} fallback={<div className="wd-empty">Loading…</div>}>
+          <TerminalWindow
+            windowId={win.id}
+            position={win.position}
+            settings={settings}
+            backendReady={backendReady}
+            backendLink={backendLink}
+            shell={shell}
+            aboutMenuItem={aboutMenuItem}
+            editMenuItem={editMenuItem}
+            settingsItem={settingsItem}
+            newWindowItem={newWindowItem}
+            onRefreshStatus={refreshStatus}
+            onCloseWindow={closeWindow}
+          />
+        </Suspense>
       ))}
       {settingsOpen && (
         <TerminalSettingsWindow

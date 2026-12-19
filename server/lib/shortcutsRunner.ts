@@ -147,6 +147,19 @@ export async function activeRunCount(): Promise<number> {
   return runs.filter((run) => run.status === 'running').length;
 }
 
+/** 注入 Git safe.directory：仅作用于本次快捷指令进程，避免 Linux 仓库属主不一致导致 git 退出 128。 */
+function gitSafeEnv(): Record<string, string> {
+  const value = cfg.shortcuts.gitSafeDirectory.trim();
+  if (!value) return {};
+  const parsed = Number.parseInt(process.env.GIT_CONFIG_COUNT ?? '0', 10);
+  const index = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  return {
+    GIT_CONFIG_COUNT: String(index + 1),
+    [`GIT_CONFIG_KEY_${index}`]: 'safe.directory',
+    [`GIT_CONFIG_VALUE_${index}`]: value,
+  };
+}
+
 /** 启动一次运行；返回刚创建的运行摘要 */
 export async function startRun(shortcut: ShortcutRecord): Promise<RunSummary> {
   await ensureDirs();
@@ -189,6 +202,7 @@ export async function startRun(shortcut: ShortcutRecord): Promise<RunSummary> {
       WATCHDOG_RUN_ID: runId,
       WATCHDOG_SCRIPT_PATH: scriptPath,
       WATCHDOG_LOG_PATH: logPath,
+      ...gitSafeEnv(),
     },
   };
   await fsp.writeFile(path.join(dir, 'spec.json'), JSON.stringify(spec, null, 2) + '\n', 'utf8');

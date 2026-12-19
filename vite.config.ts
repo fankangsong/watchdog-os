@@ -96,6 +96,24 @@ export default defineConfig(({ mode }) => {
       outDir: 'dist/client',
       emptyOutDir: true,
       minify: 'terser',
+      // 桌面框架（Classicy 核心 + Platinum 外观）体积固有且几乎不随业务迭代变化，
+      // 单独成块可让应用代码更新时浏览器直接复用框架缓存。真正的首屏瘦身靠按需 import
+      // （CodeMirror / xterm / marked / exifr / heic-to 均已拆成懒加载 chunk）。
+      // 注意：Classicy 内部动态 import 的 pdf / pdf worker / fflate / theme codec 必须保持
+      // 独立懒加载 chunk，排除在外，否则会被并进首屏 vendor 反而增大初始加载。
+      // 拆分后最大的块是 classicy 框架核心（约 4.2 MB，首屏必需、无法再按需），
+      // 阈值设在其略上方：既消除已知大块的噪声，又能在将来新增超大包时照常告警。
+      chunkSizeWarningLimit: 4300,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (/pdf-|PdfWorker|fflate|ThemeLinkCodec/.test(id)) return undefined;
+            if (id.includes('@classicy')) return 'classicy';
+            return undefined;
+          },
+        },
+      },
     },
     server: {
       port: 5173,

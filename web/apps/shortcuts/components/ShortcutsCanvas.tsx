@@ -13,10 +13,6 @@ export function ShortcutsCanvas({
   totalShortcuts,
   selectedId,
   onSelect,
-  onRun,
-  onStop,
-  onEdit,
-  onDelete,
 }: {
   title: string;
   countText: string;
@@ -25,10 +21,6 @@ export function ShortcutsCanvas({
   totalShortcuts: number;
   selectedId: string | null;
   onSelect: (id: string) => void;
-  onRun: (shortcut: ShortcutView) => void;
-  onStop: (shortcut: ShortcutView) => void;
-  onEdit: (shortcut: ShortcutView) => void;
-  onDelete: (shortcut: ShortcutView) => void;
 }) {
   const cardRefs = useRef(new Map<string, HTMLButtonElement>());
   const registerCardRef = useCallback((id: string, el: HTMLButtonElement | null) => {
@@ -64,17 +56,13 @@ export function ShortcutsCanvas({
       </div>
       <div className="pt-sc-canvas">
         {shortcuts.length > 0 ? (
-          <div className="pt-sc-cards" role="list" aria-label={title}>
+          <div className="pt-sc-cards" role="listbox" aria-label={title}>
             {shortcuts.map((shortcut) => (
               <ShortcutCard
                 key={shortcut.id}
                 shortcut={shortcut}
                 selected={shortcut.id === selectedId}
                 onSelect={() => onSelect(shortcut.id)}
-                onRun={() => onRun(shortcut)}
-                onStop={() => onStop(shortcut)}
-                onEdit={() => onEdit(shortcut)}
-                onDelete={() => onDelete(shortcut)}
                 registerCardRef={registerCardRef}
                 onKeyDown={handleCardKeyDown}
               />

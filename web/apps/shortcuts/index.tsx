@@ -9,6 +9,7 @@ import {
   type ClassicyMenuItem,
 } from '@classicy/classicy';
 import { quitMenuItem } from '../../utils/quitMenuItem';
+import { withCjkFallback } from '../../utils/fontStacks';
 import {
   Unauthorized,
   createShortcut,
@@ -391,6 +392,7 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
             {
               '--pt-sc-side-w': `${sideWidth}px`,
               '--pt-sc-log-w': `${logWidth}px`,
+              '--pt-sc-log-font': withCjkFallback('Consolas, var(--mono-font)'),
             } as CSSProperties
           }
         >
@@ -441,10 +443,6 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
               totalShortcuts={disabled ? 0 : views.length}
               selectedId={selectedId}
               onSelect={selectShortcut}
-              onRun={(shortcut) => void startRun(shortcut)}
-              onStop={(shortcut) => void stopRun(shortcut)}
-              onEdit={(shortcut) => setForm({ mode: 'edit', shortcut })}
-              onDelete={(shortcut) => setPendingDelete(shortcut)}
             />
 
             {logOpen && (
@@ -455,6 +453,10 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
                 logText={logText}
                 onSelectRun={setSelectedRunId}
                 onBackToActive={() => setSelectedRunId(selectedShortcut?.activeRun?.id ?? null)}
+                onRun={() => selectedShortcut && void startRun(selectedShortcut)}
+                onStop={() => selectedShortcut && void stopRun(selectedShortcut)}
+                onEdit={() => selectedShortcut && setForm({ mode: 'edit', shortcut: selectedShortcut })}
+                onDelete={() => selectedShortcut && setPendingDelete(selectedShortcut)}
                 onClose={closeLogPanel}
                 separator={
                   <PaneSeparator

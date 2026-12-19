@@ -3,17 +3,10 @@
 // 全部偏好（主题/字号/字体/换行/预览）持久化到服务端 ~/.watchdog-os/data.json 的 editor 键，
 // localStorage 仅作首屏兜底与升级迁移；编辑中的未保存内容自动缓存为草稿（/api/drafts），
 // 意外退出后可从 File > Restore Draft… 或启动时的恢复对话框取回；支持从文件管理器联动打开（editorBridge）。
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './styles.css';
-import { redo, undo } from '@codemirror/commands';
-import {
-  findNext as cmFindNext,
-  replaceAll as cmReplaceAll,
-  replaceNext as cmReplaceNext,
-  SearchQuery,
-  setSearchQuery,
-} from '@codemirror/search';
 import type { EditorView } from '@codemirror/view';
+import { findNext as cmFindNext, redoAt, replaceAll, replaceNext, setQuery, undoAt } from '../../utils/cmActions';
 import {
   ClassicyAlert,
   ClassicyApp,
@@ -48,7 +41,7 @@ import {
   Unauthorized,
 } from '../../api';
 import type { DraftEntry, EditorServerPrefs } from '../../api';
-import { CodeEditor, langKeyForPath } from '../../ui/CodeEditor';
+import { langKeyForPath } from '../../utils/codeLang';
 import type { EditorThemeId } from '../../common/stores/editorThemes';
 import { EDITOR_FONTS, EDITOR_THEMES } from '../../common/stores/editorThemes';
 import {
@@ -58,7 +51,6 @@ import {
 import type { EditorPrefs, PrefKey } from '../../common/stores/editorPrefs';
 import { createDraftAutosave } from '../../common/stores/editorDraft';
 import type { DraftAutosave } from '../../common/stores/editorDraft';
-import { MarkdownPreview } from '../../ui/MarkdownPreview';
 import { fmtBytes } from '../../utils/format';
 import { useViewport } from '../../utils/responsive';
 import { EDITOR_APP_ID, EDITOR_APP_NAME, EDITOR_ICON, EDITOR_OPEN_EVENT, EDITOR_WIN_ID, takePendingEditorPath } from '../../common/bridges/editorBridge';
@@ -78,6 +70,14 @@ import {
   loadRecent,
   normalizeText,
 } from './lib';
+
+/* 重型渲染组件按需加载：CodeMirror / marked+DOMPurify 只在真正打开编辑/预览时下载，
+ * 不再压进桌面首屏入口 chunk。ClassicyApp 未打开时不渲染 children，故这些 import 不会提前触发。 */
+const CodeEditor = lazy(() => import('../../ui/CodeEditor').then((m) => ({ default: m.CodeEditor })));
+const MarkdownPreview = lazy(() =>
+  import('../../ui/MarkdownPreview').then((m) => ({ default: m.MarkdownPreview }))
+);
+const lazyFallback = <div className="wd-empty">Loading…</div>;
 
 /* 工具栏语言菜单：Auto 保持原来的按路径推断，其余项对应 CodeEditor 的可按需加载语言 */
 const LANG_OPTIONS = [
@@ -414,7 +414,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   }, [content, findQuery]);
 
   const applySearchQuery = useCallback((view: EditorView, search: string, replace: string) => {
-    view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search, replace })) });
+    void setQuery(view, search, replace);
   }, []);
 
   const openFind = useCallback(() => {
@@ -454,10 +454,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
       }
       return;
     }
-    applySearchQuery(view, findQuery, replaceQuery);
-    view.focus();
-    cmFindNext(view);
-  }, [findQuery, replaceQuery, replaceOpen, openFind, applySearchQuery]);
+    void cmFindNext(view, findQuery, replaceQuery);
+  }, [findQuery, replaceQuery, replaceOpen, openFind]);
 
   /* 替换：若当前选区不是匹配项，先把下一处选中再替换；随后跳到再下一处匹配。
      Replace All 一次替换全部匹配。 */
@@ -468,18 +466,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
       replaceFindInputRef.current?.focus();
       return;
     }
-    const query = new SearchQuery({ search: findQuery, replace: replaceQuery });
-    if (!query.valid) return;
-    view.dispatch({ effects: setSearchQuery.of(query) });
-    view.focus();
-    const sel = view.state.selection.main;
-    let selectedIsMatch = false;
-    if (sel.from !== sel.to) {
-      const m = query.getCursor(view.state, sel.from, sel.to).next();
-      selectedIsMatch = !m.done && m.value.from === sel.from && m.value.to === sel.to;
-    }
-    if (!selectedIsMatch && !cmFindNext(view)) return;
-    cmReplaceNext(view);
+    void replaceNext(view, findQuery, replaceQuery);
   }, [findQuery, replaceQuery]);
 
   const doReplaceAll = useCallback(() => {
@@ -489,10 +476,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
       replaceFindInputRef.current?.focus();
       return;
     }
-    applySearchQuery(view, findQuery, replaceQuery);
-    cmReplaceAll(view);
-    view.focus();
-  }, [findQuery, replaceQuery, applySearchQuery]);
+    void replaceAll(view, findQuery, replaceQuery);
+  }, [findQuery, replaceQuery]);
 
   findActionsRef.current = {
     open: openFind,
@@ -830,8 +815,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
         id: 'ed-edit',
         title: 'Edit',
         menuChildren: [
-          { id: 'ed-m-undo', title: 'Undo', keyboardShortcut: '⌘Z', onClickFunc: () => viewRef.current && undo(viewRef.current) },
-          { id: 'ed-m-redo', title: 'Redo', keyboardShortcut: '⇧⌘Z', onClickFunc: () => viewRef.current && redo(viewRef.current) },
+          { id: 'ed-m-undo', title: 'Undo', keyboardShortcut: '⌘Z', onClickFunc: () => viewRef.current && void undoAt(viewRef.current) },
+          { id: 'ed-m-redo', title: 'Redo', keyboardShortcut: '⇧⌘Z', onClickFunc: () => viewRef.current && void redoAt(viewRef.current) },
           { id: 'spacer' },
           { id: 'ed-m-find', title: 'Find…', keyboardShortcut: '⌘F', onClickFunc: () => findActionsRef.current.open() },
           { id: 'ed-m-find-next', title: 'Find Next', keyboardShortcut: '⌘G', onClickFunc: () => findActionsRef.current.next() },
@@ -851,21 +836,23 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   );
 
   const editorNode = (
-    <CodeEditor
-      key={docSeq}
-      path={path}
-      language={language || undefined}
-      value={content}
-      onChange={(v) => setContent(v)}
-      theme={prefs.theme}
-      fontSize={prefs.fontSize}
-      fontFamily={prefs.fontFamily}
-      wordWrap={prefs.wordWrap}
-      findQuery={findQuery}
-      onReady={(v) => (viewRef.current = v)}
-      onStats={setStats}
-      className="wd-editor-code pt-editor-code"
-    />
+    <Suspense fallback={lazyFallback}>
+      <CodeEditor
+        key={docSeq}
+        path={path}
+        language={language || undefined}
+        value={content}
+        onChange={(v) => setContent(v)}
+        theme={prefs.theme}
+        fontSize={prefs.fontSize}
+        fontFamily={prefs.fontFamily}
+        wordWrap={prefs.wordWrap}
+        findQuery={findQuery}
+        onReady={(v) => (viewRef.current = v)}
+        onStats={setStats}
+        className="wd-editor-code pt-editor-code"
+      />
+    </Suspense>
   );
 
   const effectiveLang = language || (path ? langKeyForPath(path) || 'text' : 'text');
@@ -924,8 +911,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
               <ToolButton label="Open…" onClick={() => { setOpenInput(path); setOpenDialog(true); }} />
               <ToolButton label="Save" disabled={!path} onClick={() => void save()} />
               <span className="pt-editor-sep" aria-hidden="true" />
-              <ToolButton label="Undo" disabled={!path} onClick={() => viewRef.current && undo(viewRef.current)} />
-              <ToolButton label="Redo" disabled={!path} onClick={() => viewRef.current && redo(viewRef.current)} />
+              <ToolButton label="Undo" disabled={!path} onClick={() => viewRef.current && void undoAt(viewRef.current)} />
+              <ToolButton label="Redo" disabled={!path} onClick={() => viewRef.current && void redoAt(viewRef.current)} />
               <span className="pt-editor-sep" aria-hidden="true" />
               <ToolButton label="Find…" disabled={!path} onClick={openFind} />
             </div>
@@ -1068,7 +1055,9 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
                 <div className="wd-editor-preview">
                   <ClassicyScrollArea className="wd-editor-preview-scroll">
                     {isMd ? (
-                      <MarkdownPreview source={content} docPath={path || undefined} scope={`editor:${path || 'none'}`} />
+                      <Suspense fallback={lazyFallback}>
+                        <MarkdownPreview source={content} docPath={path || undefined} scope={`editor:${path || 'none'}`} />
+                      </Suspense>
                     ) : (
                       <pre className="wd-editor-plain">{content}</pre>
                     )}

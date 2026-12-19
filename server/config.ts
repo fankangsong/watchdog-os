@@ -93,6 +93,8 @@ export interface ShortcutsConfig {
   logMaxBytes: number;
   maxActive: number;
   stopGraceMs: number;
+  /** Linux 上注入脚本进程的 Git safe.directory；留空则关闭。默认 * 仅对快捷指令进程生效。 */
+  gitSafeDirectory: string;
 }
 
 /** 顶层配置：所有可配置项集中于此，由下面的环境变量解析逐项构造 */
@@ -316,6 +318,7 @@ const cfg: AppConfig = {
     logMaxBytes: envClampedInt('SHORTCUTS_LOG_MAX_BYTES', 1024 * 1024, 64 * 1024, 16 * 1024 * 1024),
     maxActive: envClampedInt('SHORTCUTS_MAX_ACTIVE', 8, 1, 32),
     stopGraceMs: envClampedInt('SHORTCUTS_STOP_GRACE_MS', 2000, 0, 10000),
+    gitSafeDirectory: envStr('SHORTCUTS_GIT_SAFE_DIRECTORY', '*'),
   },
 };
 

@@ -6,8 +6,8 @@ import type { FsEntry } from '../../api';
 // ⚠️ 必须带 ?no-inline（仅 ?url 不够，它不绕过 assetsInlineLimit），
 // 否则 classicy 桌面图标遮罩会静默失效（见 docs/icon-pipeline.md §6.2）
 import converterIcon from '../../assets/icons/converter.svg?no-inline';
-// HEIC 内嵌 EXIF 读取（exifr 支持 HEIF 容器，体积小，静态引入）
-import exifr from 'exifr';
+// HEIC 内嵌 EXIF 读取（exifr 支持 HEIF 容器）：与 heic-to 一样按需动态 import，
+// 只在真正转换 HEIC 时才下载，避免把 EXIF 解析库压进桌面首屏入口 chunk。
 
 export const APP_ID = 'srv-converter.app';
 export const APP_NAME = 'Converter';
@@ -149,6 +149,7 @@ export async function convertOne(entry: FsEntry, quality: number, signal?: Abort
   const src = new Blob([await r.arrayBuffer()], { type: 'image/heic' });
   let orientation = 1;
   try {
+    const { default: exifr } = await import('exifr');
     const ex = await exifr.parse(src, ['Orientation']);
     const v = Number(ex?.Orientation);
     if (v >= 2 && v <= 8) orientation = v;

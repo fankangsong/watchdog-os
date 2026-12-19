@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import './styles.css';
 import {
@@ -30,7 +30,6 @@ import {
   type HermesSession,
   type HermesSkill,
 } from '../../api';
-import { MarkdownPreview } from '../../ui/MarkdownPreview';
 import {
   APP_ID,
   APP_NAME,
@@ -55,6 +54,11 @@ import {
 } from './lib';
 import { ToolTimeline } from './components/ToolTimeline';
 import { UsageDeepseekCard, UsageBigmodelCard } from './components/UsageCards';
+
+/* marked+DOMPurify 只在渲染 AI 回复时下载，不压进桌面首屏入口 chunk。 */
+const MarkdownPreview = lazy(() =>
+  import('../../ui/MarkdownPreview').then((m) => ({ default: m.MarkdownPreview }))
+);
 
 /** 消息头像：16×16 像素图，用户为人像，Hermes 为应用聊天气泡图标。 */
 function ChatAvatar({ role }: { role: ChatBubble['role'] }) {
@@ -1049,7 +1053,9 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                             ) : b.role === 'user' ? (
                               b.content
                             ) : b.content ? (
-                              <MarkdownPreview source={b.content} />
+                              <Suspense fallback={<div className="wd-chat-empty">Loading…</div>}>
+                                <MarkdownPreview source={b.content} />
+                              </Suspense>
                             ) : b.id === activeAiId && thinkStart !== null ? (
                               // 等待状态块：请求已发出但尚无可见正文（理发店条纹 + 秒表 + 工具进度）
                               <div className="wd-chat-thinking">
