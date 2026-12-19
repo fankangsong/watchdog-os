@@ -1,0 +1,212 @@
+/* ---------- 通用文件选择对话框（FilePickerDialog） ----------
+   Shortcuts 脚本选择与 Converter HEIC 选择共用；全部规则限定在 .pt-fp 内，
+   颜色、字体、字号只取 Classicy 主题 token，不写 .classicy* 选择器。 */
+
+.pt-fp {
+  --ptfp-ink: var(--color-black);
+  --ptfp-paper: var(--color-window-document);
+  --ptfp-chrome: var(--color-system-02);
+  --ptfp-shade: var(--color-system-04);
+  --ptfp-muted: var(--color-system-05);
+  --ptfp-text2: var(--color-system-06);
+  --ptfp-highlight: var(--color-highlight);
+  --ptfp-highlight-text: var(--color-highlight-text);
+  --ptfp-focus: var(--color-outline);
+  --ptfp-secondary: calc(var(--ui-font-size) - 1px);
+  --ptfp-tertiary: calc(var(--ui-font-size) - 2px);
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  color: var(--ptfp-ink);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.45;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.pt-fp button {
+  font-family: inherit;
+}
+
+.pt-fp button:focus-visible {
+  outline: 2px solid var(--ptfp-focus);
+  outline-offset: 1px;
+}
+
+.pt-fp-tool-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  border: 1px solid var(--ptfp-ink);
+  border-radius: 3px;
+  background: var(--ptfp-chrome);
+  color: var(--ptfp-ink);
+  cursor: default;
+  box-shadow:
+    inset 1px 1px 0 var(--ptfp-chrome),
+    inset -1px -1px 0 var(--ptfp-muted),
+    inset 2px 2px 0 var(--color-white),
+    inset -2px -2px 0 var(--ptfp-shade);
+}
+
+.pt-fp-tool-btn:active:not(:disabled) {
+  background: var(--ptfp-text2);
+  color: var(--color-white);
+  box-shadow:
+    inset 1px 1px 0 var(--ptfp-muted),
+    inset -1px -1px 0 var(--ptfp-shade),
+    inset 2px 2px 0 var(--ptfp-text2),
+    inset -2px -2px 0 var(--ptfp-muted);
+}
+
+.pt-fp-tool-btn:disabled {
+  color: var(--ptfp-muted);
+  border-color: var(--ptfp-shade);
+  box-shadow: none;
+}
+
+.pt-fp-tool-btn svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+}
+
+.pt-fp-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pt-fp-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 20px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 0 5px;
+  background: var(--ptfp-paper);
+  border: 1px solid var(--ptfp-ink);
+  box-shadow:
+    inset 1px 1px 0 var(--ptfp-text2),
+    inset -1px -1px 0 var(--color-white);
+  font-family: var(--mono-font);
+  font-size: var(--ptfp-secondary);
+  line-height: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pt-fp-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  box-sizing: border-box;
+  background: var(--ptfp-paper);
+  border: 1px solid var(--ptfp-ink);
+  box-shadow:
+    inset 1px 1px 0 var(--ptfp-text2),
+    inset -1px -1px 0 var(--color-white);
+}
+
+.pt-fp-row {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--color-system-01);
+  background: transparent;
+  color: var(--ptfp-ink);
+  font-size: var(--ui-font-size);
+  text-align: left;
+  cursor: default;
+}
+
+.pt-fp-row:last-child {
+  border-bottom: 0;
+}
+
+.pt-fp-row svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.pt-fp-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pt-fp-meta {
+  flex: none;
+  font-size: var(--ptfp-tertiary);
+  line-height: 14px;
+  color: var(--ptfp-muted);
+}
+
+.pt-fp-row.sel {
+  background: var(--ptfp-highlight);
+  color: var(--ptfp-highlight-text);
+}
+
+.pt-fp-row.sel .pt-fp-meta {
+  color: var(--ptfp-highlight-text);
+}
+
+.pt-fp-row:focus {
+  outline: none;
+}
+
+.pt-fp .pt-fp-row:focus-visible {
+  outline: 2px solid var(--ptfp-focus);
+  outline-offset: -2px;
+}
+
+.pt-fp-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 80px;
+  padding: 12px;
+  text-align: center;
+  font-size: var(--ptfp-secondary);
+  color: var(--ptfp-muted);
+}
+
+.pt-fp-hint {
+  min-width: 0;
+  font-size: var(--ptfp-secondary);
+  line-height: 15px;
+  color: var(--ptfp-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-fp * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

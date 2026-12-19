@@ -1,16 +1,16 @@
-// 启动落地页：仅一个 Choose File 按钮（点击调起 Files 选文件）
+// 来源面板空闲态：图标徽章 + 标题 + 说明 + 默认 Choose File 按钮
 import { ClassicyButton } from '@classicy/classicy';
 import { ICON } from '../lib';
 
 export function ConverterLanding({ onChoose }: { onChoose: () => void }) {
   return (
     <div className="pt-conv-landing">
-      <img className="pt-conv-landing-icon" src={ICON} alt="" draggable={false} />
-      <div className="pt-conv-landing-title">Convert HEIC Pictures to JPEG</div>
+      <div className="pt-conv-landing-badge">
+        <img className="pt-conv-landing-icon" src={ICON} alt="" draggable={false} />
+      </div>
+      <div className="pt-conv-landing-title">Choose a HEIC picture</div>
       <div className="pt-conv-landing-text">
-        Pick a .heic / .heif picture in Files.
-        <br />
-        Each JPEG is saved next to its original file.
+        Pick a .heic or .heif picture. The JPEG is written next to the original file.
       </div>
       <ClassicyButton isDefault onClickFunc={onChoose}>
         Choose File…

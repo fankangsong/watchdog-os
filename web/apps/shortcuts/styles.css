@@ -2,12 +2,11 @@
    以 docs/platinum-ui/platinum.md 与 demo/platinum-ui/window.* 为像素事实：
    五区（工具栏 / Library / 卡片画布 / Run Log / 状态行）、20px 控件、
    1px 线归属、无 hover、2px 焦点环。颜色与字号只取 Classicy 主题 token，
-   全部规则限定在 .pt-shortcuts / .pt-sc-form / .pt-sc-picker 内，
+   全部规则限定在 .pt-shortcuts / .pt-sc-form 内，
    不写 .classicy* 选择器，不引入 demo 全局 CSS。 */
 
 .pt-shortcuts,
-.pt-sc-form,
-.pt-sc-picker {
+.pt-sc-form {
   --pt-sc-ink: var(--color-black);
   --pt-sc-paper: var(--color-window-document);
   --pt-sc-canvas: var(--color-system-01);
@@ -52,14 +51,12 @@
 }
 
 .pt-shortcuts button,
-.pt-sc-form button,
-.pt-sc-picker button {
+.pt-sc-form button {
   font-family: inherit;
 }
 
 .pt-shortcuts button:focus-visible,
-.pt-sc-form button:focus-visible,
-.pt-sc-picker button:focus-visible {
+.pt-sc-form button:focus-visible {
   outline: 2px solid var(--pt-sc-focus);
   outline-offset: 1px;
 }
@@ -1429,7 +1426,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- 模态内容：新建/编辑与脚本选择器 ---------- */
+/* ---------- 模态内容：新建/编辑表单 ---------- */
 .pt-sc-form-field {
   display: flex;
   flex-direction: column;
@@ -1473,140 +1470,6 @@
 
 .pt-sc-check-note {
   margin-top: 2px;
-}
-
-.pt-sc-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  height: 100%;
-  min-height: 0;
-  box-sizing: border-box;
-  cursor: default;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-.pt-sc-picker-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.pt-sc-picker-path {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 20px;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  padding: 0 5px;
-  background: var(--pt-sc-paper);
-  border: 1px solid var(--pt-sc-ink);
-  box-shadow:
-    inset 1px 1px 0 var(--pt-sc-text2),
-    inset -1px -1px 0 var(--color-white);
-  font-family: var(--mono-font);
-  font-size: var(--pt-sc-secondary);
-  line-height: 15px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pt-sc-picker-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  box-sizing: border-box;
-  background: var(--pt-sc-paper);
-  border: 1px solid var(--pt-sc-ink);
-  box-shadow:
-    inset 1px 1px 0 var(--pt-sc-text2),
-    inset -1px -1px 0 var(--color-white);
-}
-
-.pt-sc-picker-row {
-  appearance: none;
-  -webkit-appearance: none;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 24px;
-  padding: 0 8px;
-  border: 0;
-  border-bottom: 1px solid var(--pt-sc-canvas);
-  background: transparent;
-  color: var(--pt-sc-ink);
-  font-size: var(--ui-font-size);
-  text-align: left;
-  cursor: default;
-}
-
-.pt-sc-picker-row:last-child {
-  border-bottom: 0;
-}
-
-.pt-sc-picker-row svg {
-  display: block;
-  width: 12px;
-  height: 12px;
-  flex: none;
-}
-
-.pt-sc-picker-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pt-sc-picker-meta {
-  flex: none;
-  font-size: var(--pt-sc-tertiary);
-  line-height: 14px;
-  color: var(--pt-sc-muted);
-}
-
-.pt-sc-picker-row.sel {
-  background: var(--pt-sc-highlight);
-  color: var(--pt-sc-highlight-text);
-}
-
-.pt-sc-picker-row.sel .pt-sc-picker-meta {
-  color: var(--pt-sc-highlight-text);
-}
-
-.pt-sc-picker-row:focus {
-  outline: none;
-}
-
-.pt-sc-picker-row:focus-visible {
-  outline: 2px solid var(--pt-sc-focus);
-  outline-offset: -2px;
-}
-
-.pt-sc-picker-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 80px;
-  padding: 12px;
-  text-align: center;
-  font-size: var(--pt-sc-secondary);
-  color: var(--pt-sc-muted);
-}
-
-.pt-sc-picker-hint {
-  min-width: 0;
-  font-size: var(--pt-sc-secondary);
-  line-height: 15px;
-  color: var(--pt-sc-muted);
-  overflow-wrap: anywhere;
 }
 
 /* ---------- 窄容器：只压缩工具栏与状态行，分栏保持固定 ---------- */
@@ -1662,8 +1525,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pt-shortcuts *,
-  .pt-sc-form *,
-  .pt-sc-picker * {
+  .pt-sc-form * {
     animation: none !important;
     transition: none !important;
   }

@@ -21,14 +21,17 @@ export function ConverterHelpWindow({ onClose }: { onClose: () => void }) {
         <div className="pt-conv-help-title">How to Convert</div>
         <ol className="pt-conv-help-steps">
           <li>
-            Click <b>Choose File…</b> — the Files window opens.
+            Click <b>Choose File…</b> — the file chooser opens.
           </li>
           <li>
-            Browse to a folder and double-click a <b>.heic</b> / <b>.heif</b> file to choose it
-            (the window closes and returns here).
+            Open a folder and double-click a <b>.heic</b> / <b>.heif</b> file to choose it
+            (or select it and click <b>Choose</b>).
           </li>
           <li>
             Click <b>Convert…</b>. The JPEG is saved next to the original file.
+          </li>
+          <li>
+            When finished, copy the export address from the <b>Export</b> panel or download the JPEG.
           </li>
         </ol>
         <div className="pt-conv-help-title">Notes</div>
@@ -36,7 +39,7 @@ export function ConverterHelpWindow({ onClose }: { onClose: () => void }) {
           <li>Only the primary image of the file is converted.</li>
           <li>EXIF orientation is applied automatically — portrait iPhone photos stay upright.</li>
           <li>An existing JPEG with the same name is never overwritten without confirmation.</li>
-          <li>Conversion runs entirely in your browser; files never leave this server.</li>
+          <li>Conversion runs on the server with FFmpeg; files never leave this machine.</li>
         </ul>
         <div className="pt-conv-help-title">Keyboard Shortcuts</div>
         <div className="pt-conv-help-kbd">
@@ -47,10 +50,10 @@ export function ConverterHelpWindow({ onClose }: { onClose: () => void }) {
             <ClassicyKbd variant="keycaps" shortcut="⌘E" /> Convert
           </span>
           <span>
-            <ClassicyKbd variant="keycaps" shortcut="↩" /> Confirm file in Files
+            <ClassicyKbd variant="keycaps" shortcut="↩" /> Confirm in chooser
           </span>
           <span>
-            <ClassicyKbd variant="keycaps" shortcut="Esc" /> Cancel choosing (in Files)
+            <ClassicyKbd variant="keycaps" shortcut="Esc" /> Cancel choosing
           </span>
         </div>
       </div>

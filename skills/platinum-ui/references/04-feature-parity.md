@@ -10,7 +10,7 @@
 | Terminal | `terminal.html` | 待校准 | `/api/terminal/*`（WS，代理需保留 Host） |
 | System Monitor | `monitor.html` | 待校准 | `GET /api/metrics`、`/api/processes` |
 | Printer | — | 待校准 | `/api/metrics`（printer 字段） |
-| HEIC Converter | — | 待校准 | 前端 `heic-to` |
+| HEIC Converter | — | 待校准 | 服务端 `ffmpeg`（`POST /api/converter/convert`） |
 | Ledger | — | 待校准 | `/api/prefs/*` 与本地数据 |
 | 登录/启动 | `login.html`、`boot.html` | 由现有实现负责 | `/api/auth/check`、`/api/login`、`/api/logout` |
 | 主题/夜间 | `monitor.html` 的 Night 开关 | Classicy 主题 + 内容区补充 | localStorage |

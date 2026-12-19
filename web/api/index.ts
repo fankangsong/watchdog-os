@@ -401,6 +401,41 @@ export const draftsDeleteAll = () =>
 export const fsRawUrl = (path: string, download = false) =>
   `./api/fs/raw?path=${enc(path)}${download ? '&download=1' : ''}`;
 
+/** 服务端 HEIC/HEIF → JPEG 转换响应（转换器写入原文件同目录） */
+export interface ConvertResultResponse {
+  ok: true;
+  path: string;
+  name: string;
+  size: number;
+}
+
+/** 服务端转换：保留后端 JSON 错误文案（409 'File already exists' 等由调用方判断） */
+async function converterRequest<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, init);
+  if (r.status === 401) throw unauthorized();
+  if (!r.ok) {
+    let msg = `HTTP ${r.status}`;
+    try {
+      const body = (await r.json()) as { error?: unknown; detail?: unknown };
+      if (typeof body.error === 'string' && body.error) msg = body.error;
+      else if (typeof body.detail === 'string' && body.detail) msg = body.detail;
+    } catch {
+      // 非 JSON 错误体：保留状态码文案
+    }
+    throw new Error(msg);
+  }
+  return r.json() as Promise<T>;
+}
+
+/** Converter：POST /api/converter/convert（服务端 ffmpeg；overwrite 由 409 确认后重试） */
+export const convertHeic = (path: string, quality: string, overwrite = false, signal?: AbortSignal) =>
+  converterRequest<ConvertResultResponse>('./api/converter/convert', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path, quality, overwrite }),
+    signal,
+  });
+
 /** 上传单个文件（XHR 以获得上传进度）；409 同名冲突时以 overwrite 重试 */
 export function fsUpload(
   dir: string,

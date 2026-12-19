@@ -1,11 +1,8 @@
-// HEIC 转换器（Converter）：启动仅提供 Choose File 按钮，点击后经 converterBridge
-// 调起 Files（Finder）选文件模式——用户在 Finder 中双击 .heic/.heif 文件确认，
-// Finder 窗口自动关闭回到本窗口，转换结果 JPEG 保存到原文件所在目录。
-// 数据源与 Finder 一致（/api/fs/*，Cookie 鉴权）；解码在浏览器端完成：
-// heic-to（libheif WASM，动态 import 按需加载 ~2MB chunk），EXIF orientation 经
-// exifr 读取后手动应用到 canvas——heic-to 不应用 EXIF 方向，竖拍 iPhone 照片
-// （存储横向 + Orientation=6）会整体旋转 90°，必须补偿。
-// 零后端改动：读经 /api/fs/raw，写经 /api/fs/upload（既有 50MB 上限与越权防护）。
+// HEIC 转换器（Converter）：启动仅提供 Choose File 按钮，点击后打开文件选择对话框
+// （与 Shortcuts 共用 web/ui/FilePickerDialog，数据源为 /api/fs/list 白名单目录，
+// 只列目录与 .heic/.heif 文件）；选中后由服务端 POST /api/converter/convert 转换
+// （ffmpeg 写回原文件同目录的 .jpg），前端只负责选择、进度动画、覆盖确认与展示结果。
+// 数据源与 Finder 一致（/api/fs/*，Cookie 鉴权）；fmtDate 等展示工具留在本地。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ClassicyAlert,
@@ -17,14 +14,12 @@ import {
   useClassicyHelpMenu,
 } from '@classicy/classicy';
 import type { ClassicyMenuItem } from '@classicy/classicy';
-import { fsUpload, Unauthorized } from '../../api';
+import { convertHeic, fsList, Unauthorized } from '../../api';
 import type { FsEntry } from '../../api';
+import { fmtBytes } from '../../utils/format';
+import { FilePickerDialog, type FilePickerListing } from '../../ui/FilePickerDialog';
 import { quitMenuItem } from '../../utils/quitMenuItem';
-import {
-  CONVERTER_PICK_EVENT,
-  startConverterPick,
-} from '../../common/bridges/converterBridge';
-import type { ConvAlert, Prefs } from './lib';
+import type { ConvAlert, ConvPickerEntry, ConvResult, Prefs } from './lib';
 import {
   APP_ID,
   APP_NAME,
@@ -32,40 +27,41 @@ import {
   MAIN_WIN_ID,
   PREFS_KEY,
   QUALITY_LEVELS,
-  convertOne,
   isHeicName,
-  joinPath,
   jpgNameFor,
   loadPrefs,
   parentOf,
+  pickerParent,
 } from './lib';
 import { ConverterFileCard } from './components/ConverterFileCard';
 import { ConverterHelpWindow } from './components/ConverterHelpWindow';
 import { ConverterLanding } from './components/ConverterLanding';
 import { ConverterProgress } from './components/ConverterProgress';
+import { ConverterResult } from './components/ConverterResult';
 import './styles.css';
 
 /** 应用：启动仅 Choose File 按钮；选中文件后显示文件卡 + Convert（HEIC → JPEG） */
 export function ConverterApp({ onLogout }: { onLogout: () => void }) {
-  /** 经 Files 选定的待转换文件（null 为空闲/取消） */
+  /** 经文件选择器选定的待转换文件（null 为空闲/取消） */
   const [picked, setPicked] = useState<FsEntry | null>(null);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   /** 转换进行中的文件名（null 表示空闲） */
   const [job, setJob] = useState<string | null>(null);
-  /** 上传阶段进度百分比；undefined 表示仍在解码（barber pole） */
-  const [progress, setProgress] = useState<number | undefined>(undefined);
   /** 上次转换结果摘要（状态栏左区） */
   const [summary, setSummary] = useState<{ text: string; error: boolean } | null>(null);
+  /** 最近一次成功导出的 JPEG（导出面板展示地址与复制） */
+  const [result, setResult] = useState<ConvResult | null>(null);
   const [alert, setAlert] = useState<ConvAlert | null>(null);
   /** 帮助窗口显隐（条件渲染：classicy 0.79 的常驻窗口会在 app 打开时自开并抢焦点，
    *  静态内容无保留状态的必要） */
   const [helpOpen, setHelpOpen] = useState(false);
+  /** 文件选择对话框显隐（与 Shortcuts 共用 FilePickerDialog） */
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
   /** 取消标志与在途请求中止句柄（Cancel 按钮用） */
   const cancelRef = useRef(false);
   const fetchAbortRef = useRef<AbortController | null>(null);
-  const uploadAbortRef = useRef<(() => void) | null>(null);
 
   const setPref = useCallback(<K extends keyof Prefs>(key: K, value: Prefs[K]) => {
     setPrefs((prev) => {
@@ -86,21 +82,34 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
     setAlert({ alertType: 'stop', label, message, buttons: [{ id: 'ok', label: 'OK', role: 'default' }] });
   }, []);
 
-  // 消费 Files 的选择结果：entry=确认选择；null=取消（含关窗/Esc）
-  useEffect(() => {
-    const onPick = (e: Event) => {
-      const entry = (e as CustomEvent<{ entry: FsEntry | null }>).detail?.entry ?? null;
-      setPicked(entry);
-      setSummary(null);
-    };
-    window.addEventListener(CONVERTER_PICK_EVENT, onPick);
-    return () => window.removeEventListener(CONVERTER_PICK_EVENT, onPick);
-  }, []);
+  // 文件选择对话框数据源：/api/fs/list 白名单目录，仅保留目录与 .heic/.heif 文件
+  const loadPickerDir = useCallback(
+    async (path: string): Promise<FilePickerListing<ConvPickerEntry>> => {
+      try {
+        const r = await fsList(path);
+        const entries: ConvPickerEntry[] = [];
+        for (const e of r.entries) {
+          if (e.type === 'dir') {
+            // 根列表（path 为空）用真实路径作显示名，避免 POSIX 根的统一标签
+            entries.push({ ...e, name: path ? e.name : e.path || e.name, selectable: false });
+          } else if (isHeicName(e.name)) {
+            entries.push({ ...e, selectable: true });
+          }
+        }
+        return { path: r.path, parent: pickerParent(r.path, r.roots), entries };
+      } catch (e) {
+        if (e instanceof Unauthorized) void handleLogout();
+        throw e;
+      }
+    },
+    [handleLogout]
+  );
 
-  /** 调起 Files 选文件（空闲与已选状态均可再次发起，换选文件） */
+  /** 打开文件选择对话框（空闲与已选状态均可再次发起，换选文件） */
   const startPick = useCallback(() => {
-    startConverterPick();
-  }, []);
+    if (job) return;
+    setPickerOpen(true);
+  }, [job]);
 
   const qualityLevel = QUALITY_LEVELS.find((q) => q.value === prefs.quality) ?? QUALITY_LEVELS[0];
 
@@ -110,28 +119,31 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
       if (!picked || job) return;
       cancelRef.current = false;
       setSummary(null);
+      setResult(null);
       setJob(picked.name);
-      setProgress(undefined);
       const outName = jpgNameFor(picked.name);
       try {
         const controller = new AbortController();
         fetchAbortRef.current = controller;
-        const blob = await convertOne(picked, qualityLevel.quality, controller.signal);
-        const file = new File([blob], outName, { type: 'image/jpeg' });
-        // 保存到原文件所在目录（覆盖策略由调用方经 alert 确认后决定）。
-        // onProgress 一到就从解码的 barber pole 切到确定进度（autoSwitch）。
-        const up = fsUpload(parentOf(picked.path), file, overwrite, (loaded, total) => {
-          if (total > 0) setProgress(Math.min(100, Math.round((loaded / total) * 100)));
+        // 服务端 ffmpeg 转换并写回原文件同目录；409 同名冲突走下面的覆盖确认
+        const r = await convertHeic(picked.path, qualityLevel.value, overwrite, controller.signal);
+        setResult({
+          path: r.path,
+          name: r.name,
+          size: r.size,
+          qualityLabel: qualityLevel.label,
         });
-        uploadAbortRef.current = up.abort;
-        await up.promise;
-        setSummary({ text: `Saved ${joinPath(parentOf(picked.path), outName)}`, error: false });
       } catch (e) {
         if (e instanceof Unauthorized) {
           void handleLogout();
           return;
         }
         const msg = (e as Error).message || String(e);
+        const aborted = cancelRef.current || (e as Error)?.name === 'AbortError';
+        if (aborted) {
+          setSummary({ text: 'Conversion canceled', error: false });
+          return;
+        }
         if (msg === 'File already exists') {
           setAlert({
             alertType: 'caution',
@@ -145,21 +157,15 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
           });
           return;
         }
-        if (cancelRef.current || msg === 'Upload canceled') {
-          setSummary({ text: 'Conversion canceled', error: false });
-          return;
-        }
         // 失败也落到状态栏（左上下文用错误色），不能停在误导性的 Ready
         setSummary({ text: `Conversion failed: ${msg}`, error: true });
         stopAlert('Conversion Failed', msg);
       } finally {
         fetchAbortRef.current = null;
-        uploadAbortRef.current = null;
         setJob(null);
-        setProgress(undefined);
       }
     },
-    [picked, job, qualityLevel.quality, handleLogout, stopAlert]
+    [picked, job, qualityLevel.value, qualityLevel.label, handleLogout, stopAlert]
   );
 
   // 覆盖确认按钮需要重新触发 runConvert（回调内自引用不便），经 ref 转发最新实例
@@ -171,7 +177,6 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
   const cancelJob = useCallback(() => {
     cancelRef.current = true;
     fetchAbortRef.current?.abort();
-    uploadAbortRef.current?.();
   }, []);
 
   const closeWindow = useCallback(() => {
@@ -247,14 +252,16 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
     [aboutMenuItem, job, startPick, canConvert, closeWindow]
   );
 
-  // 状态栏左区：转换中 > 上次结果 > 常规提示（规范 §6.1）
+  // 状态栏左区：转换中 > 导出结果 > 错误/取消摘要 > 常规提示
   const statusLeft = job
     ? `Converting ${job}…`
-    : summary
-      ? summary.text
-      : picked
-        ? 'Ready'
-        : 'No file selected';
+    : result
+      ? `Saved ${result.name}`
+      : summary
+        ? summary.text
+        : picked
+          ? 'Ready'
+          : 'No file selected';
 
   return (
     <ClassicyApp id={APP_ID} name={APP_NAME} icon={ICON} defaultWindow={MAIN_WIN_ID}>
@@ -268,43 +275,80 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
         zoomable
         collapsable
         closable
-        initialSize={['52%', '52%']}
+        initialSize={[840, 540]}
         initialPosition={['center', 'center']}
-        minimumSize={[520, 360]}
+        minimumSize={[560, 400]}
         appMenu={appMenu}
       >
-        {/* 内容区四区布局：工具栏 → 主体 → 状态栏（窗口壳由 Classicy 负责） */}
+        {/* 内容区：工具栏 → 双栏工作区（Source / Export）→ 状态栏 */}
         <div className="pt-conv">
-          {/* 工具栏仅在已选文件后出现（启动态只有内容区 Choose File 按钮，见 landing） */}
-          {picked && (
-            <div className="pt-conv-toolbar">
-              <ClassicyPopUpMenu
-                id="cv-quality"
-                label="Quality"
-                labelPosition="left"
-                size="small"
-                options={QUALITY_LEVELS.map((q) => ({ value: q.value, label: q.label }))}
-                selected={prefs.quality}
-                onChangeFunc={(e) => setPref('quality', e.target.value)}
-              />
-              <span className="pt-conv-toolbar-sp" />
-              <span className="pt-conv-toolbar-hint">HEIC / HEIF → JPEG</span>
-            </div>
-          )}
+          <div className="pt-conv-toolbar">
+            <ClassicyPopUpMenu
+              id="cv-quality"
+              label="Quality"
+              labelPosition="left"
+              size="small"
+              options={QUALITY_LEVELS.map((q) => ({ value: q.value, label: q.label }))}
+              selected={prefs.quality}
+              onChangeFunc={(e) => setPref('quality', e.target.value)}
+            />
+            <span className="pt-conv-toolbar-sp" />
+            <span className="pt-conv-toolbar-hint">HEIC / HEIF → JPEG</span>
+          </div>
 
           <div className="pt-conv-body">
-            {!picked ? (
-              <ConverterLanding onChoose={startPick} />
-            ) : (
-              <ConverterFileCard
-                file={picked}
-                canConvert={canConvert}
-                busy={!!job}
-                onChoose={startPick}
-                onConvert={() => runConvertRef.current?.(false)}
-              />
-            )}
-            {job && <ConverterProgress name={job} percent={progress} onCancel={cancelJob} />}
+            <div className="pt-conv-workspace">
+              <section className="pt-conv-pane" aria-label="Source">
+                <header className="pt-conv-pane-head">
+                  <span className="pt-conv-step" aria-hidden="true">
+                    1
+                  </span>
+                  <span className="pt-conv-pane-title">Source</span>
+                  <span className="pt-conv-pane-meta">HEIC / HEIF</span>
+                </header>
+                <div className="pt-conv-pane-body">
+                  {!picked ? (
+                    <ConverterLanding onChoose={startPick} />
+                  ) : (
+                    <ConverterFileCard
+                      file={picked}
+                      canConvert={canConvert}
+                      busy={!!job}
+                      onChoose={startPick}
+                      onConvert={() => runConvertRef.current?.(false)}
+                    />
+                  )}
+                </div>
+              </section>
+
+              <section className="pt-conv-pane" aria-label="Export">
+                <header className="pt-conv-pane-head">
+                  <span className="pt-conv-step" aria-hidden="true">
+                    2
+                  </span>
+                  <span className="pt-conv-pane-title">Export</span>
+                  <span className="pt-conv-pane-meta">JPEG · {qualityLevel.label}</span>
+                </header>
+                <div className="pt-conv-pane-body">
+                  {job ? (
+                    <ConverterProgress name={job} onCancel={cancelJob} />
+                  ) : result ? (
+                    <ConverterResult result={result} />
+                  ) : (
+                    <div className="pt-conv-export-idle">
+                      <div className="pt-conv-stamp" aria-hidden="true">
+                        JPG
+                      </div>
+                      <div className="pt-conv-idle-title">Nothing exported yet</div>
+                      <div className="pt-conv-idle-text">
+                        Converted pictures appear here with an export address you can copy. Files are saved
+                        next to the original.
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+            </div>
           </div>
 
           {/* 状态栏：左上下文 / 右全局信息（规范「Status bar」） */}
@@ -317,6 +361,32 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
           </div>
         </div>
       </ClassicyWindow>
+
+      {/* 文件选择器（与 Shortcuts 共用）：浏览 /api/fs 白名单目录，只列 HEIC/HEIF */}
+      {pickerOpen && (
+        <FilePickerDialog<ConvPickerEntry>
+          id="converter-picker"
+          appId={APP_ID}
+          title="Choose a Picture"
+          icon={ICON}
+          initialPath={picked ? parentOf(picked.path) : ''}
+          load={loadPickerDir}
+          meta={(entry) => (entry.type === 'dir' ? 'Folder' : fmtBytes(entry.size))}
+          emptyText="This folder has no HEIC pictures."
+          hint={(selected) =>
+            selected
+              ? `Selected: ${selected.name}`
+              : 'Select a .heic / .heif picture. Double-click a folder to open it.'
+          }
+          onChoose={(entry) => {
+            setPicked(entry);
+            setSummary(null);
+            setResult(null);
+            setPickerOpen(false);
+          }}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
 
       {/* 帮助窗口：条件渲染——classicy 0.79 中常驻渲染的
           未开窗口会在 app 打开时经挂载自注册变为可见并抢占焦点，故不用 Open/Focus 双发模式 */}

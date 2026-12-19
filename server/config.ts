@@ -40,6 +40,12 @@ export interface ArchiveConfig {
   zipPath: string;
 }
 
+/** HEIC → JPEG（Converter）配置：服务端调用系统 ffmpeg，零 npm 依赖 */
+export interface ConverterConfig {
+  bin: string;
+  timeoutMs: number;
+}
+
 /** Printer：远程 CUPS（HTTP/IPP）打印机与任务监控配置 */
 export interface PrinterConfig {
   enabled: boolean;
@@ -118,6 +124,7 @@ export interface AppConfig {
   terminal: TerminalConfig;
   drafts: DraftsConfig;
   archive: ArchiveConfig;
+  converter: ConverterConfig;
   printer: PrinterConfig;
   hermes: HermesConfig;
   usage: UsageConfig;
@@ -260,6 +267,12 @@ const cfg: AppConfig = {
     tarPath: envStr('ARCHIVE_TAR_PATH', ''), // bsdtar / GNU tar / busybox tar 的绝对路径
     unzipPath: envStr('ARCHIVE_UNZIP_PATH', ''), // Info-ZIP unzip（busybox 亦可）
     zipPath: envStr('ARCHIVE_ZIP_PATH', ''), // Info-ZIP zip
+  },
+
+  /* Converter：HEIC/HEIF → JPEG 调用系统 ffmpeg（需含 HEVC 解码），零 npm 依赖 */
+  converter: {
+    bin: envStr('CONVERTER_BIN', 'ffmpeg'), // ffmpeg 可执行文件路径或 PATH 上的命令名
+    timeoutMs: envClampedInt('CONVERTER_TIMEOUT_MS', 120000, 1000, 600000),
   },
 
   /* Printer：远程 CUPS（零依赖 IPP over HTTP 客户端；地址/用户名来自 .env，密码仅进程内存） */

@@ -24,6 +24,7 @@ import { terminalStatus, ttydReady, ttydError, proxyTerminalToken, proxyTerminal
 import { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOptions } from './api/chat';
 import { getDeepseekUsage, getBigmodelUsage } from './api/usage';
 import { fsRoute } from './api/fs';
+import { converterRoute } from './api/converter';
 import { archiveRoute } from './api/archive';
 import { prefsRoute } from './api/prefs';
 import { draftsRoute } from './api/drafts';
@@ -341,6 +342,12 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
       return unauthorized(req, res);
     }
     return archiveRoute(req, res, p, url);
+  }
+
+  /* ---- Converter API（HEIC → JPEG，服务端 ffmpeg，统一 JWT 鉴权）---- */
+  if (p === '/api/converter/convert') {
+    if (!checkAuth(req)) return unauthorized(req, res);
+    return converterRoute(req, res, p, url);
   }
 
   /* ---- 文件管理 API（零依赖 fs 操作，统一 JWT 鉴权）---- */

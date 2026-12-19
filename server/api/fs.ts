@@ -196,6 +196,25 @@ async function fsJson(req: Req): Promise<JsonObject | null> {
   }
 }
 
+/** 把尚未读完的上传请求体读空再结束响应。
+ *  上传接口提前返回 4xx（如 409 同名文件）时，直接 res.end 会在 Windows/代理下给
+ *  未读 body 的连接发 RST，浏览器 XHR 只看到 network error、拿不到 JSON 错误码。 */
+function fsDrainRequest(req: Req): Promise<void> {
+  return new Promise((resolve) => {
+    if (req.readableEnded) return resolve();
+    const done = (): void => {
+      req.off('end', done);
+      req.off('close', done);
+      req.off('error', done);
+      resolve();
+    };
+    req.on('end', done);
+    req.on('close', done);
+    req.on('error', done);
+    req.resume();
+  });
+}
+
 /** 流式接收请求 body 写入目标文件（限 maxBytes），返回写入字节数；中途失败清理半截文件 */
 function fsReceiveFile(req: Req, destAbs: string, maxBytes: number): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -402,15 +421,21 @@ async function fsRoute(req: Req, res: Res, p: string, url: URL): Promise<void> {
 
     /* POST /api/fs/upload：raw body 流式上传到 path 目录下（?name= 文件名，?overwrite=1 覆盖） */
     if (p === '/api/fs/upload' && method === 'POST') {
+      // 提前返回错误前必须读空请求体，否则浏览器 XHR 可能因连接复位只报 network error
+      const rejectUpload = async (status: number, error: string): Promise<void> => {
+        await fsDrainRequest(req);
+        send(res, status, { error });
+      };
       const abs = fsResolve(q.get('path'));
-      if (!abs || !fsAllowed(abs)) return send(res, 403, { error: 'Path is outside the allowed roots' });
+      if (!abs || !fsAllowed(abs)) return rejectUpload(403, 'Path is outside the allowed roots');
       const name = fsSafeName(q.get('name') || '');
-      if (!name) return send(res, 400, { error: 'Invalid file name' });
+      if (!name) return rejectUpload(400, 'Invalid file name');
       const dest = path.join(abs, name);
       const st = await fsp.stat(dest).catch(() => null);
-      if (st && q.get('overwrite') !== '1') return send(res, 409, { error: 'File already exists' });
-      if (st && !st.isFile()) return send(res, 400, { error: 'An existing item with that name is not a file' });
-      const size = await fsReceiveFile(req, dest, FS_MAX_UPLOAD).catch((e: unknown) => {
+      if (st && q.get('overwrite') !== '1') return rejectUpload(409, 'File already exists');
+      if (st && !st.isFile()) return rejectUpload(400, 'An existing item with that name is not a file');
+      const size = await fsReceiveFile(req, dest, FS_MAX_UPLOAD).catch(async (e: unknown) => {
+        await fsDrainRequest(req);
         send(res, 400, { error: (e as Error | undefined)?.message || 'Upload failed' });
         return null;
       });
