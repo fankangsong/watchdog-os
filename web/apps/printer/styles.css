@@ -572,6 +572,47 @@
     1px 1px 0 var(--color-white), 1px 0 0 var(--color-white), 0 1px 0 var(--color-white);
 }
 
+/* ---------- Queue 等待数据中间态（提交后、活动列表返回前） ---------- */
+.ptp-queue-waiting {
+  flex-direction: row;
+  gap: 6px;
+}
+
+.ptp-queue-waiting-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 24px;
+  border-top: 1px solid var(--ptp-edge);
+  font-size: var(--ptp-secondary);
+  color: var(--ptp-muted);
+}
+
+.ptp-waiting-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ptp-waiting-dots i {
+  display: block;
+  width: 4px;
+  height: 4px;
+  background: var(--ptp-muted);
+  opacity: 0.35;
+  animation: ptp-wait-pulse 1.2s steps(2) infinite;
+}
+
+.ptp-waiting-dots i:nth-child(2) { animation-delay: 0.2s; }
+.ptp-waiting-dots i:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes ptp-wait-pulse {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+
 .ptp-table-scroll {
   flex: 1 1 auto;
   min-height: 0;

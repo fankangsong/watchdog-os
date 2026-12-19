@@ -183,7 +183,7 @@ function JobLifecycle({ job }: { job: PrinterJob }) {
  *  - 有任务：显示作业进度（stateMessage / 页数 / 作业名；蓝色 + 数据传输动画）
  *  - 无任务且就绪：Ready（绿色 + 对勾）
  */
-function workStatus(p: PrinterInfo, jobs: PrinterJob[]): WorkStatus {
+function workStatus(p: PrinterInfo, jobs: PrinterJob[], submitted = false): WorkStatus {
   const ready = p.ready || { state: 'unknown', reasons: [], detail: '' };
   const reasons = (ready.reasons || []).filter(Boolean);
   const detail = (ready.detail || '').trim();
@@ -200,21 +200,19 @@ function workStatus(p: PrinterInfo, jobs: PrinterJob[]): WorkStatus {
 
   const job = jobs.find((j) => j.state === 'processing') || jobs[0] || null;
   if (job) {
-    const msg = (job.stateMessage || '').trim();
+    // 主状态文本用枚举短词，避免长作业名撑满卡片；细节交给生命周期/Queue 展示
     let text: string;
-    if (job.state === 'processing') {
-      if (msg) text = msg;
-      else if (job.pagesCompleted && job.pagesCompleted > 0) {
-        text = `Printing · ${job.name} (${job.pagesCompleted} page${job.pagesCompleted > 1 ? 's' : ''} done)`;
-      } else text = `Printing · ${job.name}`;
-    } else if (job.state === 'pending') text = `Queued · ${job.name}`;
-    else if (job.state === 'pending-held') text = `Held · ${job.name}`;
-    else if (job.state === 'processing-stopped') text = `Stopped · ${job.name}`;
-    else text = `Printing · ${job.name}`;
+    if (job.state === 'pending') text = 'Queued';
+    else if (job.state === 'pending-held') text = 'Held';
+    else if (job.state === 'processing-stopped') text = 'Stopped';
+    else text = 'Printing';
     const details: string[] = [];
-    if (msg && job.name) details.push(job.name);
     if (p.queuedJobCount > 0) details.push(`Queue ${p.queuedJobCount}`);
     return { kind: 'printing', tone: 'info', text, details, job };
+  }
+
+  if (submitted) {
+    return { kind: 'printing', tone: 'info', text: 'Submitted', details: [], job: null };
   }
 
   if (p.state === 'processing') {
@@ -274,6 +272,7 @@ export function PrinterList({
   error,
   testingName,
   pendingTestPrinters,
+  submittedPrinters,
   testResult,
   onTestPage,
   onResume,
@@ -285,6 +284,7 @@ export function PrinterList({
   error: string;
   testingName: string;
   pendingTestPrinters: string[];
+  submittedPrinters: string[];
   testResult: TestPageResult | null;
   onTestPage: (name: string) => void;
   onResume: (name: string) => void;
@@ -305,7 +305,8 @@ export function PrinterList({
         const conn = connectionStatus(p);
         const work = workStatus(
           p,
-          allJobs.filter((j) => j.printer === p.name)
+          allJobs.filter((j) => j.printer === p.name),
+          submittedPrinters.includes(p.name)
         );
         const activeTestJob = allJobs.some((j) => j.printer === p.name && isTestPageJob(j));
         const testPending = activeTestJob || pendingTestPrinters.includes(p.name);

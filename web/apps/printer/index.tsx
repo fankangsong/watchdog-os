@@ -128,11 +128,6 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
         ...prev,
         [name]: { jobId: r.jobId || '', seen: false, since: Date.now() },
       }));
-      setTestResult({
-        printer: name,
-        ok: true,
-        text: r.jobId ? `Test Page Submitted (Job #${r.jobId})` : 'Test Page Submitted',
-      });
       refresh(); // 新作业会出现在队列与历史里，立即
     } catch (e) {
       setTestResult({ printer: name, ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -227,6 +222,19 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
   }, [state]);
 
   const pendingTestPrinters = useMemo(() => Object.keys(testPending), [testPending]);
+  // 已提交（含正在提交）但活动队列里尚未出现对应作业的打印机：
+  // 打印状态显示 Submitted，Queue 列表显示等待数据中间态，避免轮询间隔内的空白。
+  const submittedPrinters = useMemo(() => {
+    const out = new Set<string>();
+    if (testingName) out.add(testingName);
+    const active = state?.activeJobs || [];
+    for (const [name, info] of Object.entries(testPending)) {
+      if (info.seen) continue;
+      if (!active.some((j) => j.printer === name && isTestPageJob(j))) out.add(name);
+    }
+    return [...out];
+  }, [testingName, testPending, state]);
+  const queueWaiting = submittedPrinters.length > 0;
 
   const appMenu = useMemo(
     () => [
@@ -311,6 +319,7 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
                 error={poll.error ? (poll.error instanceof Error ? poll.error.message : String(poll.error)) : ''}
                 testingName={testingName}
                 pendingTestPrinters={pendingTestPrinters}
+                submittedPrinters={submittedPrinters}
                 testResult={testResult}
                 onTestPage={onTestPage}
                 onResume={onResume}
@@ -349,6 +358,7 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
                     <JobTable
                       jobs={activeJobs}
                       showCompletedAt={false}
+                      waiting={queueWaiting}
                       selected={selectedJobId ? [selectedJobId] : []}
                       onSelectionChange={(ids) => setSelectedJobId(ids[0] ?? null)}
                     />

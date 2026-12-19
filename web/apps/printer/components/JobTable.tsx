@@ -15,11 +15,14 @@ function stateTone(state: string): string {
 export function JobTable({
   jobs,
   showCompletedAt,
+  waiting,
   selected,
   onSelectionChange,
 }: {
   jobs: PrinterJob[];
   showCompletedAt: boolean;
+  /** Queue 在作业提交后、活动列表返回前显示等待数据中间态 */
+  waiting?: boolean;
   selected?: string[];
   onSelectionChange?: (ids: string[]) => void;
 }) {
@@ -59,24 +62,48 @@ export function JobTable({
     [showCompletedAt]
   );
 
+  const waitingNode = waiting ? (
+    <>
+      <span className="ptp-waiting-dots" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      Waiting For Job Data…
+    </>
+  ) : null;
+
   return (
     <div className="ptp-sheet">
       {jobs.length === 0 ? (
-        <p className="ptp-empty">{showCompletedAt ? 'No Print History' : 'Queue Is Empty'}</p>
+        waiting ? (
+          <p className="ptp-empty ptp-queue-waiting" role="status">
+            {waitingNode}
+          </p>
+        ) : (
+          <p className="ptp-empty">{showCompletedAt ? 'No Print History' : 'Queue Is Empty'}</p>
+        )
       ) : (
-        <div className="ptp-table-scroll">
-          <ClassicyTable
-            columns={columns}
-            rows={jobs}
-            getRowId={rowId}
-            selectionMode={onSelectionChange ? 'single' : 'none'}
-            selected={selected}
-            onSelectionChange={onSelectionChange}
-            rowClassName={(_j, isSelected) => (isSelected ? 'ptp-row-selected' : undefined)}
-            scrollable={false}
-            stickyHeader
-          />
-        </div>
+        <>
+          <div className="ptp-table-scroll">
+            <ClassicyTable
+              columns={columns}
+              rows={jobs}
+              getRowId={rowId}
+              selectionMode={onSelectionChange ? 'single' : 'none'}
+              selected={selected}
+              onSelectionChange={onSelectionChange}
+              rowClassName={(_j, isSelected) => (isSelected ? 'ptp-row-selected' : undefined)}
+              scrollable={false}
+              stickyHeader
+            />
+          </div>
+          {waiting && (
+            <div className="ptp-queue-waiting-bar" role="status">
+              {waitingNode}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
