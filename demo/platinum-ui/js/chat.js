@@ -330,7 +330,7 @@
       ? "Connecting To Hermes…" : "Hermes Is Disabled Or Unreachable";
     const tip = $("#chat-disabled-tip");
     tip.hidden = S.phase !== "unavailable";
-    tip.textContent = S.detail ? `${S.detail}\nMake Sure The Server .env Enables The Chat Proxy (HERMES_ENABLED=true), Then Retry.` : "";
+    tip.textContent = S.detail ? `${S.detail}\nEnable Chat Proxy In Chat Settings… (Hermes Proxy), Then Retry.` : "";
     tip.style.whiteSpace = "pre-line";
     $("#btn-retry-status").hidden = S.phase !== "unavailable";
   }

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-/* Printer 恢复 / 队列任务控制 API 测试（零依赖，假 CUPS HTTP 服务，不触碰真实打印机）。
- * 覆盖：入参校验矩阵；Resume-Printer + Enable-Printer（/admin/）；
+/* Printer 恢复 / 管理列表过滤 / 队列任务控制 API 测试（零依赖，假 CUPS HTTP 服务，不触碰真实打印机）。
+ * 覆盖：入参校验矩阵；Resume-Printer + Enable-Printer（/admin/）；apps.printer.printers 管理列表过滤
+ * （null=全部 / 数组=仅列出 / []=不管理任何，删除打印机只改配置不动 CUPS）；
  * Hold-Job / Release-Job / Cancel-Job / Cancel-Job+purge-job（/jobs/<id>、job-uri、job-id、Basic 头）；
  * 路由 401/400/404/503。 */
 'use strict';
@@ -13,8 +14,8 @@ const MOCK_PORT = 3222;
 const BASE = `http://127.0.0.1:${PORT}`;
 const MOCK_BASE = `http://127.0.0.1:${MOCK_PORT}`;
 const ROOT = path.join(__dirname, '..');
-const PASSWORD = process.env.PASSWORD || 'test123';
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
+const { DEFAULT_PASSWORD, DEFAULT_JWT_SECRET, createTestConfig, serverEnv } = require('./helpers/test-config');
+const PASSWORD = DEFAULT_PASSWORD;
 let passed = 0;
 let failed = 0;
 const ok = (n, c, x = '') => {
@@ -26,6 +27,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ---------------- 假 CUPS 服务 ---------------- */
 const mockRequests = [];
+/** 模拟 CUPS 中没有任何打印机时 CUPS-Get-Printers 返回 0x0406 No destinations added. */
+let emptyCups = false;
 function parseIppRequest(buf) {
   const out = { operationId: buf.readUInt16BE(2), requestId: buf.readUInt32BE(4), groups: [] };
   let off = 8;
@@ -123,7 +126,34 @@ const mock = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/ipp' });
       res.end(buf);
     };
-    if (parsed.operationId === 0x4002) return send(successResponse(parsed.requestId));
+    if (parsed.operationId === 0x4002) {
+      if (emptyCups) {
+        return send(
+          buildIppResponse({
+            statusCode: 0x0406,
+            requestId: parsed.requestId,
+            groups: [{ tag: 1, attrs: [{ name: 'status-message', tag: 0x41, value: 'No destinations added.' }] }],
+          })
+        );
+      }
+      return send(
+        buildIppResponse({
+          statusCode: 0,
+          requestId: parsed.requestId,
+          groups: [
+            { tag: 1, attrs: [{ name: 'status-message', tag: 0x41, value: 'successful-ok' }] },
+            {
+              tag: 4,
+              attrs: [
+                { name: 'printer-name', tag: 0x42, value: 'FAKE' },
+                { name: 'printer-state', tag: 0x23, value: 3 },
+                { name: 'printer-is-accepting-jobs', tag: 0x22, value: true },
+              ],
+            },
+          ],
+        })
+      );
+    }
     if (parsed.operationId === 0x000a) return send(successResponse(parsed.requestId));
     if (parsed.operationId === 0x000b) {
       if (name === 'FAKE') {
@@ -164,26 +194,32 @@ async function waitPortFree() {
     await sleep(100);
   }
 }
-function startServer(extra) {
-  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(PORT),
-      PASSWORD,
-      JWT_SECRET,
-      LOGIN_USERNAME: '',
-      BASE_PATH: '/',
-      PRINTER_ENABLED: '1',
-      PRINTER_INTERVAL: '600000',
-      PRINTER_HISTORY_INTERVAL: '600000',
-      PRINTER_CUPS_URL: MOCK_BASE,
-      PRINTER_CUPS_USER: 'fankangsong',
-      TERMINAL_ENABLED: '0',
-      ...extra,
+function configOverrides(printer = {}) {
+  return {
+    system: {
+      server: { port: PORT, host: '127.0.0.1', basePath: '/' },
+      auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
     },
+    apps: {
+      printer: {
+        enabled: true,
+        intervalMs: 600000,
+        historyIntervalMs: 600000,
+        cupsUrl: MOCK_BASE,
+        cupsUser: 'fankangsong',
+        ...printer,
+      },
+    },
+  };
+}
+function startServer(printer = {}) {
+  const tc = createTestConfig(configOverrides(printer));
+  const child = spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
+    cwd: ROOT,
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'ignore'],
   });
+  return { child, tc };
 }
 async function login() {
   const r = await fetch(`${BASE}/api/login`, {
@@ -202,15 +238,11 @@ function post(url, H, body, raw) {
 }
 
 /* ---------------- A. 进程内：入参校验 + IPP 成功路径 ---------------- */
-process.env.PASSWORD = process.env.PASSWORD || PASSWORD;
-process.env.JWT_SECRET = process.env.JWT_SECRET || JWT_SECRET;
-process.env.LOGIN_USERNAME = '';
-process.env.PRINTER_ENABLED = 'true';
-process.env.PRINTER_CUPS_URL = MOCK_BASE;
-process.env.PRINTER_CUPS_USER = 'fankangsong';
+const unitTc = createTestConfig(configOverrides());
+process.env.WATCHDOG_HOME = unitTc.dir;
 require('tsx/cjs');
-const { resumePrinter, controlPrinterJob } = require('../server/api/printer.ts');
-const { setCupsPassword, clearCupsPassword } = require('../server/api/cupsSession.ts');
+const { readPrinter, resumePrinter, controlPrinterJob } = require('../server/api/printer.ts');
+const { cfg } = require('../server/config.ts');
 
 async function unitTests() {
   ok('unit resume bad name', (await resumePrinter('../etc/passwd')).error === 'Bad printer name');
@@ -227,7 +259,7 @@ async function unitTests() {
   ok('unit resume missing printer', rp.error === 'Printer not found', JSON.stringify(rp));
 
   /* 成功路径：直接对假 CUPS 发 IPP 请求，断言操作、路径、属性与 Basic 头 */
-  setCupsPassword('secret');
+  cfg.printer.cupsPassword = 'secret';
   try {
     mockRequests.length = 0;
     const rr = await resumePrinter('FAKE');
@@ -244,6 +276,62 @@ async function unitTests() {
       ),
       ops.map((x) => `${x.url}|${x.auth}`).join(',')
     );
+
+    /* 管理列表过滤：printers=null 管理全部；显式数组仅管理列出的；空数组不管理任何 */
+    const snapAll = await readPrinter();
+    ok(
+      'unit printers null manages all',
+      snapAll.available === true && snapAll.printers.length === 1 && snapAll.printers[0].name === 'FAKE',
+      JSON.stringify(snapAll.printers.map((p) => p.name))
+    );
+    cfg.printer.printers = [];
+    const snapNone = await readPrinter();
+    ok(
+      'unit printers [] hides all',
+      snapNone.available === true && snapNone.printers.length === 0,
+      JSON.stringify(snapNone.printers.map((p) => p.name))
+    );
+    mockRequests.length = 0;
+    const unmanagedResume = await resumePrinter('FAKE');
+    ok(
+      'unit unmanaged printer not controllable',
+      unmanagedResume.error === 'Printer not found' && mockRequests.length === 0,
+      JSON.stringify(unmanagedResume)
+    );
+    cfg.printer.printers = ['OTHER'];
+    const snapOther = await readPrinter();
+    ok('unit printers explicit hides unlisted', snapOther.printers.length === 0, JSON.stringify(snapOther.printers.map((p) => p.name)));
+    cfg.printer.printers = ['FAKE'];
+    const snapListed = await readPrinter();
+    ok(
+      'unit printers explicit shows listed',
+      snapListed.printers.length === 1 && snapListed.printers[0].name === 'FAKE',
+      JSON.stringify(snapListed.printers.map((p) => p.name))
+    );
+    cfg.printer.printers = null;
+
+    /* 空 CUPS：CUPS-Get-Printers 返回 0x0406 No destinations added. 应视为可用且零打印机，而不是错误 */
+    emptyCups = true;
+    try {
+      const emptySnap = await readPrinter();
+      ok(
+        'unit empty CUPS treated as zero printers',
+        emptySnap.available === true && emptySnap.printers.length === 0 && emptySnap.error === '',
+        JSON.stringify(emptySnap)
+      );
+    } finally {
+      emptyCups = false;
+    }
+
+    /* 未配置 CUPS 服务器（cupsUrl 为空）时直接返回明确错误，不发请求 */
+    const savedUrl = cfg.printer.cupsUrl;
+    cfg.printer.cupsUrl = '';
+    try {
+      const nc = await resumePrinter('FAKE');
+      ok('unit unconfigured printer op', nc.error === 'CUPS server not configured', JSON.stringify(nc));
+    } finally {
+      cfg.printer.cupsUrl = savedUrl;
+    }
 
     for (const [action, opId, purge] of [
       ['hold', 0x000c, false],
@@ -269,13 +357,13 @@ async function unitTests() {
       }
     }
   } finally {
-    clearCupsPassword();
+    cfg.printer.cupsPassword = '';
   }
 }
 
 /* ---------------- B. HTTP：路由 / 鉴权 / 状态码 ---------------- */
 async function httpTests() {
-  let child = startServer({ PRINTER_ENABLED: '1' });
+  let { child, tc } = startServer();
   try {
     ok('server health', await waitHealth());
     const H = await login();
@@ -304,12 +392,37 @@ async function httpTests() {
     ok('job wrong method 404', (await fetch(`${BASE}/api/printer/job`, { headers: H })).status === 404);
     ok('GET /api/printer 200', (await fetch(`${BASE}/api/printer`, { headers: H })).status === 200);
     ok('test-page still guarded 400', (await post(`${BASE}/api/printer/test-page`, H, { printer: '../etc' })).status === 400);
+
+    /* 从 Printer 移除打印机：只写 config.yaml 的 printers 列表，CUPS 中仍返回该打印机 */
+    const putCfg = (body) =>
+      fetch(`${BASE}/api/config/apps/printer`, {
+        method: 'PUT',
+        headers: { ...H, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const refreshState = async () =>
+      (await fetch(`${BASE}/api/printer/refresh`, { method: 'POST', headers: H })).json();
+    const s1 = await refreshState();
+    ok('printers null shows CUPS printer', s1.available === true && s1.printers.some((p) => p.name === 'FAKE'), JSON.stringify(s1.printers.map((p) => p.name)));
+    const put1 = await putCfg({ printers: [] });
+    const s2 = await refreshState();
+    ok(
+      'removing printer only changes config (CUPS keeps it)',
+      put1.status === 200 && s2.available === true && s2.printers.length === 0 && emptyCups === false,
+      JSON.stringify(s2.printers.map((p) => p.name))
+    );
+    const getCfg = await (await fetch(`${BASE}/api/config/apps/printer`, { headers: H })).json();
+    ok('printer config printers is explicit empty array', Array.isArray(getCfg.config.printers) && getCfg.config.printers.length === 0, JSON.stringify(getCfg.config.printers));
+    const put2 = await putCfg({ printers: null });
+    const s3 = await refreshState();
+    ok('printers null restores all CUPS printers', put2.status === 200 && s3.printers.some((p) => p.name === 'FAKE'), JSON.stringify(s3.printers.map((p) => p.name)));
   } finally {
     child.kill('SIGTERM');
     await waitPortFree();
+    tc.cleanup();
   }
 
-  child = startServer({ PRINTER_ENABLED: '0' });
+  ({ child, tc } = startServer({ enabled: false }));
   try {
     ok('server2 health', await waitHealth());
     const H2 = await login();
@@ -319,6 +432,7 @@ async function httpTests() {
   } finally {
     child.kill('SIGTERM');
     await waitPortFree();
+    tc.cleanup();
   }
 }
 
@@ -328,6 +442,7 @@ async function httpTests() {
     await unitTests();
     await httpTests();
   } finally {
+    unitTc.cleanup();
     await new Promise((r) => mock.close(r));
     console.log(`\n${passed} passed, ${failed} failed`);
   }

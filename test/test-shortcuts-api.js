@@ -2,7 +2,7 @@
 /**
  * 快捷指令 API 冒烟测试（零依赖）。
  * 覆盖：鉴权 / 禁用与无根目录 / CRUD / 路径校验 / 前台运行 / 后台运行跨服务重启 /
- *       日志增量读取 / 停止 / 删除。全程使用临时 SHORTCUTS_DIR 与临时脚本目录。
+ *       日志增量读取 / 停止 / 删除。全程使用临时 apps.shortcuts.dir 与临时脚本目录。
  */
 'use strict';
 
@@ -10,6 +10,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { createTestConfig, serverEnv, DEFAULT_PASSWORD, DEFAULT_JWT_SECRET } = require('./helpers/test-config');
 
 const PORT = 3228;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -18,8 +19,9 @@ const TMP = path.join(os.tmpdir(), 'srv-shortcuts-test-' + Date.now());
 const SCRIPT_ROOT = path.join(TMP, 'scripts');
 const STORE_DIR = path.join(TMP, 'store');
 const OUTSIDE_FILE = path.join(TMP, 'outside.js');
-const PASSWORD = process.env.PASSWORD || 'test123';
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
+const PASSWORD = DEFAULT_PASSWORD;
+/* 每次启动都新建隔离配置目录；服务退出后统一清理 */
+const tcs = [];
 
 let passed = 0;
 let failed = 0;
@@ -35,21 +37,22 @@ function ok(name, cond, extra = '') {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function startServer(extra = {}) {
+function startServer(shortcuts = {}) {
+  const tc = createTestConfig({
+    system: {
+      server: { port: PORT, host: '127.0.0.1', basePath: '/' },
+      auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
+    },
+    apps: {
+      shortcuts: { enabled: false, dir: STORE_DIR, ...shortcuts },
+      editor: { drafts: { dir: path.join(TMP, 'drafts') } },
+      terminal: { enabled: false },
+    },
+  });
+  tcs.push(tc);
   return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(PORT),
-      PASSWORD,
-      JWT_SECRET,
-      BASE_PATH: '/',
-      LOGIN_USERNAME: '',
-      DRAFT_DIR: path.join(TMP, 'drafts'),
-      TERMINAL_ENABLED: 'false',
-      SHORTCUTS_DIR: STORE_DIR,
-      ...extra,
-    },
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'inherit'],
   });
 }
@@ -123,7 +126,7 @@ async function waitForRunStatus(id, runId, statuses, headers = {}, timeoutMs = 8
   fs.mkdirSync(SCRIPT_ROOT, { recursive: true });
   fs.writeFileSync(OUTSIDE_FILE, "console.log('outside');\n", 'utf8');
 
-  let child = startServer({ SHORTCUTS_ENABLED: 'false' });
+  let child = startServer({ enabled: false });
   try {
     ok('disabled server health', await waitHealth());
     const lg0 = await login();
@@ -138,12 +141,12 @@ async function waitForRunStatus(id, runId, statuses, headers = {}, timeoutMs = 8
   }
 
   child = startServer({
-    SHORTCUTS_ENABLED: 'true',
-    SHORTCUTS_ROOTS: SCRIPT_ROOT,
-    SHORTCUTS_HISTORY_LIMIT: '5',
-    SHORTCUTS_LOG_MAX_BYTES: '65536',
-    SHORTCUTS_MAX_ACTIVE: '4',
-    SHORTCUTS_STOP_GRACE_MS: '0',
+    enabled: true,
+    roots: [SCRIPT_ROOT],
+    historyLimit: 5,
+    logMaxBytes: 65536,
+    maxActive: 4,
+    stopGraceMs: 0,
   });
   try {
     ok('enabled server health', await waitHealth());
@@ -215,11 +218,11 @@ async function waitForRunStatus(id, runId, statuses, headers = {}, timeoutMs = 8
 
     await stopServer(child);
     child = startServer({
-      SHORTCUTS_ENABLED: 'true',
-      SHORTCUTS_ROOTS: SCRIPT_ROOT,
-      SHORTCUTS_DIR: STORE_DIR,
-      SHORTCUTS_MAX_ACTIVE: '4',
-      SHORTCUTS_STOP_GRACE_MS: '0',
+      enabled: true,
+      roots: [SCRIPT_ROOT],
+      dir: STORE_DIR,
+      maxActive: 4,
+      stopGraceMs: 0,
     });
     ok('restarted server health', await waitHealth());
     const afterRestart = await json('/api/shortcuts', { headers: H });
@@ -237,6 +240,7 @@ async function waitForRunStatus(id, runId, statuses, headers = {}, timeoutMs = 8
   } finally {
     if (child && child.exitCode === null) await stopServer(child);
     fs.rmSync(TMP, { recursive: true, force: true });
+    for (const tc of tcs) tc.cleanup();
   }
 })().catch((e) => {
   console.error('test failed:', e);

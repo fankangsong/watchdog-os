@@ -3,6 +3,7 @@ import {
   ClassicyAppManagerProvider,
   ClassicyDesktop,
   ClassicyIcons,
+  dispatch,
   registerClassicySystemArt,
   useAppManager,
 } from '@classicy/classicy';
@@ -41,6 +42,23 @@ registerClassicySystemArt('platinum', { appleMenu: watchdogLogo });
 type AppleMenuStoreApi = {
   setState: (updater: (state: ClassicyStore) => ClassicyStore | Partial<ClassicyStore>) => void;
 };
+
+/**
+ * 进入桌面前调用：classicy 会把上次打开的应用持久化进 localStorage，
+ * 这里在任何应用组件挂载、effect 发请求或弹出配置窗口之前，先同步关闭全部已恢复的应用，
+ * 保证进入桌面不自动启动任何应用（只有用户主动打开应用时才检查配置并弹引导）。
+ */
+export function resetRestoredDesktopApps(): void {
+  const apps = useAppManager.getState().System.Manager.Applications.apps as unknown as Record<
+    string,
+    { id?: string; open?: boolean; extension?: boolean }
+  >;
+  for (const app of Object.values(apps)) {
+    if (app.open && !app.extension && app.id && app.id !== 'Finder.app') {
+      dispatch({ type: 'ClassicyAppClose', app: { id: app.id } });
+    }
+  }
+}
 
 // 在左上角苹果 LOGO 下拉菜单（系统菜单）中追加「退出登录」。
 // 必须由组件重建：systemMenu 会被 classicy 持久化到 localStorage，

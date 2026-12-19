@@ -1,21 +1,33 @@
 /**
- * 配置模块：.env 加载（唯一配置来源）、环境变量解析、默认值、fail-fast 与 basePath 规范化。
+ * 配置模块：~/.watchdog-os/config.yaml（运行时业务配置唯一来源）、schema 校验、默认值、
+ * Setup Mode 状态、原子写入与运行时配置刷新。
  *
- * 配置约定：所有可配置项统一写在项目根目录的 .env 中，由 loadEnv() 读入 process.env；
- * 同名的真实环境变量优先（不被 .env 覆盖）。
+ * 监听参数 HOST / PORT / BASE_PATH 属于启动期配置：优先读取同名环境变量与项目根 .env，
+ * 缺省时回退 config.yaml system.server（兼容）与默认值；Setup 不修改监听参数、不要求重启。
+ *
+ * 配置结构分 system / apps 两级；字段缺失回退默认值，非法字段 [warn] 回落。
+ * 配置文件存在但语法损坏、缺少访问密码或 JWT 密钥过短时 fail-fast 退出，不进入 Setup Mode。
  */
 'use strict';
 
 import * as fs from 'fs';
+import { promises as fsp } from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import * as crypto from 'crypto';
+import { parseYaml, stringifyYaml } from './lib/yaml';
+import {
+  LISTENER_ENV_KEYS,
+  loadDotEnvFile,
+  resolveListenerSettings,
+  type ListenerSettings,
+} from './lib/bootstrapEnv';
 
 /* ---------- 配置数据形状（供各模块 import type 复用） ---------- */
 
-/** 终端后端：auto = Windows 用 ConPTY 原生 PTY，其余平台用 ttyd；可显式覆盖 */
 export type TerminalBackend = 'auto' | 'ttyd' | 'native';
+export type CookieSecureMode = 'auto' | 'always' | 'never';
 
-/** 终端（ttyd / 原生 PTY）配置 */
 export interface TerminalConfig {
   enabled: boolean;
   backend: TerminalBackend;
@@ -26,43 +38,37 @@ export interface TerminalConfig {
   wsl: boolean;
 }
 
-/** 编辑器草稿配置 */
 export interface DraftsConfig {
   dir: string;
   maxEntries: number;
   retentionDays: number;
 }
 
-/** 压缩 / 解压（Files）配置 */
 export interface ArchiveConfig {
   tarPath: string;
   unzipPath: string;
   zipPath: string;
 }
 
-/** HEIC → JPEG（Converter）配置：服务端调用系统 ffmpeg，零 npm 依赖 */
 export interface ConverterConfig {
   bin: string;
   timeoutMs: number;
 }
 
-/** Printer：远程 CUPS（HTTP/IPP）打印机与任务监控配置 */
 export interface PrinterConfig {
   enabled: boolean;
   interval: number;
   historyLimit: number;
   historyInterval: number;
-  /** CUPS 服务地址（HTTP/IPP），默认本机 http://127.0.0.1:631 */
   cupsUrl: string;
-  /** CUPS Basic 认证用户名（lpadmin 组成员；留空则匿名只读） */
   cupsUser: string;
-  /** 单次 IPP 请求超时（毫秒） */
+  cupsPassword: string;
+  /** 由 Printer 管理的 CUPS 打印机名称列表；null = 管理 CUPS 上全部打印机 */
+  printers: string[] | null;
   cupsTimeoutMs: number;
-  /** CUPS 为自签 HTTPS 证书时跳过证书校验 */
   cupsInsecureTls: boolean;
 }
 
-/** Hermes 聊天代理配置 */
 export interface HermesConfig {
   enabled: boolean;
   baseUrl: string;
@@ -73,7 +79,6 @@ export interface HermesConfig {
   skillsSnapshotPath: string;
 }
 
-/** 大模型用量 Dashboard 配置 */
 export interface UsageConfig {
   enabled: boolean;
   deepseekKey: string;
@@ -84,7 +89,6 @@ export interface UsageConfig {
   timeoutMs: number;
 }
 
-/** 财务账本（Ledger）配置 */
 export interface LedgerConfig {
   enabled: boolean;
   dbPath: string;
@@ -96,7 +100,6 @@ export interface LedgerConfig {
   autoBackupOnImport: boolean;
 }
 
-/** 快捷指令配置：显式启用 + 脚本路径白名单 */
 export interface ShortcutsConfig {
   enabled: boolean;
   dir: string;
@@ -105,11 +108,9 @@ export interface ShortcutsConfig {
   logMaxBytes: number;
   maxActive: number;
   stopGraceMs: number;
-  /** Linux 上注入脚本进程的 Git safe.directory；留空则关闭。默认 * 仅对快捷指令进程生效。 */
   gitSafeDirectory: string;
 }
 
-/** 顶层配置：所有可配置项集中于此，由下面的环境变量解析逐项构造 */
 export interface AppConfig {
   port: number;
   host: string;
@@ -132,354 +133,1008 @@ export interface AppConfig {
   shortcuts: ShortcutsConfig;
 }
 
-/* 项目根目录：.env / dist / data / bank-ledger / scripts 均以根目录定位。
-   不能写死 __dirname 的层级——dev/测试经 tsx 直跑源码时 __dirname 为 <root>/server，
-   build 后 node 跑产物时为 <root>/dist/server，两者差一级。改为从 __dirname 逐级向上
-   查找含 package.json(name=watchdog-os) 的目录，两种场景都收敛到同一项目根。 */
+/* ---------- YAML 原始配置形状（system / apps） ---------- */
+
+export interface RawSystemServer {
+  port: number;
+  host: string;
+  basePath: string;
+}
+
+export interface RawSystemAuth {
+  password: string;
+  username: string;
+  jwtSecret: string;
+  jwtExpiresIn: number;
+  rememberExpiresIn: number;
+  cookieSecure: CookieSecureMode;
+  publicOrigin: string[];
+}
+
+export interface RawMonitorConfig {
+  diskMounts: string[];
+  collectIntervalMs: number;
+  dockerIntervalMs: number;
+  processIntervalMs: number;
+  processTopN: number;
+}
+
+export interface RawFilesConfig {
+  fsRoots: string[];
+  archive: ArchiveConfig;
+}
+
+export interface RawEditorConfig {
+  drafts: DraftsConfig;
+}
+
+export interface RawConverterConfig {
+  bin: string;
+  timeoutMs: number;
+}
+
+export interface RawPrinterConfig {
+  enabled: boolean;
+  intervalMs: number;
+  historyLimit: number;
+  historyIntervalMs: number;
+  cupsUrl: string;
+  cupsUser: string;
+  cupsPassword: string;
+  /** 由 Printer 管理的打印机名称列表；null = 未限制，管理 CUPS 上全部打印机 */
+  printers: string[] | null;
+  cupsTimeoutMs: number;
+  cupsInsecureTls: boolean;
+}
+
+export interface RawLedgerConfig {
+  enabled: boolean;
+  dbPath: string;
+  maxImportBytes: number;
+  busyTimeoutMs: number;
+  backupDir: string;
+  backupKeep: number;
+  maxBackupBytes: number;
+  autoBackupOnImport: boolean;
+}
+
+export interface RawTerminalConfig {
+  enabled: boolean;
+  backend: TerminalBackend;
+  ttydPath: string;
+  ttydPort: number;
+  ttydArgs: string[];
+  cwd: string;
+  wsl: boolean;
+}
+
+export interface RawShortcutsConfig {
+  enabled: boolean;
+  dir: string;
+  roots: string[];
+  historyLimit: number;
+  logMaxBytes: number;
+  maxActive: number;
+  stopGraceMs: number;
+  gitSafeDirectory: string;
+}
+
+export interface RawChatConfig {
+  hermes: {
+    enabled: boolean;
+    baseUrl: string;
+    apiKey: string;
+    apiServerKey: string;
+    model: string;
+    timeoutMs: number;
+    skillsSnapshot: string;
+  };
+  usage: {
+    enabled: boolean;
+    deepseekKey: string;
+    deepseekBaseUrl: string;
+    zaiKey: string;
+    zaiBaseUrl: string;
+    envFile: string;
+    timeoutMs: number;
+  };
+}
+
+export interface RawAppsConfig {
+  monitor: RawMonitorConfig;
+  files: RawFilesConfig;
+  editor: RawEditorConfig;
+  converter: RawConverterConfig;
+  printer: RawPrinterConfig;
+  ledger: RawLedgerConfig;
+  terminal: RawTerminalConfig;
+  shortcuts: RawShortcutsConfig;
+  chat: RawChatConfig;
+}
+
+export interface RawConfig {
+  system: {
+    schemaVersion: number;
+    server: RawSystemServer;
+    auth: RawSystemAuth;
+  };
+  apps: RawAppsConfig;
+}
+
+/** 当前配置结构版本：v2 起 Terminal 默认开启，旧配置（无版本号）加载时一次性迁移。 */
+export const CURRENT_SCHEMA_VERSION = 2;
+
+export type AppConfigKey = keyof RawAppsConfig;
+export const APP_CONFIG_KEYS: AppConfigKey[] = [
+  'monitor', 'files', 'editor', 'converter', 'printer', 'ledger', 'terminal', 'shortcuts', 'chat',
+];
+
+/* ---------- 路径与项目根 ---------- */
+
 function findRootDir(start: string): string {
   let dir = start;
   for (;;) {
     try {
       const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as { name?: string };
       if (pkg.name === 'watchdog-os') return dir;
-    } catch { /* 该级无 package.json 或解析失败：继续向上 */ }
+    } catch { /* 继续向上 */ }
     const parent = path.dirname(dir);
-    if (parent === dir) return start; // 兜底：找不到就退回起点（不应发生）
+    if (parent === dir) return start;
     dir = parent;
   }
 }
 const ROOT_DIR: string = findRootDir(__dirname);
 
-/* .env 加载（零依赖）：写入 process.env，不覆盖已有环境变量 */
-function loadEnv(): void {
-  try {
-    const txt = fs.readFileSync(path.join(ROOT_DIR, '.env'), 'utf8');
-    for (const line of txt.split('\n')) {
-      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
-      if (!m) continue;
-      const val = m[2].replace(/^["']|["']$/g, '');
-      if (!(m[1] in process.env)) process.env[m[1]] = val;
-    }
-  } catch { /* 无 .env 文件时忽略 */ }
-}
-loadEnv();
+/* 配置目录：默认 ~/.watchdog-os；WATCHDOG_HOME 仅作为测试/隔离的路径覆盖（不是业务配置项）。 */
+const CONFIG_DIR: string = path.resolve(process.env.WATCHDOG_HOME || path.join(os.homedir(), '.watchdog-os'));
+const CONFIG_FILE: string = path.join(CONFIG_DIR, 'config.yaml');
 
-/* ---------- 环境变量解析辅助：统一处理缺失、类型与非法值回落 ---------- *
- * 约定：未设置与空串一律视为「未设置」并回退默认值，避免 .env 里写了空值
- * 就把配置清零（原先各分支判断不一致，PORT 甚至可能被写成 NaN）。 */
-
-/** 取字符串；未设置或空串回退默认值 */
-function envStr(name: string, def: string): string {
-  const v = process.env[name];
-  return v == null || v === '' ? def : v;
-}
-
-/** 取整数；非法值 [warn] 并回退默认值（避免 NaN 静默流入配置） */
-function envInt(name: string, def: number): number {
-  const raw = process.env[name];
-  if (raw == null || raw.trim() === '') return def;
-  const n = parseInt(raw.trim(), 10);
-  if (!Number.isFinite(n)) {
-    console.warn(`[warn] ${name}="${raw}" 非法，回退默认 ${def}`);
-    return def;
-  }
-  return n;
-}
-
-/** 取终端后端白名单值；非法值 [warn] 后回退 auto */
-function envTerminalBackend(name: string, def: TerminalBackend): TerminalBackend {
-  const raw = process.env[name];
-  if (raw == null || raw.trim() === '') return def;
-  const v = raw.trim().toLowerCase();
-  if (v === 'auto' || v === 'ttyd' || v === 'native') return v;
-  console.warn(`[warn] ${name}=${raw} 非法（可选 auto / ttyd / native），回退 ${def}`);
-  return def;
-}
-
-/** 取布尔；真值沿用项目既有语义：1 / true / yes / on */
-function envBool(name: string, def: boolean): boolean {
-  const raw = process.env[name];
-  if (raw == null || raw.trim() === '') return def;
-  return ['1', 'true', 'yes', 'on'].includes(raw.trim().toLowerCase());
-}
-
-/** 取整数并收敛到 [min, max]；超出范围时 [warn]（草稿保留期 / 快捷指令阈值等参数不允许多少都行） */
-function envClampedInt(name: string, def: number, min: number, max: number): number {
-  const n = envInt(name, def);
-  const clamped = Math.min(Math.max(n, min), max);
-  if (clamped !== n) {
-    console.warn(`[warn] ${name}=${n} 超出允许范围，已收敛为 ${clamped}（${min}~${max}）`);
-  }
-  return clamped;
-}
-
-/** 取 JSON 字符串数组（用于 TTYD_ARGS / DISK_MOUNTS）；解析失败 [warn] 并回退默认值 */
-function envJsonArray(name: string, def: string[]): string[] {
-  const raw = process.env[name];
-  if (raw == null || raw.trim() === '') return def;
-  try {
-    const parsed: unknown = JSON.parse(raw.trim());
-    if (Array.isArray(parsed)) return parsed.map((s: unknown) => String(s).trim()).filter(Boolean);
-    console.warn(`[warn] ${name} 不是 JSON 数组，回退默认 ${JSON.stringify(def)}`);
-  } catch {
-    console.warn(`[warn] ${name} JSON 解析失败，回退默认 ${JSON.stringify(def)}`);
-  }
-  return def;
-}
-
-const cfg: AppConfig = {
-  /* 服务 */
-  port: envInt('PORT', 3000),
-  host: envStr('HOST', '0.0.0.0'),
-  password: envStr('PASSWORD', ''), // 必配，缺失时下方 fail-fast
-  username: envStr('LOGIN_USERNAME', ''), // 单用户登录名；留空 = 不启用用户名校验（纯密码模式），无内置默认用户名
-  basePath: envStr('BASE_PATH', '/'),
-  /* 监控采样的磁盘挂载点（≠ FS_ROOTS，后者是文件管理器可浏览白名单） */
-  diskMounts: envJsonArray('DISK_MOUNTS', []),
-  collectInterval: envInt('COLLECT_INTERVAL', 2000), // CPU / 内存采样间隔 ms
-  dockerInterval: envInt('DOCKER_INTERVAL', 5000), // docker stats 刷新间隔 ms
-  processInterval: envInt('PROCESS_INTERVAL', 10000), // 进程列表刷新间隔 ms
-  processTopN: envInt('PROCESS_TOP_N', 50), // 进程列表返回条数（按 CPU 排序）
-
-  /* 终端（ttyd）：仅监听 127.0.0.1 */
-  terminal: {
-    enabled: envBool('TERMINAL_ENABLED', false), // 需服务器安装 ttyd 或启用原生 PTY
-    backend: envTerminalBackend('TTYD_BACKEND', 'auto'), // Windows 默认用 ConPTY，不依赖 mock/ttyd
-    ttydPath: envStr('TTYD_PATH', 'ttyd'), // ttyd 可执行文件路径（native 模式忽略）
-    ttydPort: envInt('TTYD_PORT', 7681), // 监听端口（仅本机 127.0.0.1）
-    // 要运行的 shell 及参数：Windows 默认 PowerShell，cmd 可配 ["cmd.exe","/Q"]；
-    // Linux/macOS 默认登录 bash（加载 ~/.profile），zsh 可配 ["zsh","-l"]。
-    ttydArgs: envJsonArray('TTYD_ARGS', process.platform === 'win32' ? ['powershell.exe', '-NoLogo'] : ['bash', '-l']),
-    cwd: envStr('TTYD_CWD', ''), // 终端启动工作目录；留空 = 用户主目录（支持 ~ 前缀）
-    wsl: envBool('TTYD_WSL', false), // Windows 下经 WSL 运行 Linux 版 ttyd
-  },
-
-  /* 编辑器草稿：自动缓存未保存内容，落盘独立目录（正文最大 2MB，不写 data.json） */
-  drafts: {
-    dir: envStr('DRAFT_DIR', ''), // 留空 = ~/.watchdog-os/drafts（支持 ~ 前缀）
-    maxEntries: envClampedInt('DRAFT_MAX_ENTRIES', 50, 1, 500),
-    retentionDays: envClampedInt('DRAFT_RETENTION_DAYS', 30, 1, 3650),
-  },
-
-  /* 压缩 / 解压（Files）：调用系统归档工具（Windows 自带 bsdtar，Linux 用 tar + unzip / zip）。
-     三项留空 = 自动探测（Windows 优先 %SystemRoot%\System32\tar.exe）；非空 = 只用指定路径、不回落。 */
-  archive: {
-    tarPath: envStr('ARCHIVE_TAR_PATH', ''), // bsdtar / GNU tar / busybox tar 的绝对路径
-    unzipPath: envStr('ARCHIVE_UNZIP_PATH', ''), // Info-ZIP unzip（busybox 亦可）
-    zipPath: envStr('ARCHIVE_ZIP_PATH', ''), // Info-ZIP zip
-  },
-
-  /* Converter：HEIC/HEIF → JPEG 调用系统 ffmpeg（需含 HEVC 解码），零 npm 依赖 */
-  converter: {
-    bin: envStr('CONVERTER_BIN', 'ffmpeg'), // ffmpeg 可执行文件路径或 PATH 上的命令名
-    timeoutMs: envClampedInt('CONVERTER_TIMEOUT_MS', 120000, 1000, 600000),
-  },
-
-  /* Printer：远程 CUPS（零依赖 IPP over HTTP 客户端；地址/用户名来自 .env，密码仅进程内存） */
-  printer: {
-    enabled: envBool('PRINTER_ENABLED', true),
-    interval: envInt('PRINTER_INTERVAL', 10000), // 采集间隔 ms
-    historyLimit: envInt('PRINTER_HISTORY_LIMIT', 200), // 历史条数上限（CUPS Get-Jobs 单次最多 500）
-    historyInterval: envInt('PRINTER_HISTORY_INTERVAL', 60000), // 历史采集间隔 ms（变化慢，与状态轮询解耦）
-    cupsUrl: envStr('PRINTER_CUPS_URL', 'http://127.0.0.1:631'), // CUPS HTTP/IPP 服务地址
-    cupsUser: envStr('PRINTER_CUPS_USER', ''), // Basic 认证用户名（lpadmin 组成员；留空 = 匿名只读）
-    cupsTimeoutMs: envInt('PRINTER_CUPS_TIMEOUT_MS', 15000), // 单次 IPP 请求超时 ms
-    cupsInsecureTls: envBool('PRINTER_CUPS_INSECURE_TLS', false), // 自签证书跳过校验
-  },
-
-  /* Hermes 聊天代理：转发到 OpenAI 兼容上游。apiKey 等仅服务端持有，不回传任何响应 */
-  hermes: {
-    enabled: envBool('HERMES_ENABLED', false),
-    baseUrl: envStr('HERMES_BASE_URL', 'http://127.0.0.1:8642'),
-    apiKey: envStr('HERMES_API_KEY', ''), // 上游 Bearer（可为空）
-    apiServerKey: envStr('HERMES_API_SERVER_KEY', ''), // Sessions API 专用 Bearer，为空回退 apiKey
-    model: envStr('HERMES_MODEL', 'hermes-agent'), // 客户端未指定 model 时注入
-    timeoutMs: envInt('HERMES_TIMEOUT_MS', 300000), // agent 执行工具可能很久
-    // Chat 输入框 `/` 命令源：Hermes 自动生成的 skills 快照路径（只读）
-    skillsSnapshotPath: envStr('HERMES_SKILLS_SNAPSHOT', '~/.hermes/.skills_prompt_snapshot.json'),
-  },
-  // 大模型用量 Dashboard（余额/配额，/api/usage/* 代理；key 只存服务端，不回传前端）
-  usage: {
-    enabled: envBool('USAGE_ENABLED', false),
-    deepseekKey: envStr('DEEPSEEK_API_KEY', ''), // DeepSeek 上游 Bearer（留空从本机 hermes 配置读取）
-    deepseekBaseUrl: envStr('DEEPSEEK_BASE_URL', ''), // 留空 = hermes 配置值优先，否则官方 https://api.deepseek.com
-    zaiKey: envStr('ZAI_API_KEY', ''), // 智谱（BigModel）API Key：账户余额查询用标准 API Key 即可
-    zaiBaseUrl: envStr('ZAI_BASE_URL', 'https://open.bigmodel.cn'), // 国际站改 https://api.z.ai
-    // 两个 key 留空时的兜底：读本机 hermes 的 .env（2026-11-01 hermes 已从 Mac 迁到本机 hermes-gateway）
-    envFile: envStr('USAGE_ENV_FILE', '/root/.hermes/.env'),
-    timeoutMs: envInt('USAGE_TIMEOUT_MS', 15000),
-  },
-
-  /* 财务账本（Ledger）：复用 bank-ledger/ledger.db，由 node:sqlite 直读直写。
-     需要 Node >=22.5（node:sqlite 为内置实验模块）；不可用时仅账本功能 503，服务本身照常启动。 */
-  ledger: {
-    enabled: envBool('LEDGER_ENABLED', true),
-    dbPath: envStr('LEDGER_DB', ''), // 留空 = <项目根>/bank-ledger/ledger.db
-    maxImportBytes: envInt('LEDGER_MAX_IMPORT_BYTES', 8 * 1024 * 1024), // CSV 文本 / 请求体上限
-    busyTimeoutMs: envInt('LEDGER_IMPORT_BUSY_TIMEOUT_MS', 5000),
-    backupDir: envStr('LEDGER_BACKUP_DIR', ''), // 留空 = ~/.watchdog-os/ledger-backups
-    backupKeep: envClampedInt('LEDGER_BACKUP_KEEP', 20, 1, 200),
-    maxBackupBytes: envInt('LEDGER_MAX_BACKUP_BYTES', 50 * 1024 * 1024), // 上传 .db 上限
-    autoBackupOnImport: envBool('LEDGER_AUTO_BACKUP_ON_IMPORT', true),
-  },
-
-  /* 快捷指令：默认关闭；启用时必须显式给出脚本路径白名单，否则 API 仍报告 disabled */
-  shortcuts: {
-    enabled: envBool('SHORTCUTS_ENABLED', false),
-    dir: envStr('SHORTCUTS_DIR', ''), // 留空 = ~/.watchdog-os/shortcuts（支持 ~ 前缀）
-    roots: envStr('SHORTCUTS_ROOTS', '')
-      .split(path.delimiter)
-      .map((s) => s.trim())
-      .filter(Boolean),
-    historyLimit: envClampedInt('SHORTCUTS_HISTORY_LIMIT', 20, 1, 100),
-    logMaxBytes: envClampedInt('SHORTCUTS_LOG_MAX_BYTES', 1024 * 1024, 64 * 1024, 16 * 1024 * 1024),
-    maxActive: envClampedInt('SHORTCUTS_MAX_ACTIVE', 8, 1, 32),
-    stopGraceMs: envClampedInt('SHORTCUTS_STOP_GRACE_MS', 2000, 0, 10000),
-    gitSafeDirectory: envStr('SHORTCUTS_GIT_SAFE_DIRECTORY', '*'),
-  },
-};
-
-/* 访问密码 fail-fast：无内置默认口令，必须显式配置。
-   历史上默认口令会让「改了配置就以为安全了」的部署直接暴露在局域网，故一律拒绝启动。 */
-if (!cfg.password) {
-  console.error('[fatal] 未配置访问密码：请在项目根目录 .env 或环境变量的 PASSWORD 中设置');
-  process.exit(1);
-}
-
-/* basePath 规范化：必须以 / 开头，去除末尾 /（根路径保留为 '/'） */
-let BASE: string = String(cfg.basePath || '/').trim();
-if (!BASE.startsWith('/')) BASE = '/' + BASE;
-if (BASE.length > 1 && BASE.endsWith('/')) BASE = BASE.slice(0, -1);
-cfg.basePath = BASE;
-
-/* diskMounts 缺省时按平台兜底：Windows 取项目所在盘符，POSIX 取根 */
-if (!Array.isArray(cfg.diskMounts) || cfg.diskMounts.length === 0) {
-  cfg.diskMounts = os.platform() === 'win32' ? [process.cwd().slice(0, 3)] : ['/'];
-}
-
-const COOKIE_NAME: string = 'sp_token';
-/* 设备 ID Cookie（JS 可读，仅标识设备、非凭据）：记住密码会话用它派生设备指纹并绑定 JWT。
-   前端在首屏渲染前同步写入，跨登录/登出保留，不参与鉴权旁路。 */
-const DEVICE_COOKIE_NAME: string = 'sp_did';
-
-/* JWT 签名密钥（HS256，零依赖）：独立于访问密码，必须显式配置。
-   与密码解耦的原因：旧的 sha256('sysprobe::jwt::' + 密码) 派生方式下，
-   任何一个泄露的 token 都能被用来离线反推密码，且弱口令可直接伪造任意会话。
-   要求 ≥32 字节，把弱密钥挡在启动阶段（可用 `openssl rand -hex 32` 生成）。 */
-const JWT_SECRET: string = envStr('JWT_SECRET', '');
-if (Buffer.byteLength(JWT_SECRET, 'utf8') < 32) {
-  console.error(
-    '[fatal] JWT 签名密钥未配置或过短：请在项目根目录 .env 或环境变量的 JWT_SECRET 中' +
-      '设置至少 32 字节的随机串（生成：openssl rand -hex 32）'
-  );
-  process.exit(1);
-}
-
-/* token 有效期（秒）：JWT_EXPIRES_IN 配置，clamp 到[300, 2592000]（5 分钟 ~ 30 天），
-   非法值回退默认 24h。签发处 exp=iat+JWT_EXPIRES 与 Cookie Max-Age 同源，改这里即两者同步生效。 */
-const JWT_EXPIRES_DEFAULT: number = 86400;
-const JWT_EXPIRES_MIN: number = 300;
-const JWT_EXPIRES_MAX: number = 2592000;
-const JWT_EXPIRES: number = (() => {
-  const raw = process.env.JWT_EXPIRES_IN;
-  const parsed = parseInt(raw || '', 10);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    if (raw) console.warn(`[warn] JWT_EXPIRES_IN="${raw}" 非法，回退默认 ${JWT_EXPIRES_DEFAULT} 秒`);
-    return JWT_EXPIRES_DEFAULT;
-  }
-  const clamped = Math.min(Math.max(parsed, JWT_EXPIRES_MIN), JWT_EXPIRES_MAX);
-  if (clamped !== parsed) {
-    console.warn(
-      `[warn] JWT_EXPIRES_IN=${parsed} 超出允许范围，已收敛为 ${clamped} 秒（${JWT_EXPIRES_MIN}~${JWT_EXPIRES_MAX}）`
-    );
-  }
-  return clamped;
-})();
-
-/* 记住密码会话有效期（秒）：勾选后签发 7 天有效的 token，绑定设备指纹。
-   与 JWT_EXPIRES 同源：exp=iat+REMEMBER_EXPIRES_IN，Cookie Max-Age 亦取此值。 */
-const REMEMBER_EXPIRES_DEFAULT: number = 604800; // 7 天
-const REMEMBER_EXPIRES: number = (() => {
-  const raw = process.env.REMEMBER_EXPIRES_IN;
-  const parsed = parseInt(raw || '', 10);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    if (raw) console.warn(`[warn] REMEMBER_EXPIRES_IN="${raw}" 非法，回退默认 ${REMEMBER_EXPIRES_DEFAULT} 秒`);
-    return REMEMBER_EXPIRES_DEFAULT;
-  }
-  const clamped = Math.min(Math.max(parsed, JWT_EXPIRES_MIN), JWT_EXPIRES_MAX);
-  if (clamped !== parsed) {
-    console.warn(
-      `[warn] REMEMBER_EXPIRES_IN=${parsed} 超出允许范围，已收敛为 ${clamped} 秒（${JWT_EXPIRES_MIN}~${JWT_EXPIRES_MAX}）`
-    );
-  }
-  return clamped;
-})();
-
-/* Cookie Secure 策略（COOKIE_SECURE）：
-   - auto（默认）：仅当请求本身走 HTTPS（含反代标注 X-Forwarded-Proto/X-Forwarded-Ssl）时附加 Secure。
-     这样 Nginx 配了 TLS 就自动收紧，而内网纯 HTTP 部署不会因 Secure Cookie 被浏览器丢弃而全面 401。
-   - always：恒附加（仅在确定全站 HTTPS 时用）
-   - never：恒不附加 */
-const COOKIE_SECURE_MODE: 'always' | 'never' | 'auto' = (() => {
-  const v = envStr('COOKIE_SECURE', 'auto').trim().toLowerCase();
-  if (['1', 'true', 'yes', 'on', 'always'].includes(v)) return 'always';
-  if (['0', 'false', 'no', 'off', 'never'].includes(v)) return 'never';
-  if (v !== 'auto') console.warn(`[warn] COOKIE_SECURE="${v}" 无法识别，回退 auto`);
-  return 'auto';
-})();
-
-/* WebSocket Origin 白名单（PUBLIC_ORIGIN）：逗号分隔多值，规范化小写并去尾部 /。
-   空数组表示「仅同源」（由 router.js 的 originAllowed 按请求 Host 推导）。 */
-const ORIGIN_ALLOW_LIST: string[] = envStr('PUBLIC_ORIGIN', '')
-  .split(',')
-  .map((s) => s.trim().replace(/\/+$/, '').toLowerCase())
-  .filter(Boolean);
-
-/* 静态目录：只服务 SPA 构建产物 dist/client/（旧版零依赖前端已移除）。
-   前端产物在 dist/client，后端产物在 dist/server（不会被静态服务暴露）。
-   dist/client 不存在时不静默降级，由 static.js 的 serveIndex 返回 503 + 构建提示。 */
-const DIST_DIR: string = path.join(ROOT_DIR, 'dist');
-const PUBLIC_DIR: string = path.join(DIST_DIR, 'client');
-
-/* 财务账本路径：库默认复用 Python 工具链产出的 bank-ledger/ledger.db；
-   备份默认放用户主目录（.gitignore 已整目录忽略 bank-ledger，备份不进版本控制）。 */
 function expandHome(p: string): string {
   if (!p) return p;
   if (p === '~' || p === '~/') return os.homedir();
   if (p.startsWith('~/') || p.startsWith('~\\')) return path.join(os.homedir(), p.slice(2));
   return p;
 }
-const LEDGER_DIR: string = path.join(ROOT_DIR, 'bank-ledger');
-const LEDGER_DB_PATH: string = path.resolve(expandHome(cfg.ledger.dbPath) || path.join(LEDGER_DIR, 'ledger.db'));
+
+const DEFAULT_TTYD_ARGS: string[] =
+  process.platform === 'win32' ? ['powershell.exe', '-NoLogo'] : ['bash', '-l'];
+
+/** 默认原始配置（每次返回全新对象） */
+export function defaultRawConfig(): RawConfig {
+  return {
+    system: {
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      server: { port: 3000, host: '0.0.0.0', basePath: '/' },
+      auth: {
+        password: '',
+        username: '',
+        jwtSecret: '',
+        jwtExpiresIn: 86400,
+        rememberExpiresIn: 604800,
+        cookieSecure: 'auto',
+        publicOrigin: [],
+      },
+    },
+    apps: {
+      monitor: {
+        diskMounts: [],
+        collectIntervalMs: 2000,
+        dockerIntervalMs: 5000,
+        processIntervalMs: 10000,
+        processTopN: 50,
+      },
+      files: {
+        fsRoots: [],
+        archive: { tarPath: '', unzipPath: '', zipPath: '' },
+      },
+      editor: {
+        drafts: { dir: '', maxEntries: 50, retentionDays: 30 },
+      },
+      converter: { bin: 'ffmpeg', timeoutMs: 120000 },
+      printer: {
+        enabled: true,
+        intervalMs: 10000,
+        historyLimit: 200,
+        historyIntervalMs: 60000,
+        cupsUrl: '',
+        cupsUser: '',
+        cupsPassword: '',
+        printers: null,
+        cupsTimeoutMs: 15000,
+        cupsInsecureTls: false,
+      },
+      ledger: {
+        enabled: true,
+        dbPath: '',
+        maxImportBytes: 8 * 1024 * 1024,
+        busyTimeoutMs: 5000,
+        backupDir: '',
+        backupKeep: 20,
+        maxBackupBytes: 50 * 1024 * 1024,
+        autoBackupOnImport: true,
+      },
+      terminal: {
+        enabled: true,
+        backend: 'auto',
+        ttydPath: 'ttyd',
+        ttydPort: 7681,
+        ttydArgs: [],
+        cwd: '',
+        wsl: false,
+      },
+      shortcuts: {
+        enabled: false,
+        dir: '',
+        roots: [],
+        historyLimit: 20,
+        logMaxBytes: 1024 * 1024,
+        maxActive: 8,
+        stopGraceMs: 2000,
+        gitSafeDirectory: '*',
+      },
+      chat: {
+        hermes: {
+          enabled: false,
+          baseUrl: 'http://127.0.0.1:8642',
+          apiKey: '',
+          apiServerKey: '',
+          model: 'hermes-agent',
+          timeoutMs: 300000,
+          skillsSnapshot: '~/.hermes/.skills_prompt_snapshot.json',
+        },
+        usage: {
+          enabled: false,
+          deepseekKey: '',
+          deepseekBaseUrl: '',
+          zaiKey: '',
+          zaiBaseUrl: 'https://open.bigmodel.cn',
+          envFile: '/root/.hermes/.env',
+          timeoutMs: 15000,
+        },
+      },
+    },
+  };
+}
+
+/* ---------- 宽松校验辅助（文件加载：warn + 回落/收敛） ---------- */
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+function warnField(field: string, msg: string): void {
+  console.warn(`[warn] 配置 ${field} ${msg}`);
+}
+
+function warnUnknown(obj: Record<string, unknown>, known: string[], prefix: string): void {
+  for (const k of Object.keys(obj)) {
+    if (!known.includes(k)) console.warn(`[warn] 忽略未知配置项：${prefix}${k}`);
+  }
+}
+
+/** HTTP 请求头可安全携带的 token：仅可见 ASCII（0x21-0x7E），禁止空白/控制字符/非 ASCII */
+const HEADER_SAFE_TOKEN_RE = /^[\x21-\x7e]+$/;
+
+/** 密钥类字段归一：trim 后仅接受可见 ASCII，非法值告警并回退为空（避免构造请求头时同步抛错） */
+function asHeaderToken(v: unknown, field: string): string {
+  if (v === undefined || v === null) return '';
+  if (typeof v !== 'string') {
+    warnField(field, '类型非法，回退为空');
+    return '';
+  }
+  const s = v.trim();
+  if (!s) return '';
+  if (s.length > 4096) {
+    warnField(field, '超过长度上限，回退为空');
+    return '';
+  }
+  if (!HEADER_SAFE_TOKEN_RE.test(s)) {
+    warnField(field, '含非法字符（仅允许可见 ASCII，不能含空格或中文），已忽略');
+    return '';
+  }
+  if (/^https?:\/\//i.test(s)) {
+    warnField(field, '看起来是 URL 而不是 API Key，已忽略');
+    return '';
+  }
+  return s;
+}
+
+function asString(v: unknown, def: string, field: string, opts: { trim?: boolean; max?: number } = {}): string {
+  if (v === undefined || v === null) return def;
+  if (typeof v !== 'string') {
+    warnField(field, `类型非法，回退默认值`);
+    return def;
+  }
+  const s = opts.trim === false ? v : v.trim();
+  if (opts.max && s.length > opts.max) {
+    warnField(field, `超过长度上限，回退默认值`);
+    return def;
+  }
+  return s;
+}
+
+function asInt(v: unknown, def: number, min: number, max: number, field: string): number {
+  if (v === undefined || v === null) return def;
+  if (typeof v !== 'number' || !Number.isFinite(v) || !Number.isInteger(v)) {
+    warnField(field, `不是整数，回退默认 ${def}`);
+    return def;
+  }
+  const clamped = Math.min(Math.max(v, min), max);
+  if (clamped !== v) warnField(field, `超出范围，已收敛为 ${clamped}（${min}~${max}）`);
+  return clamped;
+}
+
+function asBool(v: unknown, def: boolean, field: string): boolean {
+  if (v === undefined || v === null) return def;
+  if (typeof v !== 'boolean') {
+    warnField(field, `不是布尔值，回退默认 ${def}`);
+    return def;
+  }
+  return v;
+}
+
+function asEnum<T extends string>(v: unknown, allowed: readonly T[], def: T, field: string): T {
+  if (v === undefined || v === null) return def;
+  if (typeof v === 'string' && (allowed as readonly string[]).includes(v)) return v as T;
+  warnField(field, `取值非法（可选 ${allowed.join(' / ')}），回退 ${def}`);
+  return def;
+}
+
+function asStringList(v: unknown, def: string[], field: string, opts: { max?: number } = {}): string[] {
+  if (v === undefined || v === null) return def;
+  if (!Array.isArray(v)) {
+    warnField(field, `不是字符串数组，回退默认值`);
+    return def;
+  }
+  const out: string[] = [];
+  for (const item of v) {
+    if (typeof item === 'string') {
+      const s = item.trim();
+      if (s && (!opts.max || s.length <= opts.max)) out.push(s);
+    } else if (item !== null && item !== undefined) {
+      warnField(field, `数组项不是字符串，已忽略`);
+    }
+  }
+  return out;
+}
+
+function normalizeOriginList(v: unknown, field: string): string[] {
+  const list = asStringList(v, [], field, { max: 256 });
+  const out: string[] = [];
+  for (const item of list) {
+    const s = item.replace(/\/+$/, '').toLowerCase();
+    try {
+      const u = new URL(s);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('bad protocol');
+      out.push(s);
+    } catch {
+      warnField(field, `忽略非法 origin：${item}`);
+    }
+  }
+  return [...new Set(out)];
+}
+
+export function normalizeBasePath(raw: unknown): string {
+  let s = String(raw ?? '').trim();
+  if (!s) s = '/';
+  if (!s.startsWith('/')) s = '/' + s;
+  if (s.length > 1 && s.endsWith('/')) s = s.replace(/\/+$/, '') || '/';
+  return s;
+}
+
+/** 将任意输入规范化为完整 RawConfig（缺失补默认，非法 warn 回落） */
+export function normalizeRawConfig(input: unknown): RawConfig {
+  const def = defaultRawConfig();
+  if (!isPlainObject(input)) {
+    if (input !== null && input !== undefined) console.warn('[warn] 配置根节点不是映射，使用全部默认值');
+    return def;
+  }
+  warnUnknown(input, ['system', 'apps'], '');
+  const incomingVersion =
+    isPlainObject(input.system) &&
+    typeof input.system.schemaVersion === 'number' &&
+    Number.isInteger(input.system.schemaVersion)
+      ? input.system.schemaVersion
+      : 1;
+
+  // system
+  if (isPlainObject(input.system)) {
+    warnUnknown(input.system, ['schemaVersion', 'server', 'auth'], 'system.');
+    if (isPlainObject(input.system.server)) {
+      const s = input.system.server;
+      warnUnknown(s, ['port', 'host', 'basePath'], 'system.server.');
+      def.system.server.port = asInt(s.port, def.system.server.port, 1, 65535, 'system.server.port');
+      def.system.server.host = asString(s.host, def.system.server.host, 'system.server.host') || def.system.server.host;
+      def.system.server.basePath = normalizeBasePath(
+        asString(s.basePath, def.system.server.basePath, 'system.server.basePath')
+      );
+    } else if (input.system.server !== undefined) {
+      console.warn('[warn] 配置 system.server 不是映射，使用默认值');
+    }
+    if (isPlainObject(input.system.auth)) {
+      const a = input.system.auth;
+      warnUnknown(
+        a,
+        ['password', 'username', 'jwtSecret', 'jwtExpiresIn', 'rememberExpiresIn', 'cookieSecure', 'publicOrigin'],
+        'system.auth.'
+      );
+      def.system.auth.password = asString(a.password, '', 'system.auth.password', { trim: false });
+      def.system.auth.username = asString(a.username, '', 'system.auth.username');
+      def.system.auth.jwtSecret = asString(a.jwtSecret, '', 'system.auth.jwtSecret', { trim: false });
+      def.system.auth.jwtExpiresIn = asInt(a.jwtExpiresIn, 86400, 300, 2592000, 'system.auth.jwtExpiresIn');
+      def.system.auth.rememberExpiresIn = asInt(
+        a.rememberExpiresIn, 604800, 300, 2592000, 'system.auth.rememberExpiresIn'
+      );
+      def.system.auth.cookieSecure = asEnum(a.cookieSecure, ['auto', 'always', 'never'], 'auto', 'system.auth.cookieSecure');
+      def.system.auth.publicOrigin = normalizeOriginList(a.publicOrigin, 'system.auth.publicOrigin');
+    } else if (input.system.auth !== undefined) {
+      console.warn('[warn] 配置 system.auth 不是映射，使用默认值');
+    }
+  } else if (input.system !== undefined) {
+    console.warn('[warn] 配置 system 不是映射，使用默认值');
+  }
+
+  // apps
+  if (isPlainObject(input.apps)) {
+    warnUnknown(
+      input.apps,
+      ['monitor', 'files', 'editor', 'converter', 'printer', 'ledger', 'terminal', 'shortcuts', 'chat'],
+      'apps.'
+    );
+    const apps = input.apps;
+    if (isPlainObject(apps.monitor)) {
+      const m = apps.monitor;
+      warnUnknown(m, ['diskMounts', 'collectIntervalMs', 'dockerIntervalMs', 'processIntervalMs', 'processTopN'], 'apps.monitor.');
+      const d = def.apps.monitor;
+      d.diskMounts = asStringList(m.diskMounts, d.diskMounts, 'apps.monitor.diskMounts', { max: 1024 });
+      d.collectIntervalMs = asInt(m.collectIntervalMs, d.collectIntervalMs, 500, 3600000, 'apps.monitor.collectIntervalMs');
+      d.dockerIntervalMs = asInt(m.dockerIntervalMs, d.dockerIntervalMs, 2000, 3600000, 'apps.monitor.dockerIntervalMs');
+      d.processIntervalMs = asInt(m.processIntervalMs, d.processIntervalMs, 3000, 3600000, 'apps.monitor.processIntervalMs');
+      d.processTopN = asInt(m.processTopN, d.processTopN, 1, 1000, 'apps.monitor.processTopN');
+    }
+    if (isPlainObject(apps.files)) {
+      const f = apps.files;
+      warnUnknown(f, ['fsRoots', 'archive'], 'apps.files.');
+      const d = def.apps.files;
+      d.fsRoots = asStringList(f.fsRoots, d.fsRoots, 'apps.files.fsRoots', { max: 1024 });
+      if (isPlainObject(f.archive)) {
+        const a = f.archive;
+        warnUnknown(a, ['tarPath', 'unzipPath', 'zipPath'], 'apps.files.archive.');
+        d.archive.tarPath = asString(a.tarPath, '', 'apps.files.archive.tarPath', { max: 1024 });
+        d.archive.unzipPath = asString(a.unzipPath, '', 'apps.files.archive.unzipPath', { max: 1024 });
+        d.archive.zipPath = asString(a.zipPath, '', 'apps.files.archive.zipPath', { max: 1024 });
+      }
+    }
+    if (isPlainObject(apps.editor)) {
+      const e = apps.editor;
+      warnUnknown(e, ['drafts'], 'apps.editor.');
+      const d = def.apps.editor;
+      if (isPlainObject(e.drafts)) {
+        const dr = e.drafts;
+        warnUnknown(dr, ['dir', 'maxEntries', 'retentionDays'], 'apps.editor.drafts.');
+        d.drafts.dir = asString(dr.dir, '', 'apps.editor.drafts.dir', { max: 1024 });
+        d.drafts.maxEntries = asInt(dr.maxEntries, 50, 1, 500, 'apps.editor.drafts.maxEntries');
+        d.drafts.retentionDays = asInt(dr.retentionDays, 30, 1, 3650, 'apps.editor.drafts.retentionDays');
+      }
+    }
+    if (isPlainObject(apps.converter)) {
+      const c = apps.converter;
+      warnUnknown(c, ['bin', 'timeoutMs'], 'apps.converter.');
+      const d = def.apps.converter;
+      d.bin = asString(c.bin, d.bin, 'apps.converter.bin', { max: 1024 });
+      d.timeoutMs = asInt(c.timeoutMs, d.timeoutMs, 1000, 600000, 'apps.converter.timeoutMs');
+    }
+    if (isPlainObject(apps.printer)) {
+      const p = apps.printer;
+      warnUnknown(
+        p,
+        ['enabled', 'intervalMs', 'historyLimit', 'historyIntervalMs', 'cupsUrl', 'cupsUser', 'cupsPassword', 'printers', 'cupsTimeoutMs', 'cupsInsecureTls'],
+        'apps.printer.'
+      );
+      const d = def.apps.printer;
+      d.enabled = asBool(p.enabled, d.enabled, 'apps.printer.enabled');
+      d.intervalMs = asInt(p.intervalMs, d.intervalMs, 5000, 3600000, 'apps.printer.intervalMs');
+      d.historyLimit = asInt(p.historyLimit, d.historyLimit, 1, 500, 'apps.printer.historyLimit');
+      d.historyIntervalMs = asInt(p.historyIntervalMs, d.historyIntervalMs, 15000, 3600000, 'apps.printer.historyIntervalMs');
+      d.cupsUrl = asString(p.cupsUrl, d.cupsUrl, 'apps.printer.cupsUrl', { max: 1024 });
+      d.cupsUser = asString(p.cupsUser, d.cupsUser, 'apps.printer.cupsUser', { max: 256 });
+      d.cupsPassword = asString(p.cupsPassword, '', 'apps.printer.cupsPassword', { trim: false, max: 1024 });
+      // printers: null/缺省 = 管理 CUPS 全部打印机（兼容旧配置）；数组（可为空）= 仅管理列出的打印机
+      if (p.printers === undefined || p.printers === null) {
+        d.printers = null;
+      } else if (Array.isArray(p.printers)) {
+        d.printers = [...new Set(asStringList(p.printers, [], 'apps.printer.printers', { max: 256 }))];
+      } else {
+        warnField('apps.printer.printers', '不是字符串数组，回退为管理全部打印机');
+        d.printers = null;
+      }
+      d.cupsTimeoutMs = asInt(p.cupsTimeoutMs, d.cupsTimeoutMs, 1000, 120000, 'apps.printer.cupsTimeoutMs');
+      d.cupsInsecureTls = asBool(p.cupsInsecureTls, d.cupsInsecureTls, 'apps.printer.cupsInsecureTls');
+    }
+    if (isPlainObject(apps.ledger)) {
+      const l = apps.ledger;
+      warnUnknown(
+        l,
+        ['enabled', 'dbPath', 'maxImportBytes', 'busyTimeoutMs', 'backupDir', 'backupKeep', 'maxBackupBytes', 'autoBackupOnImport'],
+        'apps.ledger.'
+      );
+      const d = def.apps.ledger;
+      d.enabled = asBool(l.enabled, d.enabled, 'apps.ledger.enabled');
+      d.dbPath = asString(l.dbPath, '', 'apps.ledger.dbPath', { max: 1024 });
+      d.maxImportBytes = asInt(l.maxImportBytes, d.maxImportBytes, 1024, 1073741824, 'apps.ledger.maxImportBytes');
+      d.busyTimeoutMs = asInt(l.busyTimeoutMs, d.busyTimeoutMs, 100, 600000, 'apps.ledger.busyTimeoutMs');
+      d.backupDir = asString(l.backupDir, '', 'apps.ledger.backupDir', { max: 1024 });
+      d.backupKeep = asInt(l.backupKeep, d.backupKeep, 1, 200, 'apps.ledger.backupKeep');
+      d.maxBackupBytes = asInt(l.maxBackupBytes, d.maxBackupBytes, 1024, 1073741824, 'apps.ledger.maxBackupBytes');
+      d.autoBackupOnImport = asBool(l.autoBackupOnImport, d.autoBackupOnImport, 'apps.ledger.autoBackupOnImport');
+    }
+    if (isPlainObject(apps.terminal)) {
+      const t = apps.terminal;
+      warnUnknown(t, ['enabled', 'backend', 'ttydPath', 'ttydPort', 'ttydArgs', 'cwd', 'wsl'], 'apps.terminal.');
+      const d = def.apps.terminal;
+      d.enabled = asBool(t.enabled, d.enabled, 'apps.terminal.enabled');
+      d.backend = asEnum(t.backend, ['auto', 'ttyd', 'native'], 'auto', 'apps.terminal.backend');
+      d.ttydPath = asString(t.ttydPath, d.ttydPath, 'apps.terminal.ttydPath', { max: 1024 }) || d.ttydPath;
+      d.ttydPort = asInt(t.ttydPort, d.ttydPort, 1, 65535, 'apps.terminal.ttydPort');
+      d.ttydArgs = asStringList(t.ttydArgs, [], 'apps.terminal.ttydArgs', { max: 256 });
+      d.cwd = asString(t.cwd, '', 'apps.terminal.cwd', { max: 1024 });
+      d.wsl = asBool(t.wsl, d.wsl, 'apps.terminal.wsl');
+    }
+    if (isPlainObject(apps.shortcuts)) {
+      const s = apps.shortcuts;
+      warnUnknown(
+        s,
+        ['enabled', 'dir', 'roots', 'historyLimit', 'logMaxBytes', 'maxActive', 'stopGraceMs', 'gitSafeDirectory'],
+        'apps.shortcuts.'
+      );
+      const d = def.apps.shortcuts;
+      d.enabled = asBool(s.enabled, d.enabled, 'apps.shortcuts.enabled');
+      d.dir = asString(s.dir, '', 'apps.shortcuts.dir', { max: 1024 });
+      d.roots = asStringList(s.roots, [], 'apps.shortcuts.roots', { max: 1024 });
+      d.historyLimit = asInt(s.historyLimit, d.historyLimit, 1, 100, 'apps.shortcuts.historyLimit');
+      d.logMaxBytes = asInt(s.logMaxBytes, d.logMaxBytes, 65536, 16777216, 'apps.shortcuts.logMaxBytes');
+      d.maxActive = asInt(s.maxActive, d.maxActive, 1, 32, 'apps.shortcuts.maxActive');
+      d.stopGraceMs = asInt(s.stopGraceMs, d.stopGraceMs, 0, 10000, 'apps.shortcuts.stopGraceMs');
+      d.gitSafeDirectory = asString(s.gitSafeDirectory, '*', 'apps.shortcuts.gitSafeDirectory', { trim: false, max: 1024 });
+    }
+    if (isPlainObject(apps.chat)) {
+      const c = apps.chat;
+      warnUnknown(c, ['hermes', 'usage'], 'apps.chat.');
+      const d = def.apps.chat;
+      if (isPlainObject(c.hermes)) {
+        const h = c.hermes;
+        warnUnknown(
+          h,
+          ['enabled', 'baseUrl', 'apiKey', 'apiServerKey', 'model', 'timeoutMs', 'skillsSnapshot'],
+          'apps.chat.hermes.'
+        );
+        d.hermes.enabled = asBool(h.enabled, d.hermes.enabled, 'apps.chat.hermes.enabled');
+        d.hermes.baseUrl = asString(h.baseUrl, d.hermes.baseUrl, 'apps.chat.hermes.baseUrl', { max: 1024 }) || d.hermes.baseUrl;
+        d.hermes.apiKey = asHeaderToken(h.apiKey, 'apps.chat.hermes.apiKey');
+        d.hermes.apiServerKey = asHeaderToken(h.apiServerKey, 'apps.chat.hermes.apiServerKey');
+        d.hermes.model = asString(h.model, d.hermes.model, 'apps.chat.hermes.model', { max: 128 }) || d.hermes.model;
+        d.hermes.timeoutMs = asInt(h.timeoutMs, d.hermes.timeoutMs, 1000, 3600000, 'apps.chat.hermes.timeoutMs');
+        d.hermes.skillsSnapshot = asString(
+          h.skillsSnapshot, d.hermes.skillsSnapshot, 'apps.chat.hermes.skillsSnapshot', { max: 1024 }
+        );
+      }
+      if (isPlainObject(c.usage)) {
+        const u = c.usage;
+        warnUnknown(
+          u,
+          ['enabled', 'deepseekKey', 'deepseekBaseUrl', 'zaiKey', 'zaiBaseUrl', 'envFile', 'timeoutMs'],
+          'apps.chat.usage.'
+        );
+        d.usage.enabled = asBool(u.enabled, d.usage.enabled, 'apps.chat.usage.enabled');
+        d.usage.deepseekKey = asHeaderToken(u.deepseekKey, 'apps.chat.usage.deepseekKey');
+        d.usage.deepseekBaseUrl = asString(u.deepseekBaseUrl, '', 'apps.chat.usage.deepseekBaseUrl', { max: 1024 });
+        d.usage.zaiKey = asHeaderToken(u.zaiKey, 'apps.chat.usage.zaiKey');
+        d.usage.zaiBaseUrl = asString(u.zaiBaseUrl, d.usage.zaiBaseUrl, 'apps.chat.usage.zaiBaseUrl', { max: 1024 }) || d.usage.zaiBaseUrl;
+        d.usage.envFile = asString(u.envFile, d.usage.envFile, 'apps.chat.usage.envFile', { max: 1024 }) || d.usage.envFile;
+        d.usage.timeoutMs = asInt(u.timeoutMs, d.usage.timeoutMs, 1000, 600000, 'apps.chat.usage.timeoutMs');
+      }
+    }
+  } else if (input.apps !== undefined) {
+    console.warn('[warn] 配置 apps 不是映射，使用默认值');
+  }
+
+  // v1 -> v2 迁移：旧版 Setup 自动写入 terminal.enabled=false，统一迁移为默认开启；
+  // 已升级配置（schemaVersion=2）保留用户显式设置。
+  if (incomingVersion < CURRENT_SCHEMA_VERSION) {
+    if (!def.apps.terminal.enabled) {
+      console.warn('[warn] 配置迁移：Terminal 默认开启已启用（system.schemaVersion -> 2）');
+    }
+    def.apps.terminal.enabled = true;
+  }
+  def.system.schemaVersion = CURRENT_SCHEMA_VERSION;
+
+  return def;
+}
+
+/* ---------- 读取磁盘配置 / Setup Mode 状态 ---------- */
+
+interface LoadedConfig {
+  raw: RawConfig;
+  exists: boolean;
+}
+
+function readConfigFromDisk(): LoadedConfig {
+  let text: string;
+  try {
+    text = fs.readFileSync(CONFIG_FILE, 'utf8');
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT') {
+      console.error(`[fatal] 读取配置失败 ${CONFIG_FILE}：${(e as Error).message}`);
+      process.exit(1);
+    }
+    return { raw: defaultRawConfig(), exists: false };
+  }
+  let parsed: unknown;
+  try {
+    parsed = parseYaml(text);
+  } catch (e) {
+    console.error(`[fatal] 配置解析失败 ${CONFIG_FILE}：${(e as Error).message}`);
+    process.exit(1);
+  }
+  const raw = normalizeRawConfig(parsed);
+  if (!raw.system.auth.password) {
+    console.error(`[fatal] 未配置访问密码：请在 ${CONFIG_FILE} 的 system.auth.password 中设置`);
+    process.exit(1);
+  }
+  if (Buffer.byteLength(raw.system.auth.jwtSecret, 'utf8') < 32) {
+    console.error(
+      `[fatal] JWT 签名密钥未配置或过短：请在 ${CONFIG_FILE} 的 system.auth.jwtSecret 中` +
+        '设置至少 32 字节的随机串（生成：node scripts/rotate-jwt-secret.mjs）'
+    );
+    process.exit(1);
+  }
+  return { raw, exists: true };
+}
+
+const loaded: LoadedConfig = readConfigFromDisk();
+
+/* 启动期监听参数：环境变量 / 项目根 .env 优先，缺省回退 config.yaml system.server（兼容）与默认值。
+   .env 仅用于 HOST / PORT / BASE_PATH，不再承载任何业务配置。 */
+const ENV_FILE: string = process.env.WATCHDOG_ENV_FILE
+  ? path.resolve(process.env.WATCHDOG_ENV_FILE)
+  : path.join(ROOT_DIR, '.env');
+const dotEnvVars: Record<string, string> = loadDotEnvFile(ENV_FILE);
+const extraEnvKeys = Object.keys(dotEnvVars).filter(
+  (k) => !(LISTENER_ENV_KEYS as readonly string[]).includes(k)
+);
+if (extraEnvKeys.length > 0) {
+  console.warn(
+    `[warn] ${ENV_FILE} 仅读取 HOST / PORT / BASE_PATH；忽略其余键 ${extraEnvKeys.join(', ')}（业务配置请使用 ${CONFIG_FILE}）`
+  );
+}
+const bootListener: ListenerSettings = resolveListenerSettings({
+  config: loaded.raw.system.server,
+  envFile: dotEnvVars,
+  env: process.env,
+});
+loaded.raw.system.server = {
+  host: bootListener.host,
+  port: bootListener.port,
+  basePath: bootListener.basePath,
+};
+
+let currentRaw: RawConfig = loaded.raw;
+let setupMode: boolean = !loaded.exists;
+let setupInProgress: boolean = false;
+
+/* ---------- 运行时形态 cfg（兼容既有模块字段名） ---------- */
+
+function computeFsRoots(rawRoots: string[]): string[] {
+  const list = (rawRoots.length
+    ? rawRoots
+    : process.platform === 'win32'
+      ? [process.cwd().slice(0, 3), 'C:\\']
+      : ['/']
+  )
+    .map((s) => expandHome(String(s).trim()))
+    .filter(Boolean)
+    .map((r) => path.resolve(r));
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const r of list) {
+    const key = process.platform === 'win32' ? r.toLowerCase() : r;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(r);
+    }
+  }
+  return out;
+}
+
+function buildCfg(raw: RawConfig): AppConfig {
+  const platformDisk = process.platform === 'win32' ? [process.cwd().slice(0, 3)] : ['/'];
+  const ttydArgs = raw.apps.terminal.ttydArgs.length ? raw.apps.terminal.ttydArgs : DEFAULT_TTYD_ARGS;
+  return {
+    port: raw.system.server.port,
+    host: raw.system.server.host,
+    password: raw.system.auth.password,
+    username: raw.system.auth.username,
+    basePath: normalizeBasePath(raw.system.server.basePath),
+    diskMounts: raw.apps.monitor.diskMounts.length ? raw.apps.monitor.diskMounts : platformDisk,
+    collectInterval: raw.apps.monitor.collectIntervalMs,
+    dockerInterval: raw.apps.monitor.dockerIntervalMs,
+    processInterval: raw.apps.monitor.processIntervalMs,
+    processTopN: raw.apps.monitor.processTopN,
+    terminal: {
+      enabled: raw.apps.terminal.enabled,
+      backend: raw.apps.terminal.backend,
+      ttydPath: raw.apps.terminal.ttydPath,
+      ttydPort: raw.apps.terminal.ttydPort,
+      ttydArgs,
+      cwd: raw.apps.terminal.cwd,
+      wsl: raw.apps.terminal.wsl,
+    },
+    drafts: {
+      dir: raw.apps.editor.drafts.dir,
+      maxEntries: raw.apps.editor.drafts.maxEntries,
+      retentionDays: raw.apps.editor.drafts.retentionDays,
+    },
+    archive: { ...raw.apps.files.archive },
+    converter: { ...raw.apps.converter },
+    printer: {
+      enabled: raw.apps.printer.enabled,
+      interval: raw.apps.printer.intervalMs,
+      historyLimit: raw.apps.printer.historyLimit,
+      historyInterval: raw.apps.printer.historyIntervalMs,
+      cupsUrl: raw.apps.printer.cupsUrl,
+      cupsUser: raw.apps.printer.cupsUser,
+      cupsPassword: raw.apps.printer.cupsPassword,
+      printers: raw.apps.printer.printers === null ? null : [...raw.apps.printer.printers],
+      cupsTimeoutMs: raw.apps.printer.cupsTimeoutMs,
+      cupsInsecureTls: raw.apps.printer.cupsInsecureTls,
+    },
+    hermes: {
+      enabled: raw.apps.chat.hermes.enabled,
+      baseUrl: raw.apps.chat.hermes.baseUrl,
+      apiKey: raw.apps.chat.hermes.apiKey,
+      apiServerKey: raw.apps.chat.hermes.apiServerKey,
+      model: raw.apps.chat.hermes.model,
+      timeoutMs: raw.apps.chat.hermes.timeoutMs,
+      skillsSnapshotPath: raw.apps.chat.hermes.skillsSnapshot,
+    },
+    usage: {
+      enabled: raw.apps.chat.usage.enabled,
+      deepseekKey: raw.apps.chat.usage.deepseekKey,
+      deepseekBaseUrl: raw.apps.chat.usage.deepseekBaseUrl,
+      zaiKey: raw.apps.chat.usage.zaiKey,
+      zaiBaseUrl: raw.apps.chat.usage.zaiBaseUrl,
+      envFile: raw.apps.chat.usage.envFile,
+      timeoutMs: raw.apps.chat.usage.timeoutMs,
+    },
+    ledger: {
+      enabled: raw.apps.ledger.enabled,
+      dbPath: raw.apps.ledger.dbPath,
+      maxImportBytes: raw.apps.ledger.maxImportBytes,
+      busyTimeoutMs: raw.apps.ledger.busyTimeoutMs,
+      backupDir: raw.apps.ledger.backupDir,
+      backupKeep: raw.apps.ledger.backupKeep,
+      maxBackupBytes: raw.apps.ledger.maxBackupBytes,
+      autoBackupOnImport: raw.apps.ledger.autoBackupOnImport,
+    },
+    shortcuts: {
+      enabled: raw.apps.shortcuts.enabled,
+      dir: raw.apps.shortcuts.dir,
+      roots: [...raw.apps.shortcuts.roots],
+      historyLimit: raw.apps.shortcuts.historyLimit,
+      logMaxBytes: raw.apps.shortcuts.logMaxBytes,
+      maxActive: raw.apps.shortcuts.maxActive,
+      stopGraceMs: raw.apps.shortcuts.stopGraceMs,
+      gitSafeDirectory: raw.apps.shortcuts.gitSafeDirectory,
+    },
+  };
+}
+
+const cfg: AppConfig = buildCfg(currentRaw);
+
+/* 认证相关运行时值：引导完成且监听未变时可热更新，供 router/auth 通过 getter 读取。
+   Setup Mode 下没有配置密钥，使用随机临时密钥，避免空密钥被伪造 token 命中。 */
+let runtimeJwtSecret: string = setupMode
+  ? crypto.randomBytes(32).toString('hex')
+  : currentRaw.system.auth.jwtSecret;
+let runtimeJwtExpires: number = currentRaw.system.auth.jwtExpiresIn;
+let runtimeRememberExpires: number = currentRaw.system.auth.rememberExpiresIn;
+let runtimeCookieSecureMode: CookieSecureMode = currentRaw.system.auth.cookieSecure;
+let runtimeOriginAllowList: string[] = [...currentRaw.system.auth.publicOrigin];
+
+function applyRawConfig(raw: RawConfig): void {
+  Object.assign(cfg, buildCfg(raw));
+  runtimeJwtSecret = raw.system.auth.jwtSecret || crypto.randomBytes(32).toString('hex');
+  runtimeJwtExpires = raw.system.auth.jwtExpiresIn;
+  runtimeRememberExpires = raw.system.auth.rememberExpiresIn;
+  runtimeCookieSecureMode = raw.system.auth.cookieSecure;
+  runtimeOriginAllowList = [...raw.system.auth.publicOrigin];
+}
+
+/* 监听参数与 basePath 为启动期常量：来自 HOST / PORT / BASE_PATH（环境变量或 .env），
+   缺省回退 config.yaml。Setup 不修改它们，因此首次引导完成无需重启。 */
+let BASE: string = normalizeBasePath(currentRaw.system.server.basePath);
+cfg.basePath = BASE;
+
+const COOKIE_NAME: string = 'sp_token';
+const DEVICE_COOKIE_NAME: string = 'sp_did';
+
+const DIST_DIR: string = path.join(ROOT_DIR, 'dist');
+const PUBLIC_DIR: string = path.join(DIST_DIR, 'client');
+
+const LEDGER_DIR: string = path.join(os.homedir(), '.watchdog-os', 'ledger');
+const LEDGER_DB_PATH: string = path.resolve(
+  expandHome(cfg.ledger.dbPath) || path.join(LEDGER_DIR, 'ledger.db')
+);
 const LEDGER_BACKUP_DIR: string = path.resolve(
   expandHome(cfg.ledger.backupDir) || path.join(os.homedir(), '.watchdog-os', 'ledger-backups')
 );
-
-/* 快捷指令数据目录与脚本根白名单：均支持 ~ 前缀；roots 按 path.delimiter 拆分 */
 const SHORTCUTS_DIR: string = path.resolve(
   expandHome(cfg.shortcuts.dir) || path.join(os.homedir(), '.watchdog-os', 'shortcuts')
 );
-const SHORTCUTS_ROOTS: string[] = cfg.shortcuts.roots.map((r) => path.resolve(expandHome(r))).filter(Boolean);
+const SHORTCUTS_ROOTS: string[] = cfg.shortcuts.roots
+  .map((r) => path.resolve(expandHome(r)))
+  .filter(Boolean);
 
-/* Hermes skills 快照：只读路径，支持 ~ 前缀；相对路径按项目根解析 */
-const HERMES_SKILLS_SNAPSHOT_PATH: string = path.resolve(
-  expandHome(cfg.hermes.skillsSnapshotPath) || path.join(os.homedir(), '.hermes', '.skills_prompt_snapshot.json')
-);
+/* ---------- 写入配置（原子 + 串行） ---------- */
+
+const CONFIG_HEADER =
+  '# WatchDog OS configuration\n' +
+  '# Generated by Setup Assistant / app Settings. Manual edits require a restart.\n' +
+  '# Keep this file private (0600); do not commit it.\n';
+
+let writeChain: Promise<void> = Promise.resolve();
+
+async function writeConfigFile(raw: RawConfig): Promise<void> {
+  const text = CONFIG_HEADER + stringifyYaml(raw);
+  await fsp.mkdir(CONFIG_DIR, { recursive: true, mode: 0o700 });
+  await fsp.chmod(CONFIG_DIR, 0o700).catch(() => {});
+  const tmp = `${CONFIG_FILE}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await fsp.writeFile(tmp, text, { encoding: 'utf8', mode: 0o600 });
+    await fsp.chmod(tmp, 0o600).catch(() => {});
+    try {
+      await fsp.rename(tmp, CONFIG_FILE);
+    } catch {
+      // Windows 上目标被占用时 rename 可能失败：直接覆盖写并清理临时文件
+      await fsp.writeFile(CONFIG_FILE, text, { encoding: 'utf8' });
+      await fsp.unlink(tmp).catch(() => {});
+    }
+    await fsp.chmod(CONFIG_FILE, 0o600).catch(() => {});
+  } catch (e) {
+    await fsp.unlink(tmp).catch(() => {});
+    throw e;
+  }
+}
+
+function cloneRaw(raw: RawConfig): RawConfig {
+  return JSON.parse(JSON.stringify(raw)) as RawConfig;
+}
+
+/** 读取当前完整配置的深拷贝（含敏感字段，仅服务端使用）。 */
+export function getRawConfig(): RawConfig {
+  return cloneRaw(currentRaw);
+}
+
+/** 写入并应用完整配置（应用配置 API 使用；system 由调用方保持不变）。 */
+export function commitRawConfig(nextRaw: RawConfig): Promise<void> {
+  const normalized = normalizeRawConfig(nextRaw);
+  const run = writeChain.then(async () => {
+    await writeConfigFile(normalized);
+    currentRaw = normalized;
+    applyRawConfig(normalized);
+  });
+  writeChain = run.catch(() => {});
+  return run;
+}
+
+/* ---------- Setup Mode ---------- */
+
+export function isSetupMode(): boolean {
+  return setupMode;
+}
+
+/** 未初始化：登录与受保护 API 一律 503；引导完成后热切换，不再有 restartRequired。 */
+export function isSetupBlocked(): boolean {
+  return setupMode;
+}
+
+/** 当前进程生效的启动期监听参数及来源（供 Setup UI 只读展示与日志）。 */
+export function getListenerInfo(): ListenerSettings {
+  return { ...bootListener, sources: { ...bootListener.sources } };
+}
+
+export function getConfigFilePath(): string {
+  return CONFIG_FILE;
+}
+
+export function getConfigDirPath(): string {
+  return CONFIG_DIR;
+}
+
+export function getSetupDefaults(): Pick<
+  RawSystemAuth,
+  'jwtExpiresIn' | 'rememberExpiresIn' | 'cookieSecure'
+> {
+  const d = defaultRawConfig().system;
+  return {
+    jwtExpiresIn: d.auth.jwtExpiresIn,
+    rememberExpiresIn: d.auth.rememberExpiresIn,
+    cookieSecure: d.auth.cookieSecure,
+  };
+}
+
+export class AlreadyInitializedError extends Error {
+  constructor() {
+    super('Already initialized');
+    this.name = 'AlreadyInitializedError';
+  }
+}
+
+/**
+ * 完成首次安装：仅允许未初始化时调用一次；写入完整配置（system 认证值 + 当前启动期监听参数 + apps 默认值），
+ * 监听参数不在 Setup 中修改，因此直接热加载认证/业务配置，无需重启。
+ */
+export async function completeInitialSetup(input: RawConfig): Promise<void> {
+  if (!setupMode) throw new AlreadyInitializedError();
+  if (setupInProgress) throw new AlreadyInitializedError();
+  setupInProgress = true;
+  try {
+    const raw = normalizeRawConfig(input);
+    // 监听参数永远与启动时一致，忽略请求体/历史配置中的任何偏差
+    raw.system.server = {
+      host: bootListener.host,
+      port: bootListener.port,
+      basePath: bootListener.basePath,
+    };
+    await writeConfigFile(raw);
+    currentRaw = raw;
+    raw.system.server.basePath = BASE;
+    applyRawConfig(raw);
+    setupMode = false;
+  } finally {
+    setupInProgress = false;
+  }
+}
+
+/* ---------- 配置访问器 ---------- */
+
+export function getFsRoots(): string[] {
+  return computeFsRoots(currentRaw.apps.files.fsRoots);
+}
+
+export function getHermesSkillsSnapshotPath(): string {
+  const raw = String(cfg.hermes.skillsSnapshotPath || '').trim();
+  const expanded = expandHome(raw);
+  return path.resolve(expanded || path.join(os.homedir(), '.hermes', '.skills_prompt_snapshot.json'));
+}
+
+export function getJwtSecret(): string {
+  return runtimeJwtSecret;
+}
+export function getJwtExpires(): number {
+  return runtimeJwtExpires;
+}
+export function getRememberExpires(): number {
+  return runtimeRememberExpires;
+}
+export function getCookieSecureMode(): CookieSecureMode {
+  return runtimeCookieSecureMode;
+}
+export function getOriginAllowList(): string[] {
+  return runtimeOriginAllowList;
+}
 
 export {
   ROOT_DIR,
-  HERMES_SKILLS_SNAPSHOT_PATH,
+  CONFIG_DIR,
+  CONFIG_FILE,
   SHORTCUTS_DIR,
   SHORTCUTS_ROOTS,
   cfg,
   BASE,
   COOKIE_NAME,
   DEVICE_COOKIE_NAME,
-  JWT_SECRET,
-  JWT_EXPIRES,
-  REMEMBER_EXPIRES,
-  COOKIE_SECURE_MODE,
-  ORIGIN_ALLOW_LIST,
   DIST_DIR,
   PUBLIC_DIR,
   LEDGER_DIR,

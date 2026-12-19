@@ -12,7 +12,7 @@ import {
 } from '@classicy/classicy';
 import { quitMenuItem } from '../../utils/quitMenuItem';
 import { useAppOpen } from '../../common/hooks/useAppOpen';
-import { fetchTerminalStatus, prefsGetTerminal, prefsSetTerminal, Unauthorized } from '../../api';
+import { fetchTerminalStatus, prefsGetTerminal, Unauthorized } from '../../api';
 import {
   APP_ID,
   APP_NAME,
@@ -44,7 +44,8 @@ const createMainWindow = (): TerminalWindowEntry => ({
 /**
  * Terminal：可同时打开多个终端窗口，每个窗口挂载自己的 xterm + WebSocket 会话
  *（后端每条 WS 连接各自拉起一个 PTY / ttyd 会话），并拥有独立的查找窗与状态栏。
- * 外观设置与后端状态在应用级共享；设置由 Save 一次性写入 ~/.watchdog-os/data.json。
+ * 外观设置与后端状态在应用级共享；外观由 Save 写入 ~/.watchdog-os/data.json，
+ * Server 配置写入 ~/.watchdog-os/config.yaml（保存后需重启生效）。
  */
 export function TerminalApp() {
   const appOpen = useAppOpen(APP_ID);
@@ -57,8 +58,6 @@ export function TerminalApp() {
 
   const [settings, setSettings] = useState<TerminalSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
   const [backendReady, setBackendReady] = useState(false);
   const [backendLink, setBackendLink] = useState<TerminalLink | null>(null);
   const [shell, setShell] = useState('');
@@ -70,7 +69,7 @@ export function TerminalApp() {
       setShell([s.shell, ...s.shellArgs].filter(Boolean).join(' '));
       if (!s.enabled) {
         setBackendReady(false);
-        setBackendLink({ state: 'error', message: 'Terminal is disabled (TERMINAL_ENABLED=false)', permanent: true });
+        setBackendLink({ state: 'error', message: 'Terminal Is Disabled In Terminal Settings', permanent: true });
       } else if (!s.ready) {
         setBackendReady(false);
         setBackendLink({ state: 'error', message: s.error || 'Terminal backend is starting', permanent: false });
@@ -116,7 +115,6 @@ export function TerminalApp() {
     if (prevOpenRef.current && !appOpen) {
       setWindows([createMainWindow()]);
       setSettingsOpen(false);
-      setSaveError('');
     }
     prevOpenRef.current = appOpen;
   }, [appOpen]);
@@ -186,28 +184,15 @@ export function TerminalApp() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [appOpen, appFocused, openNewWindow]);
 
-  /* ---------- 设置：Save 才落盘 ---------- */
+  /* ---------- 设置：Save 才落盘（窗口内本地草稿；保存逻辑在 TerminalSettingsWindow） ---------- */
   const openSettings = useCallback(() => {
-    setSaveError('');
     setSettingsOpen(true);
   }, []);
   const closeSettings = useCallback(() => {
     setSettingsOpen(false);
-    setSaveError('');
   }, []);
-  const saveSettings = useCallback(async (next: TerminalSettings) => {
-    setSaving(true);
-    setSaveError('');
-    try {
-      await prefsSetTerminal(next);
-      setSettings(next);
-      setSettingsOpen(false);
-    } catch (e) {
-      if (e instanceof Unauthorized) return;
-      setSaveError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(false);
-    }
+  const handleSettingsSaved = useCallback((next: TerminalSettings) => {
+    setSettings(next);
   }, []);
 
   const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
@@ -264,9 +249,7 @@ export function TerminalApp() {
       {settingsOpen && (
         <TerminalSettingsWindow
           settings={settings}
-          saving={saving}
-          error={saveError}
-          onSave={saveSettings}
+          onSaved={handleSettingsSaved}
           onClose={closeSettings}
         />
       )}

@@ -1,0 +1,160 @@
+# watchdog-os 配置模板（唯一运行时配置来源）
+# 实际配置文件：~/.watchdog-os/config.yaml（首次启动时由 Setup Assistant 生成，权限 0600）
+# 本文件不含真实密钥，可安全提交；请勿把真实 config.yaml 提交进仓库。
+#
+# 顶层只分 system 与 apps 两级：
+#   system：会话安全（首次安装引导录入）与监听参数回退
+#   apps：各应用配置（在对应应用的 Settings 窗口中修改；缺失字段自动使用默认值）
+#
+# 字段缺失 / 空字符串 / 空列表均视为「未设置」并回退默认值；非法值会打印 [warn] 并回落。
+# 监听参数 HOST / PORT / BASE_PATH 属于启动期配置：优先读取同名环境变量与项目根 .env（见 .env.example），
+# 未设置时回退本文件的 system.server；其余业务配置只来自 config.yaml，不再读取 .env。
+
+system:
+  # 配置结构版本（自动维护；旧版无此字段的配置加载时一次性迁移 Terminal 为默认开启）
+  schemaVersion: 2
+  # 监听参数优先来自环境变量 / .env 的 HOST / PORT / BASE_PATH；此处仅为未设置时的兼容回退。
+  # Setup 不修改这些字段，首次引导完成热切换登录，无需重启；修改 .env / 环境变量后重启进程生效。
+  server:
+    # 监听端口 / 监听地址（0.0.0.0 表示所有网卡）
+    port: 3000
+    host: 0.0.0.0
+    # 子路径前缀，如 /tkp（无需尾斜杠；启动期常量）
+    basePath: /
+
+  auth:
+    # 访问密码（必配）
+    password: ""
+    # 单用户登录名（可选）：留空 = 纯密码登录，不启用用户名校验
+    username: ""
+    # JWT 签名密钥，至少 32 字节；生成：node scripts/rotate-jwt-secret.mjs
+    jwtSecret: ""
+    # 普通会话有效期（秒），范围 300 ~ 2592000
+    jwtExpiresIn: 86400
+    # 勾选「记住密码」后的会话有效期（秒），范围 300 ~ 2592000
+    rememberExpiresIn: 604800
+    # Cookie Secure 策略：auto（仅 HTTPS 请求附加）/ always / never
+    cookieSecure: auto
+    # 终端 WebSocket Origin 白名单（数组）；留空 = 仅同源
+    publicOrigin: []
+
+apps:
+  # 系统监控（System Monitor）
+  monitor:
+    # 监控哪些磁盘挂载点；留空时 Windows 取项目所在盘、Linux 取 /
+    # 注意：与 files.fsRoots 不是一回事（后者是文件管理权限白名单）
+    diskMounts: []
+    collectIntervalMs: 2000
+    dockerIntervalMs: 5000
+    processIntervalMs: 10000
+    processTopN: 50
+
+  # 文件管理器（Files）
+  files:
+    # 允许浏览的根目录（绝对路径或 ~ 前缀）；空 = Windows 项目盘符 + C 盘根 / Linux 根
+    fsRoots: []
+    # 压缩 / 解压工具；留空自动探测（Windows 自带 tar.exe；Linux tar + unzip + zip）
+    archive:
+      tarPath: ""
+      unzipPath: ""
+      zipPath: ""
+
+  # 编辑器（Editor）：自动草稿缓存（不写入 data.json）
+  editor:
+    drafts:
+      # 草稿目录；留空 = ~/.watchdog-os/drafts
+      dir: ""
+      maxEntries: 50
+      retentionDays: 30
+
+  # HEIC 转换器（Converter，服务端 ffmpeg）
+  converter:
+    # ffmpeg 可执行文件路径或 PATH 上的命令名；留空 = ffmpeg
+    bin: ffmpeg
+    timeoutMs: 120000
+
+  # 打印机（Printer，远程 CUPS / IPP）
+  printer:
+    enabled: true
+    intervalMs: 10000
+    historyLimit: 200
+    historyIntervalMs: 60000
+    # CUPS 服务地址（http/https；本机可填 http://127.0.0.1:631）；留空 = 尚未添加 CUPS 服务器，
+    # 首次打开 Printer 时自动弹出 Add CUPS Server 引导（仅地址必填）
+    cupsUrl: ""
+    # CUPS Basic 认证用户名（可选；留空 = 匿名）
+    cupsUser: ""
+    # CUPS Basic 认证密码（可选）：持久化保存于本文件（0600），仅服务端使用、API 响应脱敏、不写日志
+    cupsPassword: ""
+    # 由 Printer 管理的打印机名称列表；null = 管理 CUPS 上全部打印机，数组（可为空）= 仅管理列出的打印机。
+    # 在 Printer 中删除打印机只会从该列表移除（不动 CUPS 中的打印机）；重新保存 CUPS 服务器可恢复全部。
+    printers: null
+    cupsTimeoutMs: 15000
+    cupsInsecureTls: false
+
+  # 财务账本（Ledger，需要 Node >= 22.5 的 node:sqlite）
+  ledger:
+    enabled: true
+    # 库文件路径；留空 = ~/.watchdog-os/ledger/ledger.db
+    dbPath: ""
+    maxImportBytes: 8388608
+    busyTimeoutMs: 5000
+    # 备份目录；留空 = ~/.watchdog-os/ledger-backups
+    backupDir: ""
+    backupKeep: 20
+    maxBackupBytes: 52428800
+    autoBackupOnImport: true
+
+  # 网页终端（Terminal）：默认开启，无需手动启用
+  terminal:
+    enabled: true
+    # auto = Windows 非 WSL 走 native(ConPTY)，其余走 ttyd；可显式 native / ttyd
+    backend: auto
+    ttydPath: ttyd
+    ttydPort: 7681
+    # 要运行的 shell 及参数（字符串数组）；留空时按平台默认：
+    #   Windows: powershell.exe -NoLogo；Linux/macOS: bash -l
+    ttydArgs: []
+    # 终端启动工作目录；留空 = 用户主目录（支持 ~ 前缀）
+    cwd: ""
+    # Windows 下经 WSL 运行 Linux 版 ttyd
+    wsl: false
+
+  # 快捷指令（Shortcuts）
+  shortcuts:
+    enabled: false
+    # 数据目录；留空 = ~/.watchdog-os/shortcuts
+    dir: ""
+    # 允许执行脚本的根目录列表（支持 ~ 前缀）；为空时 API 报告 disabled
+    roots: []
+    historyLimit: 20
+    logMaxBytes: 1048576
+    maxActive: 8
+    stopGraceMs: 2000
+    # Linux 上脚本内 git 报 dubious ownership 时注入 safe.directory；留空关闭
+    gitSafeDirectory: "*"
+
+  # AI 聊天与用量（Chat）
+  chat:
+    hermes:
+      enabled: false
+      baseUrl: http://127.0.0.1:8642
+      # 上游 Bearer；仅服务端持有，不下发前端。Chat 启动引导要求填写（Base URL + API Key + Model 必填）
+      # 仅允许可见 ASCII 字符（不能含空格/中文/控制字符）；非法值加载时告警忽略并触发重新引导
+      apiKey: ""
+      # Sessions API 专用 Bearer，为空回退 apiKey
+      apiServerKey: ""
+      model: hermes-agent
+      timeoutMs: 300000
+      # Chat 输入框 / 命令源：Hermes skills 快照路径（只读）
+      skillsSnapshot: "~/.hermes/.skills_prompt_snapshot.json"
+    usage:
+      # 大模型用量 Dashboard（Chat 的 View > Dashboard…）
+      enabled: false
+      # 留空时自动读取 hermes 的 .env（envFile 可覆盖路径）；本地配置优先
+      deepseekKey: ""
+      deepseekBaseUrl: ""
+      zaiKey: ""
+      zaiBaseUrl: https://open.bigmodel.cn
+      envFile: /root/.hermes/.env
+      timeoutMs: 15000

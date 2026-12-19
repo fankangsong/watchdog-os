@@ -8,7 +8,7 @@ import * as http from 'http';
 import * as https from 'https';
 import * as fs from 'fs';
 import type { IncomingMessage } from 'http';
-import { cfg, HERMES_SKILLS_SNAPSHOT_PATH } from '../config';
+import { cfg, getHermesSkillsSnapshotPath } from '../config';
 import { send } from '../lib/http';
 import type { Req, Res, JsonObject } from '../types';
 
@@ -30,11 +30,42 @@ const SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 /** Sessions API 转发超时（列表/历史/删除均为快操作，不沿用 chat 的 300s） */
 const SESSIONS_TIMEOUT_MS = 15000;
 
+/** 上游 Bearer 允许的字符：仅可见 ASCII（空白/控制字符/中文会让 http.request 同步抛 ERR_INVALID_CHAR） */
+const HEADER_TOKEN_RE = /^[\x21-\x7e]+$/;
+
+function isHeaderToken(raw: unknown): boolean {
+  const s = String(raw ?? '').trim();
+  // 仅接受可见 ASCII，且排除误填成 http(s) URL 的情况（如把接口地址粘进 API Key）
+  return !!s && HEADER_TOKEN_RE.test(s) && !/^https?:\/\//i.test(s);
+}
+
 /**
- * Sessions API 上游 Bearer：优先专用 apiServerKey（API_SERVER_KEY），为空回退 chat apiKey
+ * Sessions API 上游 Bearer：优先专用 apiServerKey（API_SERVER_KEY），为空回退 chat apiKey。
+ * invalid=true 表示配置了密钥但含非法头字符/是 URL，需拒绝请求并提示重新填写。
  */
-function hermesAuthKey(): string {
-  return cfg.hermes.apiServerKey || cfg.hermes.apiKey;
+function hermesAuthKey(): { key: string; invalid: boolean } {
+  const raw = String(cfg.hermes.apiServerKey || '').trim() || String(cfg.hermes.apiKey || '').trim();
+  if (!raw) return { key: '', invalid: false };
+  if (!isHeaderToken(raw)) return { key: '', invalid: true };
+  return { key: raw, invalid: false };
+}
+
+/** 统一返回密钥非法错误（502：配置问题，绝不返回 401 触发前端登出） */
+function sendInvalidAuthKey(res: Res): void {
+  send(res, 502, {
+    error: 'Hermes auth key invalid',
+    detail: 'hermes.apiKey / apiServerKey 只能包含可见 ASCII 字符（不能有空格、中文或控制字符），请在 Chat Setup 或 Chat Settings 中重新填写',
+  });
+}
+
+/** 解析 hermes.baseUrl；仅接受 http(s)，失败返回 null */
+function parseHermesBaseUrl(baseUrl: string): URL | null {
+  try {
+    const u = new URL(baseUrl);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -48,14 +79,21 @@ function hermesAuthKey(): string {
  */
 function proxyHermesChat(req: Req, res: Res, bodyBuf: Buffer): void {
   const h = cfg.hermes;
+  const base = parseHermesBaseUrl(h.baseUrl);
+  if (!base) {
+    return send(res, 503, { error: 'Hermes unavailable', detail: 'hermes.baseUrl 配置非法' });
+  }
   let upstreamUrl: URL;
   try {
-    upstreamUrl = new URL('/v1/chat/completions', h.baseUrl);
+    upstreamUrl = new URL('/v1/chat/completions', base);
   } catch {
     return send(res, 503, { error: 'Hermes unavailable', detail: 'hermes.baseUrl 配置非法' });
   }
   const isHttps = upstreamUrl.protocol === 'https:';
   const lib = isHttps ? https : http;
+
+  const auth = hermesAuthKey();
+  if (auth.invalid) return sendInvalidAuthKey(res);
 
   // model 处理：客户端未传时注入 config.model，传了则以客户端为准
   let payload = bodyBuf;
@@ -71,50 +109,55 @@ function proxyHermesChat(req: Req, res: Res, bodyBuf: Buffer): void {
     'Content-Type': 'application/json',
     'Content-Length': payload.length,
   };
-  const authKey = hermesAuthKey();
-  if (authKey) headers.Authorization = `Bearer ${authKey}`;
+  if (auth.key) headers.Authorization = `Bearer ${auth.key}`;
   // 客户端带来的会话关联头：白名单校验后透传上游（让 hermes 把本轮记入同一 transcript）
   const sidIn = req.headers['x-hermes-session-id'];
   if (typeof sidIn === 'string' && SESSION_ID_RE.test(sidIn)) {
     headers['X-Hermes-Session-Id'] = sidIn;
   }
 
-  const upReq = lib.request(
-    {
-      protocol: upstreamUrl.protocol,
-      hostname: upstreamUrl.hostname,
-      port: upstreamUrl.port || (isHttps ? 443 : 80),
-      path: upstreamUrl.pathname + upstreamUrl.search,
-      method: 'POST',
-      headers,
-      timeout: h.timeoutMs,
-    },
-    (upRes: IncomingMessage) => {
-      const status = upRes.statusCode || 502;
-      // 上游 4xx/5xx：整体收集后原样透传状态码与 body
-      if (status >= 400) {
-        const chunks: Buffer[] = [];
-        upRes.on('data', (c: Buffer) => chunks.push(c));
-        upRes.on('end', () => {
-          send(res, status, Buffer.concat(chunks), {
-            'Content-Type': upRes.headers['content-type'] || 'application/json; charset=utf-8',
+  let upReq: http.ClientRequest;
+  try {
+    upReq = lib.request(
+      {
+        protocol: upstreamUrl.protocol,
+        hostname: upstreamUrl.hostname,
+        port: upstreamUrl.port || (isHttps ? 443 : 80),
+        path: upstreamUrl.pathname + upstreamUrl.search,
+        method: 'POST',
+        headers,
+        timeout: h.timeoutMs,
+      },
+      (upRes: IncomingMessage) => {
+        const status = upRes.statusCode || 502;
+        // 上游 4xx/5xx：整体收集后原样透传状态码与 body
+        if (status >= 400) {
+          const chunks: Buffer[] = [];
+          upRes.on('data', (c: Buffer) => chunks.push(c));
+          upRes.on('end', () => {
+            send(res, status, Buffer.concat(chunks), {
+              'Content-Type': upRes.headers['content-type'] || 'application/json; charset=utf-8',
+            });
           });
-        });
+          upRes.on('error', () => res.destroy());
+          return;
+        }
+        // 2xx：流式/非流式统一逐块 pipe（SSE 透传），透传上游 Content-Type 与会话 ID
+        const respHeaders: Record<string, string> = {
+          'Content-Type': upRes.headers['content-type'] || 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        };
+        const sidOut = upRes.headers['x-hermes-session-id'];
+        if (sidOut) respHeaders['X-Hermes-Session-Id'] = String(sidOut);
+        res.writeHead(status, respHeaders);
         upRes.on('error', () => res.destroy());
-        return;
+        upRes.pipe(res);
       }
-      // 2xx：流式/非流式统一逐块 pipe（SSE 透传），透传上游 Content-Type 与会话 ID
-      const respHeaders: Record<string, string> = {
-        'Content-Type': upRes.headers['content-type'] || 'application/json; charset=utf-8',
-        'Cache-Control': 'no-store',
-      };
-      const sidOut = upRes.headers['x-hermes-session-id'];
-      if (sidOut) respHeaders['X-Hermes-Session-Id'] = String(sidOut);
-      res.writeHead(status, respHeaders);
-      upRes.on('error', () => res.destroy());
-      upRes.pipe(res);
-    }
-  );
+    );
+  } catch (e) {
+    // 同步异常（如非法请求头字符 / 非法协议）归一为 502，避免 router 兜底成 500
+    return send(res, 502, { error: 'Hermes unavailable', detail: (e as Error).message });
+  }
   // 客户端提前断开 → 中断上游，避免 hermes 继续空跑
   res.on('close', () => {
     if (!res.writableEnded) upReq.destroy();
@@ -149,65 +192,75 @@ function proxyHermesChat(req: Req, res: Res, bodyBuf: Buffer): void {
 function proxyHermesSessions(req: Req, res: Res, kind: SessionKind, id: string | null, search: string): void {
   const h = cfg.hermes;
   const method = kind === 'delete' ? 'DELETE' : 'GET';
+  const base = parseHermesBaseUrl(h.baseUrl);
+  if (!base) {
+    return send(res, 503, { error: 'Hermes unavailable', detail: 'hermes.baseUrl 配置非法' });
+  }
   let upstreamUrl: URL;
   try {
     let path = '/api/sessions';
     if (id) path += `/${encodeURIComponent(id)}`;
     if (kind === 'messages') path += '/messages';
-    upstreamUrl = new URL(path + (search || ''), h.baseUrl);
+    upstreamUrl = new URL(path + (search || ''), base);
   } catch {
     return send(res, 503, { error: 'Hermes unavailable', detail: 'hermes.baseUrl 配置非法' });
   }
   const isHttps = upstreamUrl.protocol === 'https:';
   const lib = isHttps ? https : http;
   const headers: Record<string, string> = {};
-  const authKey = hermesAuthKey();
-  if (authKey) headers.Authorization = `Bearer ${authKey}`; // 仅构造上游头，不回写任何响应
+  const auth = hermesAuthKey();
+  if (auth.invalid) return sendInvalidAuthKey(res);
+  if (auth.key) headers.Authorization = `Bearer ${auth.key}`; // 仅构造上游头，不回写任何响应
 
-  const upReq = lib.request(
-    {
-      protocol: upstreamUrl.protocol,
-      hostname: upstreamUrl.hostname,
-      port: upstreamUrl.port || (isHttps ? 443 : 80),
-      path: upstreamUrl.pathname + upstreamUrl.search,
-      method,
-      headers,
-      timeout: SESSIONS_TIMEOUT_MS,
-    },
-    (upRes: IncomingMessage) => {
-      const status = upRes.statusCode || 502;
-      const chunks: Buffer[] = [];
-      upRes.on('data', (c: Buffer) => chunks.push(c));
-      upRes.on('end', () => {
-        const body = Buffer.concat(chunks);
-        // 上游鉴权失败 → 502（绝不透传 401，防误登出）
-        if (status === 401 || status === 403) {
-          return send(res, 502, {
-            error: 'Hermes auth failed',
-            detail: '请检查服务端 hermes.apiServerKey / apiKey 配置',
-          });
-        }
-        if (status >= 400) {
-          return send(res, status, body, {
+  let upReq: http.ClientRequest;
+  try {
+    upReq = lib.request(
+      {
+        protocol: upstreamUrl.protocol,
+        hostname: upstreamUrl.hostname,
+        port: upstreamUrl.port || (isHttps ? 443 : 80),
+        path: upstreamUrl.pathname + upstreamUrl.search,
+        method,
+        headers,
+        timeout: SESSIONS_TIMEOUT_MS,
+      },
+      (upRes: IncomingMessage) => {
+        const status = upRes.statusCode || 502;
+        const chunks: Buffer[] = [];
+        upRes.on('data', (c: Buffer) => chunks.push(c));
+        upRes.on('end', () => {
+          const body = Buffer.concat(chunks);
+          // 上游鉴权失败 → 502（绝不透传 401，防误登出）
+          if (status === 401 || status === 403) {
+            return send(res, 502, {
+              error: 'Hermes auth failed',
+              detail: '请检查服务端 hermes.apiServerKey / apiKey 配置',
+            });
+          }
+          if (status >= 400) {
+            return send(res, status, body, {
+              'Content-Type': upRes.headers['content-type'] || 'application/json; charset=utf-8',
+            });
+          }
+          // DELETE 常见 204 / 空 body → 规整为 200 + JSON，前端无需特判
+          if (status === 204 || body.length === 0) return send(res, 200, { ok: true });
+          // 2xx：JSON 重序列化透传（非法 JSON 原文透传，由前端适配器容错）
+          let out = body.toString('utf8');
+          try {
+            out = JSON.stringify(JSON.parse(out) as HermesResult);
+          } catch {
+            /* 保留原文 */
+          }
+          send(res, status, out, {
             'Content-Type': upRes.headers['content-type'] || 'application/json; charset=utf-8',
           });
-        }
-        // DELETE 常见 204 / 空 body → 规整为 200 + JSON，前端无需特判
-        if (status === 204 || body.length === 0) return send(res, 200, { ok: true });
-        // 2xx：JSON 重序列化透传（非法 JSON 原文透传，由前端适配器容错）
-        let out = body.toString('utf8');
-        try {
-          out = JSON.stringify(JSON.parse(out) as HermesResult);
-        } catch {
-          /* 保留原文 */
-        }
-        send(res, status, out, {
-          'Content-Type': upRes.headers['content-type'] || 'application/json; charset=utf-8',
         });
-      });
-      upRes.on('error', () => res.destroy());
-    }
-  );
+        upRes.on('error', () => res.destroy());
+      }
+    );
+  } catch (e) {
+    return send(res, 502, { error: 'Hermes unavailable', detail: (e as Error).message });
+  }
   // 上游超时 → 504
   upReq.on('timeout', () => {
     upReq.destroy();
@@ -232,7 +285,7 @@ function proxyHermesSessions(req: Req, res: Res, kind: SessionKind, id: string |
 function getChatSkills(_req: Req, res: Res): void {
   let snapshot: unknown;
   try {
-    snapshot = JSON.parse(fs.readFileSync(HERMES_SKILLS_SNAPSHOT_PATH, 'utf8'));
+    snapshot = JSON.parse(fs.readFileSync(getHermesSkillsSnapshotPath(), 'utf8'));
   } catch {
     send(res, 200, { object: 'list', data: [], warning: 'skills snapshot unavailable' });
     return;
@@ -272,75 +325,85 @@ function getChatSkills(_req: Req, res: Res): void {
  */
 function getChatModelOptions(_req: Req, res: Res): void {
   const h = cfg.hermes;
+  const base = parseHermesBaseUrl(h.baseUrl);
+  if (!base) {
+    return send(res, 503, { error: 'Hermes unavailable', detail: 'hermes.baseUrl 配置非法' });
+  }
   let upstreamUrl: URL;
   try {
-    upstreamUrl = new URL('/api/model/options', h.baseUrl);
+    upstreamUrl = new URL('/api/model/options', base);
   } catch {
     return send(res, 503, { error: 'Hermes unavailable', detail: 'hermes.baseUrl 配置非法' });
   }
   const isHttps = upstreamUrl.protocol === 'https:';
   const lib = isHttps ? https : http;
   const headers: Record<string, string> = {};
-  const authKey = hermesAuthKey();
-  if (authKey) headers.Authorization = `Bearer ${authKey}`;
+  const auth = hermesAuthKey();
+  if (auth.invalid) return sendInvalidAuthKey(res);
+  if (auth.key) headers.Authorization = `Bearer ${auth.key}`;
 
-  const upReq = lib.request(
-    {
-      protocol: upstreamUrl.protocol,
-      hostname: upstreamUrl.hostname,
-      port: upstreamUrl.port || (isHttps ? 443 : 80),
-      path: upstreamUrl.pathname + upstreamUrl.search,
-      method: 'GET',
-      headers,
-      timeout: SESSIONS_TIMEOUT_MS,
-    },
-    (upRes: IncomingMessage) => {
-      const status = upRes.statusCode || 502;
-      const chunks: Buffer[] = [];
-      upRes.on('data', (c: Buffer) => chunks.push(c));
-      upRes.on('end', () => {
-        const body = Buffer.concat(chunks);
-        if (status === 401 || status === 403) {
-          return send(res, 502, {
-            error: 'Hermes auth failed',
-            detail: '请检查服务端 hermes.apiServerKey / apiKey 配置',
+  let upReq: http.ClientRequest;
+  try {
+    upReq = lib.request(
+      {
+        protocol: upstreamUrl.protocol,
+        hostname: upstreamUrl.hostname,
+        port: upstreamUrl.port || (isHttps ? 443 : 80),
+        path: upstreamUrl.pathname + upstreamUrl.search,
+        method: 'GET',
+        headers,
+        timeout: SESSIONS_TIMEOUT_MS,
+      },
+      (upRes: IncomingMessage) => {
+        const status = upRes.statusCode || 502;
+        const chunks: Buffer[] = [];
+        upRes.on('data', (c: Buffer) => chunks.push(c));
+        upRes.on('end', () => {
+          const body = Buffer.concat(chunks);
+          if (status === 401 || status === 403) {
+            return send(res, 502, {
+              error: 'Hermes auth failed',
+              detail: '请检查服务端 hermes.apiServerKey / apiKey 配置',
+            });
+          }
+          if (status >= 400) {
+            return send(res, status, body, {
+              'Content-Type': upRes.headers['content-type'] || 'application/json; charset=utf-8',
+            });
+          }
+          let raw: { model?: unknown; provider?: unknown; providers?: unknown };
+          try {
+            raw = JSON.parse(body.toString('utf8')) as typeof raw;
+          } catch {
+            return send(res, 502, { error: 'Hermes model options invalid' });
+          }
+          const providers = Array.isArray(raw?.providers)
+            ? (raw.providers as unknown[])
+                .filter(
+                  (p): p is Record<string, unknown> =>
+                    !!p && typeof p === 'object' && Array.isArray((p as Record<string, unknown>).models) && ((p as Record<string, unknown>).models as unknown[]).length > 0
+                )
+                .map((p) => ({
+                  slug: typeof p.slug === 'string' ? p.slug : '',
+                  name: typeof p.name === 'string' && p.name ? p.name : String(p.slug || ''),
+                  isCurrent: p.is_current === true,
+                  models: (p.models as unknown[]).map((m) => String(m)).filter(Boolean),
+                  capabilities: p.capabilities && typeof p.capabilities === 'object' ? p.capabilities : {},
+                }))
+            : [];
+          return send(res, 200, {
+            object: 'list',
+            model: typeof raw.model === 'string' ? raw.model : '',
+            provider: typeof raw.provider === 'string' ? raw.provider : '',
+            providers,
           });
-        }
-        if (status >= 400) {
-          return send(res, status, body, {
-            'Content-Type': upRes.headers['content-type'] || 'application/json; charset=utf-8',
-          });
-        }
-        let raw: { model?: unknown; provider?: unknown; providers?: unknown };
-        try {
-          raw = JSON.parse(body.toString('utf8')) as typeof raw;
-        } catch {
-          return send(res, 502, { error: 'Hermes model options invalid' });
-        }
-        const providers = Array.isArray(raw?.providers)
-          ? (raw.providers as unknown[])
-              .filter(
-                (p): p is Record<string, unknown> =>
-                  !!p && typeof p === 'object' && Array.isArray((p as Record<string, unknown>).models) && ((p as Record<string, unknown>).models as unknown[]).length > 0
-              )
-              .map((p) => ({
-                slug: typeof p.slug === 'string' ? p.slug : '',
-                name: typeof p.name === 'string' && p.name ? p.name : String(p.slug || ''),
-                isCurrent: p.is_current === true,
-                models: (p.models as unknown[]).map((m) => String(m)).filter(Boolean),
-                capabilities: p.capabilities && typeof p.capabilities === 'object' ? p.capabilities : {},
-              }))
-          : [];
-        return send(res, 200, {
-          object: 'list',
-          model: typeof raw.model === 'string' ? raw.model : '',
-          provider: typeof raw.provider === 'string' ? raw.provider : '',
-          providers,
         });
-      });
-      upRes.on('error', () => res.destroy());
-    }
-  );
+        upRes.on('error', () => res.destroy());
+      }
+    );
+  } catch (e) {
+    return send(res, 502, { error: 'Hermes unavailable', detail: (e as Error).message });
+  }
   upReq.on('timeout', () => {
     upReq.destroy();
     if (!res.headersSent) send(res, 504, { error: 'Hermes timeout' });
@@ -356,4 +419,34 @@ function getChatModelOptions(_req: Req, res: Res): void {
   upReq.end();
 }
 
-export { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOptions };
+export interface ChatSetupStatus {
+  enabled: boolean;
+  baseUrl: string;
+  needsSetup: boolean;
+  missing: string[];
+}
+
+/**
+ * Chat 启动引导检查：Base URL / API Key / Model 为必需项（API Key 不参与返回值）。
+ * missing 使用配置字段路径，便于前端映射到引导窗口对应字段。
+ */
+function chatSetupStatus(): ChatSetupStatus {
+  const h = cfg.hermes;
+  const missing: string[] = [];
+  if (!h.enabled) missing.push('hermes.enabled');
+  const baseUrlOk = parseHermesBaseUrl(String(h.baseUrl || '').trim()) !== null;
+  if (!baseUrlOk) missing.push('hermes.baseUrl');
+  if (!isHeaderToken(h.apiKey)) missing.push('hermes.apiKey');
+  if (String(h.apiServerKey || '').trim() && !isHeaderToken(h.apiServerKey)) {
+    missing.push('hermes.apiServerKey');
+  }
+  if (!String(h.model || '').trim()) missing.push('hermes.model');
+  return {
+    enabled: !!h.enabled,
+    baseUrl: h.baseUrl,
+    needsSetup: missing.length > 0,
+    missing,
+  };
+}
+
+export { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOptions, chatSetupStatus };

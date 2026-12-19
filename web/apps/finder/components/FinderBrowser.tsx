@@ -95,6 +95,7 @@ export function FinderBrowser({
   initialPath = '',
   onLogout,
   onOpenFolder,
+  onOpenSettings,
   onCloseWindow,
   aboutMenuItem,
 }: {
@@ -105,6 +106,8 @@ export function FinderBrowser({
   onLogout: () => void;
   /** 在新窗口打开收藏的文件夹（由 FinderApp 维护窗口注册表） */
   onOpenFolder: (path: string) => void;
+  /** 打开 Files Settings 窗口（由 FinderApp 统一持有窗口显隐） */
+  onOpenSettings: () => void;
   /** 窗口关闭时回调（移除注册表项；主窗口不传） */
   onCloseWindow?: () => void;
   /** 应用外壳单点注册的 About 菜单项（由 FinderApp 的 useClassicyAboutMenu 提供） */
@@ -1262,7 +1265,16 @@ export function FinderBrowser({
       {
         id: 'fm-app',
         title: APP_NAME,
-        menuChildren: [aboutMenuItem],
+        menuChildren: [
+          aboutMenuItem,
+          { id: 'spacer' },
+          {
+            id: 'fm-m-settings',
+            title: 'Settings…',
+            keyboardShortcut: '⌘,',
+            onClickFunc: onOpenSettings,
+          },
+        ],
       },
       {
         id: 'fm-file',
@@ -1402,6 +1414,7 @@ export function FinderBrowser({
     ],
     [
       aboutMenuItem,
+      onOpenSettings,
       editMenuItems,
       viewMode,
       showHidden,

@@ -255,3 +255,25 @@ body.wd-fm-band-active, body.wd-fm-band-active * { cursor: crosshair !important;
 .wd-fm-info-copied .wd-fm-info-path-btn {
   color: var(--color-theme-06);
 }
+
+/* ---------- Files · Settings 窗口内容区（外壳与控件由 Classicy 负责）---------- */
+
+.wd-fm-set {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: var(--window-padding-size);
+}
+
+.wd-fm-set-row .pt-settings-block {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.wd-fm-set-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: var(--control-padding);
+}

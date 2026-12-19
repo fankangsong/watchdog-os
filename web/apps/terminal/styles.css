@@ -287,10 +287,17 @@
 
 /* 设置窗只负责留白，标签对齐、字号与按钮行全部由 Classicy form 网格负责。 */
 .wd-term-set-form { padding: var(--window-padding-size); }
-.wd-term-set-error {
+
+/* 多行文本块放进 form 行后撑满可用宽度（不改 .classicy* 内部视觉）。 */
+.wd-term-set-row > .pt-settings-block {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.wd-term-set-form > .pt-settings-error,
+.wd-term-set-form > .pt-settings-restart {
   margin-top: var(--control-padding);
-  font-size: var(--ui-font-size-caption);
-  color: var(--color-system-05);
 }
 
 /* 查找 utility 窗内容区：窗口铬由 Classicy 负责，内容按 demo/platinum-ui 的

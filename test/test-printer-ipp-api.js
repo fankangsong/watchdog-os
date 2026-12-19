@@ -19,8 +19,8 @@ const UNREACHABLE = 'http://127.0.0.1:59996';
 const BASE = `http://127.0.0.1:${PORT}`;
 const MOCK_BASE = `http://127.0.0.1:${MOCK_PORT}`;
 const ROOT = path.join(__dirname, '..');
-const PASSWORD = process.env.PASSWORD || 'test123';
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
+const { DEFAULT_PASSWORD, DEFAULT_JWT_SECRET, createTestConfig, serverEnv } = require('./helpers/test-config');
+const PASSWORD = DEFAULT_PASSWORD;
 let passed = 0;
 let failed = 0;
 const ok = (n, c, x = '') => {
@@ -172,12 +172,28 @@ function jobGroup(attrs) {
 }
 
 /* ---------------- 进程内：ipp.ts 纯函数单测 ---------------- */
-process.env.PASSWORD = process.env.PASSWORD || PASSWORD;
-process.env.JWT_SECRET = process.env.JWT_SECRET || JWT_SECRET;
-process.env.LOGIN_USERNAME = '';
-process.env.PRINTER_ENABLED = 'true';
-process.env.PRINTER_CUPS_URL = MOCK_BASE;
-process.env.PRINTER_CUPS_USER = 'fankangsong';
+/** 生成隔离配置覆盖项（system + 打印机 / 文件根） */
+function configOverrides({ printer = {}, fsRoots = [] } = {}) {
+  return {
+    system: {
+      server: { port: PORT, host: '127.0.0.1', basePath: '/' },
+      auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
+    },
+    apps: {
+      files: { fsRoots },
+      printer: {
+        enabled: true,
+        intervalMs: 600000,
+        historyIntervalMs: 600000,
+        cupsUrl: MOCK_BASE,
+        cupsUser: 'fankangsong',
+        ...printer,
+      },
+    },
+  };
+}
+const unitTc = createTestConfig(configOverrides());
+process.env.WATCHDOG_HOME = unitTc.dir;
 require('tsx/cjs');
 const ipp = require('../server/api/ipp.ts');
 
@@ -496,24 +512,10 @@ async function waitPortFree(base) {
     await sleep(100);
   }
 }
-function startServer(extra) {
+function startServer(tc) {
   return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(PORT),
-      PASSWORD,
-      JWT_SECRET,
-      LOGIN_USERNAME: '',
-      BASE_PATH: '/',
-      PRINTER_ENABLED: '1',
-      PRINTER_INTERVAL: '600000',
-      PRINTER_HISTORY_INTERVAL: '600000',
-      PRINTER_CUPS_URL: MOCK_BASE,
-      PRINTER_CUPS_USER: 'fankangsong',
-      TERMINAL_ENABLED: '0',
-      ...extra,
-    },
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'ignore'],
   });
 }
@@ -560,7 +562,8 @@ async function apiTests() {
   const pdfBytes = Buffer.from('%PDF-1.4\nfake pdf body\n', 'utf8');
   fs.writeFileSync(pdfPath, pdfBytes);
 
-  let child = startServer({ FS_ROOTS: FILES });
+  let tc = createTestConfig(configOverrides({ fsRoots: [FILES] }));
+  let child = startServer(tc);
   try {
     ok('server health', await waitHealth(BASE));
     const H = await login(BASE);
@@ -609,20 +612,28 @@ async function apiTests() {
     ok('history available', gotHistory && history.history[0].id === '41' && history.history[0].state === 'completed' && history.history[0].completedMs === 1700000100000 && history.history[0].createdMs === 1700000000000, JSON.stringify(history));
     ok('history requested completed', mockRequests.some((r) => r.parsed.operationId === 0x000a && attrValue(findGroup(r.parsed, 1), 'which-jobs') === 'completed'));
 
-    /* 连接状态与密码（仅内存） */
+    /* 连接状态与密码（持久化到 config.yaml，API 脱敏） */
+    const putPrinterConfig = async (body) => {
+      const r = await fetch(`${BASE}/api/config/apps/printer`, {
+        method: 'PUT',
+        headers: { ...H, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return { status: r.status, body: await r.json() };
+    };
     ok('unauth connection 401', (await getJson(`${BASE}/api/printer/connection`)).status === 401);
-    ok('unauth password 401', (await postJson(`${BASE}/api/printer/password`, {}, { password: 'x' })).status === 401);
+    ok('unauth refresh 401', (await postJson(`${BASE}/api/printer/refresh`, {}, {})).status === 401);
     const c0 = await getJson(`${BASE}/api/printer/connection`, H);
     ok('connection initial', c0.status === 200 && c0.body.url === MOCK_BASE && c0.body.user === 'fankangsong' && c0.body.hasPassword === false && !('password' in c0.body), JSON.stringify(c0.body));
     ok('connection wrong method 404', (await postJson(`${BASE}/api/printer/connection`, H, {})).status === 404);
-    ok('password wrong method 404', (await getJson(`${BASE}/api/printer/password`, H)).status === 404);
-    ok('password bad body 400', (await postJson(`${BASE}/api/printer/password`, H, null, 'not-json{')).status === 400);
-    ok('password non-string 400', (await postJson(`${BASE}/api/printer/password`, H, { password: 123 })).status === 400);
+    ok('removed password endpoint 404', (await postJson(`${BASE}/api/printer/password`, H, { password: 'x' })).status === 404);
 
-    const c1 = await postJson(`${BASE}/api/printer/password`, H, { password: 'secret' });
-    ok('password set', c1.status === 200 && c1.body.ok === true && c1.body.hasPassword === true && !JSON.stringify(c1.body).includes('secret'), JSON.stringify(c1.body));
+    const c1 = await putPrinterConfig({ cupsPassword: 'secret' });
+    ok('password set via config API', c1.status === 200 && c1.body.secrets.cupsPassword === true && !('cupsPassword' in c1.body.config), JSON.stringify(c1.body));
     const c2 = await getJson(`${BASE}/api/printer/connection`, H);
     ok('connection hasPassword no secret', c2.status === 200 && c2.body.hasPassword === true && !JSON.stringify(c2.body).includes('secret'));
+    const refreshed = await postJson(`${BASE}/api/printer/refresh`, H, {});
+    ok('printer refresh returns fresh snapshot', refreshed.status === 200 && refreshed.body.available === true && Array.isArray(refreshed.body.printers), JSON.stringify(refreshed.body).slice(0, 120));
 
     /* 文件打印：Print-Job 属性 / 文档字节 / Basic 头 */
     mockRequests.length = 0;
@@ -705,8 +716,8 @@ async function apiTests() {
     ok('upstream bad packet→502', badPacket.status === 502 && badPacket.body.error === 'Bad CUPS response', JSON.stringify(badPacket.body));
 
     /* 清空密码：不再发 Authorization；Digest challenge 给出明确错误 */
-    const cleared = await postJson(`${BASE}/api/printer/password`, H, { password: '' });
-    ok('password clear', cleared.status === 200 && cleared.body.hasPassword === false);
+    const cleared = await putPrinterConfig({ cupsPassword: '' });
+    ok('password clear via config API', cleared.status === 200 && cleared.body.secrets.cupsPassword === false, JSON.stringify(cleared.body));
     mockRequests.length = 0;
     const anonPrint = await postJson(`${BASE}/api/printer/print`, H, { path: pdfPath, printer: 'FAKE', paperSize: 'A4', colorMode: 'color', pageRange: '' });
     ok('anonymous print ok', anonPrint.status === 200 && anonPrint.body.ok === true, JSON.stringify(anonPrint.body));
@@ -715,20 +726,26 @@ async function apiTests() {
     const digestRes = await postJson(`${BASE}/api/printer/test-page`, H, { printer: 'DIGEST' });
     ok('upstream digest→502 explicit', digestRes.status === 502 && digestRes.body.error === 'CUPS authentication failed' && /Digest/i.test(digestRes.body.detail || ''), JSON.stringify(digestRes.body));
 
-    /* 登出无条件清空内存密码 */
-    const setAgain = await postJson(`${BASE}/api/printer/password`, H, { password: 'again' });
-    ok('password set again', setAgain.status === 200 && setAgain.body.hasPassword === true);
+    /* 登出不再清空持久化密码；修改 URL/User 也保留密码 */
+    const setAgain = await putPrinterConfig({ cupsPassword: 'again' });
+    ok('password set again', setAgain.status === 200 && setAgain.body.secrets.cupsPassword === true);
+    const changedUser = await putPrinterConfig({ cupsUser: 'other-user' });
+    ok('changing user keeps password', changedUser.status === 200 && changedUser.body.secrets.cupsPassword === true);
     const loggedOut = await postJson(`${BASE}/api/logout`, {});
     ok('logout ok', loggedOut.status === 200 && loggedOut.body.ok === true);
     const c3 = await getJson(`${BASE}/api/printer/connection`, H);
-    ok('logout clears cups password', c3.status === 200 && c3.body.hasPassword === false, JSON.stringify(c3.body));
+    ok('logout keeps stored cups password', c3.status === 200 && c3.body.hasPassword === true, JSON.stringify(c3.body));
+    const cfgRes = await getJson(`${BASE}/api/config/apps/printer`, H);
+    ok('printer config keeps secret redacted', cfgRes.status === 200 && cfgRes.body.secrets.cupsPassword === true && !JSON.stringify(cfgRes.body).includes('again') && cfgRes.body.config.cupsPassword === undefined);
   } finally {
     child.kill('SIGTERM');
     await waitPortFree(BASE);
+    tc.cleanup();
   }
 
   /* 断连 → 503 CUPS unavailable */
-  child = startServer({ PRINTER_CUPS_URL: UNREACHABLE });
+  tc = createTestConfig(configOverrides({ printer: { cupsUrl: UNREACHABLE } }));
+  child = startServer(tc);
   try {
     ok('server2 health', await waitHealth(BASE));
     const H2 = await login(BASE);
@@ -739,6 +756,7 @@ async function apiTests() {
   } finally {
     child.kill('SIGTERM');
     await waitPortFree(BASE);
+    tc.cleanup();
   }
 
   fs.rmSync(TMP, { recursive: true, force: true });
@@ -753,6 +771,7 @@ async function apiTests() {
   try {
     await apiTests();
   } finally {
+    unitTc.cleanup();
     await new Promise((r) => mockServer.close(r));
     console.log(`\n${passed} passed, ${failed} failed`);
   }

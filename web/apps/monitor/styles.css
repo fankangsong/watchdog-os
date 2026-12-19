@@ -624,3 +624,22 @@
 @container wd-mon (max-width: 360px) {
   .wd-mon-ui .wd-mon-mini-fig { grid-template-columns: 52px minmax(0, 1fr) 34px; column-gap: 6px; }
 }
+
+/* ---------- Monitor Settings 窗口内容区（外壳与控件由 Classicy 负责）---------- */
+.wd-mon-set {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: var(--window-padding-size);
+}
+.wd-mon-set-row .pt-settings-block {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.wd-mon-set-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: var(--control-padding);
+}

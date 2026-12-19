@@ -1,13 +1,13 @@
 /* basePath=/probe 冒烟测试
- * 依赖已在运行的服务（BASE_HOST，默认 http://localhost:3001，且以 BASE_PATH=/probe 启动）；
- * 密码从环境变量 PASSWORD 读取（服务端已移除内置默认口令，必须显式配置）。 */
+ * 依赖已在运行的服务（BASE_HOST，默认 http://localhost:3001，且 config.yaml 中 system.server.basePath=/probe）；
+ * 密码从环境变量 PASSWORD 读取（填入服务配置 config.yaml 中的访问密码）。 */
 const HOST = process.env.BASE_HOST || 'http://localhost:3001';
 const P = '/probe';
 const PASSWORD = process.env.PASSWORD;
 
 (async () => {
   if (!PASSWORD) {
-    console.error('缺少 PASSWORD 环境变量（服务端已移除内置默认口令）：');
+    console.error('缺少 PASSWORD 环境变量（请填入服务配置中的访问密码）：');
     console.error('  PowerShell: $env:PASSWORD="<访问密码>"; node test/test-basepath.js');
     process.exit(1);
   }

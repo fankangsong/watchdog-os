@@ -42,6 +42,7 @@ import { PaneSeparator } from './components/PaneSeparator';
 import { RunLogPanel } from './components/RunLogPanel';
 import { ShortcutFormDialog } from './components/ShortcutFormDialog';
 import { ShortcutsCanvas } from './components/ShortcutsCanvas';
+import { ShortcutsSettingsWindow } from './components/ShortcutsSettingsWindow';
 import { ShortcutsStatusBar, statusNotice, type StatusBarNotice } from './components/ShortcutsStatusBar';
 import { ShortcutsToolbar } from './components/ShortcutsToolbar';
 
@@ -67,6 +68,7 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
   const [logWidth, setLogWidth] = useState<number>(LOG_WIDTH.initial);
   const [form, setForm] = useState<FormState | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Shortcut | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [notice, setNotice] = useState<StatusBarNotice>({ text: 'Ready', tone: 'muted' });
 
   const [logText, setLogText] = useState('');
@@ -301,7 +303,17 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
       {
         id: 'shortcuts-menu',
         title: APP_NAME,
-        menuChildren: [aboutMenuItem, { id: 'spacer' }, quitMenuItem(APP_ID, APP_NAME, ICON)],
+        menuChildren: [
+          aboutMenuItem,
+          {
+            id: 'sc-m-settings',
+            title: 'Settings…',
+            keyboardShortcut: '⌘,',
+            onClickFunc: () => setSettingsOpen(true),
+          },
+          { id: 'spacer' },
+          quitMenuItem(APP_ID, APP_NAME, ICON),
+        ],
       },
       {
         id: 'shortcuts-file',
@@ -489,6 +501,16 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
           />
         </div>
       </ClassicyWindow>
+
+      {settingsOpen && (
+        <ShortcutsSettingsWindow
+          onClose={() => setSettingsOpen(false)}
+          onSaved={() => {
+            void refresh();
+          }}
+          onLogout={onLogout}
+        />
+      )}
 
       {form && (
         <ShortcutFormDialog

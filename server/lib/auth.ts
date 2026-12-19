@@ -5,7 +5,7 @@
 'use strict';
 
 import * as crypto from 'crypto';
-import { COOKIE_NAME, DEVICE_COOKIE_NAME, JWT_SECRET } from '../config';
+import { COOKIE_NAME, DEVICE_COOKIE_NAME, getJwtSecret } from '../config';
 import { parseCookies, safeEqual } from './http';
 import type { Req, JwtPayload } from '../types';
 
@@ -17,7 +17,7 @@ function signJwt(payload: JwtPayload): string {
   const header = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const body = b64url(JSON.stringify(payload));
   const sig = crypto
-    .createHmac('sha256', JWT_SECRET)
+    .createHmac('sha256', getJwtSecret())
     .update(header + '.' + body)
     .digest('base64url');
   return `${header}.${body}.${sig}`;
@@ -31,7 +31,7 @@ function verifyJwt(token: string): JwtPayload | null {
     const [header, body, sig] = parts;
     // 固定用 HS256 重算，不读取 header.alg：`alg:none` 与 RS256→HS256 混淆攻击均不成立
     const expect = crypto
-      .createHmac('sha256', JWT_SECRET)
+      .createHmac('sha256', getJwtSecret())
       .update(header + '.' + body)
       .digest('base64url');
     if (sig.length !== expect.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expect))) {
@@ -55,7 +55,7 @@ function verifyJwt(token: string): JwtPayload | null {
  */
 function deviceDigest(req: Req): string {
   const did = parseCookies(req)[DEVICE_COOKIE_NAME] || '';
-  return crypto.createHmac('sha256', JWT_SECRET).update('wd-dfp|' + did).digest('hex');
+  return crypto.createHmac('sha256', getJwtSecret()).update('wd-dfp|' + did).digest('hex');
 }
 
 /**

@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './styles.css';
 import { ClassicyAlert, ClassicyApp, ClassicyWindow, useClassicyAboutMenu } from '@classicy/classicy';
 import {
-  clearPrinterPassword,
   controlPrinterJob,
+  fetchAppConfig,
   fetchPrinterConnection,
   printTestPage,
+  refreshPrinterState,
   resumePrinter,
+  saveAppConfig,
   Unauthorized,
   type PrinterConnection,
   type PrinterJob,
   type PrinterJobAction,
+  type PrinterState,
 } from '../../api';
 import { printerHistoryPoll, printerPoll } from '../../common/polls';
 import { useSharedPoll } from '../../common/sharedPoll';
@@ -21,6 +24,7 @@ import {
   APP_NAME,
   ICON,
   JOB_ACTION_OK_TEXT,
+  deleteKey,
   isTestPageJob,
   jobKey,
   resumeKey,
@@ -30,7 +34,8 @@ import {
 } from './lib';
 import { PrinterList, PrinterToolbar } from './components/PrinterList';
 import { JobTable } from './components/JobTable';
-import { CupsPasswordDialog } from './components/CupsPasswordDialog';
+import { CupsServerDialog } from './components/CupsServerDialog';
+import { PrinterSettingsWindow } from './components/PrinterSettingsWindow';
 
 /** 应用：CUPS 打印机状态 / 打印队列 / 打印历史 */
 export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
@@ -59,14 +64,23 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PrinterJob | null>(null);
+  /** 待确认删除的 CUPS 打印机名 */
+  const [pendingPrinterDelete, setPendingPrinterDelete] = useState<string | null>(null);
 
-  /** CUPS 连接：地址/用户名只读 + 是否已在服务进程内存中设置密码 */
+  /** CUPS 连接：地址/用户名/是否已配置密码（密码持久化在 config.yaml，接口不返回明文） */
   const [connection, setConnection] = useState<PrinterConnection | null>(null);
-  const [connectOpen, setConnectOpen] = useState(false);
-  const [disconnectOpen, setDisconnectOpen] = useState(false);
+  const [cupsOpen, setCupsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [connError, setConnError] = useState('');
+  /** 本次应用打开期间是否已自动引导过 CUPS 服务器（避免重复弹窗） */
+  const autoPromptedRef = useRef(false);
 
+  // 仅在本应用启动期间读取 CUPS 连接配置：进入桌面但未打开应用时不发请求
   useEffect(() => {
+    if (!open) {
+      setConnection(null);
+      return;
+    }
     let alive = true;
     fetchPrinterConnection()
       .then((c) => {
@@ -79,12 +93,38 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
     return () => {
       alive = false;
     };
-  }, [onLogout]);
+  }, [open, onLogout]);
 
   const refresh = useCallback(() => {
     printerPoll.reload();
     printerHistoryPoll.reload();
   }, []);
+
+  const reloadConnection = useCallback(() => {
+    fetchPrinterConnection()
+      .then((c) => {
+        setConnection(c);
+        setConnError('');
+      })
+      .catch((e) => {
+        if (e instanceof Unauthorized) onLogout?.();
+        else setConnError(e instanceof Error ? e.message : String(e));
+      });
+  }, [onLogout]);
+
+  // 首次打开 Printer 且尚未添加 CUPS 服务器（URL 为空）时自动弹出 Add CUPS Server 引导；关闭应用后重置
+  useEffect(() => {
+    if (!open) {
+      autoPromptedRef.current = false;
+      setCupsOpen(false);
+      setSettingsOpen(false);
+      return;
+    }
+    if (!autoPromptedRef.current && connection && !connection.configured) {
+      autoPromptedRef.current = true;
+      setCupsOpen(true);
+    }
+  }, [open, connection]);
 
   const runAction = useCallback(
     async (key: string, fn: () => Promise<unknown>, okText: string) => {
@@ -144,34 +184,63 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
   }, []);
 
   const onCupsConnected = useCallback(
-    (hasPassword: boolean) => {
-      setConnection((cur) => (cur ? { ...cur, hasPassword } : { url: '', user: '', hasPassword }));
-      setConnectOpen(false);
+    (_snapshot: PrinterState) => {
+      setCupsOpen(false);
       setConnError('');
       clearTransient();
+      reloadConnection();
       refresh();
     },
-    [clearTransient, refresh]
+    [clearTransient, reloadConnection, refresh]
   );
 
-  const onCupsDisconnect = useCallback(() => {
-    setDisconnectOpen(false);
-    void (async () => {
-      try {
-        const r = await clearPrinterPassword();
-        setConnection((cur) => (cur ? { ...cur, hasPassword: r.hasPassword } : cur));
-        setConnError('');
-        clearTransient();
-        refresh();
-      } catch (e) {
-        if (e instanceof Unauthorized) {
-          onLogout?.();
-          return;
+  /** 对话框已保存配置但探活失败：同步连接状态与轮询（保持对话框打开显示错误） */
+  const onCupsSaved = useCallback(() => {
+    reloadConnection();
+    refresh();
+  }, [reloadConnection, refresh]);
+
+  /** Settings 保存成功：刷新连接状态与轮询（不自动重弹引导，避免配置窗口意外弹出） */
+  const onSettingsSaved = useCallback(() => {
+    autoPromptedRef.current = true;
+    reloadConnection();
+    refresh();
+  }, [reloadConnection, refresh]);
+
+  /**
+   * 从 Printer 移除这台打印机的管理：只更新 config.yaml 的 apps.printer.printers 列表，
+   * 不调用 CUPS 删除接口（CUPS 中的打印机保持不变）。
+   */
+  const onConfirmDeletePrinter = useCallback(() => {
+    const name = pendingPrinterDelete;
+    setPendingPrinterDelete(null);
+    if (!name) return;
+    setTestResult((prev) => (prev && prev.printer === name ? null : prev));
+    setTestPending((prev) => {
+      if (!(name in prev)) return prev;
+      const next = { ...prev };
+      delete next[name];
+      return next;
+    });
+    void runAction(
+      deleteKey(name),
+      async () => {
+        const cfgRes = await fetchAppConfig('printer');
+        const managed = cfgRes.config.printers;
+        let next: string[];
+        if (Array.isArray(managed)) {
+          next = managed.filter((n) => n !== name);
+        } else {
+          // 尚未显式限制（管理 CUPS 全部打印机）：以当前 CUPS 列表为基线，移除这台后固化为显式列表
+          const snap = await refreshPrinterState();
+          next = snap.printers.map((p) => p.name).filter((n) => n !== name);
         }
-        setConnError(e instanceof Error ? e.message : String(e));
-      }
-    })();
-  }, [clearTransient, onLogout, refresh]);
+        await saveAppConfig('printer', { printers: next });
+        await refreshPrinterState();
+      },
+      'Printer Removed'
+    );
+  }, [pendingPrinterDelete, runAction]);
 
   const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
 
@@ -241,7 +310,17 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
       {
         id: 'printer-menu',
         title: APP_NAME,
-        menuChildren: [aboutMenuItem, { id: 'spacer' }, quitMenuItem(APP_ID, APP_NAME, ICON)],
+        menuChildren: [
+          aboutMenuItem,
+          {
+            id: 'printer-m-settings',
+            title: 'Settings…',
+            keyboardShortcut: '⌘,',
+            onClickFunc: () => setSettingsOpen(true),
+          },
+          { id: 'spacer' },
+          quitMenuItem(APP_ID, APP_NAME, ICON),
+        ],
       },
       {
         id: 'printer-file',
@@ -256,22 +335,15 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
           },
           { id: 'spacer' },
           {
-            id: 'printer-m-connect',
-            title: 'Connect to CUPS…',
-            checked: !!connection?.hasPassword,
-            onClickFunc: () => setConnectOpen(true),
-          },
-          {
-            id: 'printer-m-disconnect',
-            title: 'Disconnect From CUPS',
+            id: 'printer-m-cups',
+            title: 'CUPS Server…',
             checked: false,
-            disabled: !connection?.hasPassword,
-            onClickFunc: () => setDisconnectOpen(true),
+            onClickFunc: () => setCupsOpen(true),
           },
         ],
       },
     ],
-    [aboutMenuItem, connection?.hasPassword, refresh]
+    [aboutMenuItem, refresh]
   );
 
   const busy = busyKey !== null || testingName !== '';
@@ -323,6 +395,8 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
                 testResult={testResult}
                 onTestPage={onTestPage}
                 onResume={onResume}
+                onDeletePrinter={(name) => setPendingPrinterDelete(name)}
+                onOpenCups={() => setCupsOpen(true)}
                 busy={busy}
                 activeKey={busyKey}
                 feedback={feedback}
@@ -450,37 +524,19 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
           </div>
         </div>
       </ClassicyWindow>
-      {connectOpen && (
-        <CupsPasswordDialog
-          connection={connection}
-          onConnected={onCupsConnected}
-          onClose={() => setConnectOpen(false)}
+      {settingsOpen && (
+        <PrinterSettingsWindow
+          onClose={() => setSettingsOpen(false)}
+          onSaved={onSettingsSaved}
           onLogout={onLogout}
         />
       )}
-      {disconnectOpen && (
-        <ClassicyAlert
-          id="printer-disconnect-alert"
-          appId={APP_ID}
-          alertType="caution"
-          label="Disconnect From CUPS?"
-          message="The CUPS password will be cleared from server memory. Read-only status stays available; printing and admin actions will need a password again."
-          defaultButtonId="printer-disconnect-cancel"
-          buttons={[
-            {
-              id: 'printer-disconnect-cancel',
-              label: 'Cancel',
-              role: 'cancel',
-              onClick: () => setDisconnectOpen(false),
-            },
-            {
-              id: 'printer-disconnect-confirm',
-              label: 'Disconnect',
-              role: 'normal',
-              onClick: onCupsDisconnect,
-            },
-          ]}
-          onClose={() => setDisconnectOpen(false)}
+      {cupsOpen && (
+        <CupsServerDialog
+          onConnected={onCupsConnected}
+          onSaved={onCupsSaved}
+          onClose={() => setCupsOpen(false)}
+          onLogout={onLogout}
         />
       )}
       {pendingDelete && (
@@ -510,6 +566,31 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
             },
           ]}
           onClose={() => setPendingDelete(null)}
+        />
+      )}
+      {pendingPrinterDelete && (
+        <ClassicyAlert
+          id="printer-delete-printer-alert"
+          appId={APP_ID}
+          alertType="caution"
+          label="Remove This Printer?"
+          message={`Printer “${pendingPrinterDelete}” will be removed from WatchDog Printer management (config.yaml). The printer stays on the CUPS server.`}
+          defaultButtonId="printer-delete-printer-cancel"
+          buttons={[
+            {
+              id: 'printer-delete-printer-cancel',
+              label: 'Cancel',
+              role: 'cancel',
+              onClick: () => setPendingPrinterDelete(null),
+            },
+            {
+              id: 'printer-delete-printer-confirm',
+              label: 'Remove',
+              role: 'normal',
+              onClick: onConfirmDeletePrinter,
+            },
+          ]}
+          onClose={() => setPendingPrinterDelete(null)}
         />
       )}
       {aboutWindow}

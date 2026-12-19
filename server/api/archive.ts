@@ -12,7 +12,7 @@
  * - macOS 的 /usr/bin/tar 就是 bsdtar，零额外依赖。
  * - Linux 用 GNU tar + unzip / zip；Alpine 的 busybox unzip 不支持 `-Z1`，列表走三级降级。
  *
- * 安全：路径校验复用 fs.js 的 FS_ROOTS 白名单；解压前对归档条目做 Zip Slip 校验（整包拒绝），
+ * 安全：路径校验复用 fs.ts 的 apps.files.fsRoots 白名单；解压前对归档条目做 Zip Slip 校验（整包拒绝），
  * 解到临时目录 `.wdpart-*` 成功后再 rename 到目标，用户永远看不到半成品。
  */
 'use strict';

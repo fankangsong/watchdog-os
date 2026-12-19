@@ -11,18 +11,20 @@ import * as os from 'os';
 import type { Duplex } from 'stream';
 import type { Socket } from 'net';
 import {
-  cfg, BASE, COOKIE_NAME, DEVICE_COOKIE_NAME, JWT_SECRET,
-  JWT_EXPIRES, REMEMBER_EXPIRES, COOKIE_SECURE_MODE, ORIGIN_ALLOW_LIST,
+  cfg, BASE, COOKIE_NAME, DEVICE_COOKIE_NAME,
+  getJwtSecret, getJwtExpires, getRememberExpires, getCookieSecureMode, getOriginAllowList,
+  isSetupBlocked, getConfigFilePath,
 } from './config';
 import { send, redirect, safeEqual, readBody, parseCookies } from './lib/http';
 import { signJwt, checkAuth, deviceDigest } from './lib/auth';
+import { setupRoute } from './api/setup';
+import { configRoute } from './api/config';
 import { state, snapshotForClient, endProcess, ProcessEndError } from './api/metrics';
-import { printTestPage, printFile, resumePrinter, controlPrinterJob, getPrinterHistory } from './api/printer';
-import { setCupsPassword, clearCupsPassword, hasCupsPassword } from './api/cupsSession';
+import { readPrinter, printTestPage, printFile, resumePrinter, controlPrinterJob, getPrinterHistory } from './api/printer';
 import { serveFile, serveIndex, servePwaFile } from './static';
 import { terminalStatus, ttydReady, ttydError, proxyTerminalToken, proxyTerminalWs } from './api/terminal';
-import { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOptions } from './api/chat';
-import { getDeepseekUsage, getBigmodelUsage } from './api/usage';
+import { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOptions, chatSetupStatus } from './api/chat';
+import { getDeepseekUsage, getBigmodelUsage, getUsageStatus } from './api/usage';
 import { fsRoute } from './api/fs';
 import { converterRoute } from './api/converter';
 import { archiveRoute } from './api/archive';
@@ -53,8 +55,9 @@ export interface PrinterErrorStatus {
  * 同时避免内网纯 HTTP 部署因 Secure Cookie 被浏览器直接丢弃而出现「登录成功但后续全部 401」。
  */
 function cookieSecureFor(req: Req): boolean {
-  if (COOKIE_SECURE_MODE === 'always') return true;
-  if (COOKIE_SECURE_MODE === 'never') return false;
+  const mode = getCookieSecureMode();
+  if (mode === 'always') return true;
+  if (mode === 'never') return false;
   if (req.socket && (req.socket as { encrypted?: boolean }).encrypted) return true;
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
   if (proto === 'https') return true;
@@ -71,7 +74,7 @@ function originAllowed(req: Req): boolean {
   if (!origin) return true;
   const norm = (s: unknown): string => String(s || '').trim().replace(/\/+$/, '').toLowerCase();
   const o = norm(origin);
-  if (ORIGIN_ALLOW_LIST.includes(o)) return true;
+  if (getOriginAllowList().includes(o)) return true;
   const host = String(req.headers.host || '').toLowerCase();
   if (!host) return false;
   return o === `http://${host}` || o === `https://${host}`;
@@ -97,14 +100,15 @@ const PRINTER_ERROR_STATUS: PrinterErrorStatus = {
   'IPP error': 502,
   'Bad CUPS response': 502,
   'CUPS unavailable': 503,
+  'CUPS server not configured': 503,
 };
 
-/** Printer API 路径白名单（统一 JWT 鉴权；GET 状态 / 历史 / 连接状态，POST 密码与各写接口） */
+/** Printer API 路径白名单（统一 JWT 鉴权；GET 状态 / 历史 / 连接状态，POST 立即刷新与各写接口） */
 const PRINTER_PATHS = [
   '/api/printer',
   '/api/printer/history',
   '/api/printer/connection',
-  '/api/printer/password',
+  '/api/printer/refresh',
   '/api/printer/test-page',
   '/api/printer/print',
   '/api/printer/resume',
@@ -138,6 +142,16 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
      （等价于「你自己带来的 Cookie 是否有效」，匿名面不扩大）。 */
   if (p === '/api/auth/check') return send(res, 200, { authenticated: checkAuth(req) });
 
+  /* ---- 首次安装引导 API（公开；仅在未初始化时可提交） ---- */
+  if (p === '/api/setup/status' || p === '/api/setup/complete') {
+    if (await setupRoute(req, res, p)) return;
+  }
+
+  /* ---- Setup Mode：除上面公开接口与幂等登出外，所有 /api/* 一律 503 ---- */
+  if (isSetupBlocked() && p.startsWith('/api/') && p !== '/api/logout') {
+    return send(res, 503, { error: 'Setup required' });
+  }
+
   if (p === '/api/login' && req.method === 'POST') {
     let body: LoginBody;
     try {
@@ -150,7 +164,8 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
     const usernameRequired = !!cfg.username;
     const rawUser = String(body.username == null || body.username === '' ? '' : body.username);
     if (usernameRequired) {
-      if (!/^[A-Za-z0-9_.-]{1,64}$/.test(rawUser)) {
+      // 空用户名按凭据错误 401 处理（与缺密码一致）；仅非空但含非法字符的输入返回 400
+      if (rawUser && !/^[A-Za-z0-9_.-]{1,64}$/.test(rawUser)) {
         return send(res, 400, { error: 'Invalid username' });
       }
     }
@@ -171,14 +186,14 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
       return send(res, 400, { error: 'Device identifier required' });
     }
     const iat = Math.floor(Date.now() / 1000);
-    const ttl = remember ? REMEMBER_EXPIRES : JWT_EXPIRES;
+    const ttl = remember ? getRememberExpires() : getJwtExpires();
     // 未配置用户名时 sent sub 保持原有系统标识，不凭空制造一个内置账号名
     const payload: JwtPayload = { sub: rawUser || cfg.username || 'sysprobe', iat, exp: iat + ttl };
     if (remember) {
       const dfp = deviceDigest(req);
       // pwd 仅为因子声明（证明会话经由密码校验签发）；绝不存明文，也不参与 checkAuth 校验
       payload.dfp = dfp;
-      payload.pwd = crypto.createHmac('sha256', JWT_SECRET)
+      payload.pwd = crypto.createHmac('sha256', getJwtSecret())
         .update(cfg.password + '|' + dfp)
         .digest('hex');
       payload.rmb = true;
@@ -213,38 +228,29 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
       if (!cfg.printer.enabled) return send(res, 503, { error: 'Printer disabled' });
       return send(res, 200, getPrinterHistory());
     }
-    // 连接状态：只读返回地址/用户名/是否已输入密码（永不返回密码）
+    // 连接状态：只读返回地址/用户名/是否已配置密码（永不返回密码）；configured=false 表示尚未添加 CUPS 服务器
     if (p === '/api/printer/connection') {
       if (req.method !== 'GET') return send(res, 404, { error: 'not found' });
       if (!cfg.printer.enabled) return send(res, 503, { error: 'Printer disabled' });
       return send(res, 200, {
         url: cfg.printer.cupsUrl,
         user: cfg.printer.cupsUser,
-        hasPassword: hasCupsPassword(),
+        hasPassword: !!cfg.printer.cupsPassword,
+        configured: !!String(cfg.printer.cupsUrl || '').trim(),
       });
     }
-    // CUPS 密码：只在服务进程内存中保存，不落盘、不回显；空串 = 清空
-    if (p === '/api/printer/password') {
+    // 立即探活：添加 CUPS 服务器后同步拉一次打印机，更新共享状态并返回快照
+    if (p === '/api/printer/refresh') {
       if (req.method !== 'POST') return send(res, 404, { error: 'not found' });
       if (!cfg.printer.enabled) return send(res, 503, { error: 'Printer disabled' });
-      let body: { password?: unknown };
-      try {
-        body = JSON.parse((await readBody(req)) || '{}') as { password?: unknown };
-      } catch {
-        return send(res, 400, { error: 'Invalid request body' });
-      }
-      if (!body || typeof body.password !== 'string') {
-        return send(res, 400, { error: 'Invalid request body' });
-      }
-      if (body.password === '') clearCupsPassword();
-      else setCupsPassword(body.password);
-      return send(res, 200, { ok: true, hasPassword: hasCupsPassword() });
+      state.printer = await readPrinter();
+      return send(res, 200, state.printer);
     }
     // 以下均为 POST 写接口：
-    //  test-page：{ printer }                             提交 CUPS 测试页
+    //  test-page：{ printer }                       提交 CUPS 测试页
     //  print：    { path, printer, paperSize, colorMode, pageRange } 打印指定文件
-    //  resume：   { printer }                             解除「已停止 / 拒收新任务」
-    //  job：      { printer, jobId, action }              队列任务暂停/恢复/取消/删除
+    //  resume：   { printer }                       解除「已停止 / 拒收新任务」
+    //  job：      { printer, jobId, action }        队列任务暂停/恢复/取消/删除
     if (req.method !== 'POST') return send(res, 404, { error: 'not found' });
     if (!cfg.printer.enabled) return send(res, 503, { error: 'Printer disabled' });
     let body: PrintRequest;
@@ -268,11 +274,17 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
      过期 / 伪造 / 缺失的会话也返回 200 并清 Cookie：否则浏览器会一直带着失效 Cookie，
      前端每次轮询都 401、用户只能在「登录页 ↔ 401」之间打转（退出登录必须能兜住这种状态）。 */
   if (p === '/api/logout') {
-    // 登出幂等：单用户模型下无条件清空进程内存中的 CUPS 密码
-    clearCupsPassword();
+    // 登出幂等：CUPS 密码持久化在 config.yaml 中，不随登出清空
     const attrs = [`${COOKIE_NAME}=`, `Path=${BASE}`, 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
     if (cookieSecureFor(req)) attrs.push('Secure');
     return send(res, 200, { ok: true }, { 'Set-Cookie': attrs.join('; ') });
+  }
+
+  /* ---- 应用级配置 API（GET/PUT /api/config/apps/:app，统一 JWT 鉴权）---- */
+  if (p.startsWith('/api/config/apps/')) {
+    if (!checkAuth(req)) return unauthorized(req, res);
+    if (await configRoute(req, res, p)) return;
+    return send(res, 404, { error: 'not found' });
   }
 
   /* ---- 需要鉴权的接口 ---- */
@@ -385,9 +397,9 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
     if (!checkAuth(req)) {
       return unauthorized(req, res);
     }
-    // status 是信息性接口：未启用时也返回 200 + enabled=false，便于前端区分"未配置"与"服务异常"（不含 apiKey）
+    // status 是信息性接口：未启用/缺必要字段时也返回 200 + needsSetup/missing，供前端弹出启动引导（不含 apiKey）
     if (p === '/api/chat/status' && req.method === 'GET') {
-      return send(res, 200, { enabled: !!cfg.hermes.enabled, baseUrl: cfg.hermes.baseUrl });
+      return send(res, 200, chatSetupStatus());
     }
     if (!cfg.hermes.enabled) return send(res, 503, { error: 'Hermes chat disabled' });
     if (p === '/api/chat/skills' && req.method === 'GET') {
@@ -435,9 +447,14 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
   }
 
   /* ---- 大模型用量 Dashboard 代理（余额/配额，统一 JWT 鉴权）---- */
-  if (p === '/api/usage/deepseek' || p === '/api/usage/bigmodel') {
+  if (p === '/api/usage/status' || p === '/api/usage/deepseek' || p === '/api/usage/bigmodel') {
     if (!checkAuth(req)) {
       return unauthorized(req, res);
+    }
+    // status 是信息性接口：即使 usage.enabled=false 也返回 200 + 脱敏配置状态，供 Dashboard 按需提示配置
+    if (p === '/api/usage/status') {
+      if (req.method !== 'GET') return send(res, 404, { error: 'not found' });
+      return send(res, 200, await getUsageStatus());
     }
     if (!cfg.usage.enabled) return send(res, 503, { error: 'Usage dashboard disabled' });
     if (req.method !== 'GET') return send(res, 404, { error: 'not found' });
@@ -509,6 +526,7 @@ function handleUpgrade(req: Req, socket: Duplex): void {
       else return rejectUpgrade(socket, 404, 'Not Found');
     }
     if (p !== '/api/terminal/ws') return rejectUpgrade(socket, 404, 'Not Found');
+    if (isSetupBlocked()) return rejectUpgrade(socket, 503, 'Setup required');
     // 鉴权在前、来源校验在后：未通过鉴权者无法据此探测 Origin 配置
     if (!checkAuth(req)) {
       return rejectUpgrade(socket, 401, 'Unauthorized');

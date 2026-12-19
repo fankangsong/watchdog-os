@@ -2,8 +2,8 @@
  * IPP 客户端（零第三方依赖）：IPP over HTTP(S) 编解码与出站请求。
  * - 纯函数 encodeIppRequest / decodeIppResponse / build*Uri / mapPrinterState / mapJobState /
  *   sniffDocumentFormat 全部导出供单测。
- * - 传输层用 node:http / node:https：支持 HTTP Basic（密码来自 cupsSession 内存，不落盘不进日志）、
- *   超时、自签证书开关（cfg.printer.cupsInsecureTls）。
+ * - 传输层用 node:http / node:https：支持 HTTP Basic（密码来自 config.yaml 的 apps.printer.cupsPassword，
+ *   仅服务端使用，不进响应/日志）、超时、自签证书开关（cfg.printer.cupsInsecureTls）。
  * - 错误归一化：上游 401/403 → CUPS authentication failed；连接失败/5xx → CUPS unavailable；
  *   响应坏包 → Bad CUPS response；其它 IPP 状态错误 → IPP error。
  *   注意：上游 401/403 绝不透传为 401，避免前端把 CUPS 鉴权失败误判为自身会话失效而登出。
@@ -14,7 +14,6 @@ import * as http from 'node:http';
 import * as https from 'node:https';
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
 import { cfg } from '../config';
-import { getCupsPassword } from './cupsSession';
 
 /* ================= 类型 ================= */
 
@@ -545,8 +544,8 @@ function postIpp(path: string, body: Buffer, timeoutMs: number): Promise<RawHttp
     Accept: 'application/ipp',
     'Content-Length': body.length,
   };
-  // 密码为空时不发 Authorization 头（允许匿名只读）；密码只来自进程内存
-  const password = getCupsPassword();
+  // 密码为空时不发 Authorization 头（允许匿名只读）；密码持久化在 config.yaml（0600）
+  const password = cfg.printer.cupsPassword;
   if (password) {
     const token = Buffer.from(`${cfg.printer.cupsUser}:${password}`, 'utf8').toString('base64');
     headers.Authorization = `Basic ${token}`;
@@ -615,8 +614,8 @@ export async function sendIpp(path: string, body: Buffer, timeoutMs?: number): P
     const digestOnly = /digest/i.test(challenge) && !/basic/i.test(challenge);
     const detail = digestOnly
       ? 'CUPS requires Digest authentication, which is not supported (only HTTP Basic is supported)'
-      : !getCupsPassword()
-        ? 'CUPS requires authentication; enter the password in Connect to CUPS'
+      : !cfg.printer.cupsPassword
+        ? 'CUPS requires authentication; enter a password in CUPS Server…'
         : 'Invalid CUPS username or password';
     throw new IppError('CUPS authentication failed', detail);
   }

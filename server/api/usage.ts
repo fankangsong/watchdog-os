@@ -4,7 +4,7 @@
  *  - GET /api/usage/bigmodel → 上游 GET {zaiBaseUrl}/api/biz/account/query-customer-account-report
  *    （智谱账户报告：按量付费余额/充值/赠送/累计消费；国内站用原始 API Key，国际站 z.ai 用 Bearer）
  * API Key 解析顺序：服务端本地配置（DEEPSEEK_API_KEY / ZAI_API_KEY）优先；
- * 留空时读取本机 hermes 的 .env（USAGE_ENV_FILE，默认 /root/.hermes/.env）并缓存，仍无 → 503。
+ * 留空时读取本机 hermes 的 .env（apps.chat.usage.envFile，默认 /root/.hermes/.env）并缓存，仍无 → 503。
  * key 只存服务端，不写入任何响应；上游 401/403 映射 502（避免前端把 401 当 watchdog 登出信号）；
  * 超时 504；连接类错误 503。零依赖：Node ≥18 内置全局 fetch。
  */
@@ -79,7 +79,7 @@ function parseHermesEnv(text: string): HermesEnv {
   return out;
 }
 
-/** 读本机 hermes 的 .env（USAGE_ENV_FILE 可覆盖，便于测试与换机器） */
+/** 读本机 hermes 的 .env（apps.chat.usage.envFile 可覆盖，便于测试与换机器） */
 async function readHermesEnv(): Promise<HermesEnv> {
   const text = await fs.readFile(cfg.usage.envFile, 'utf8');
   return parseHermesEnv(text);
@@ -172,6 +172,40 @@ async function proxyUsage(res: Res, provider: UsageProvider): Promise<void> {
   }
 }
 
+export type UsageProviderSource = 'config' | 'hermes-env' | 'none';
+
+export interface UsageProviderStatus {
+  configured: boolean;
+  source: UsageProviderSource;
+  baseUrl: string;
+}
+
+export interface UsageStatus {
+  enabled: boolean;
+  providers: {
+    deepseek: UsageProviderStatus;
+    bigmodel: UsageProviderStatus;
+  };
+}
+
+/**
+ * Usage Dashboard 配置状态（脱敏，不返回任何 key）：供前端在打开 Dashboard 时按需提示输入 URL/API Key。
+ * configured 表示 key 可用（本地配置优先，留空回退 hermes env 文件），与 enabled 开关独立。
+ */
+async function getUsageStatus(): Promise<UsageStatus> {
+  const providerStatus = async (provider: UsageProvider): Promise<UsageProviderStatus> => {
+    const resolved = await resolveProvider(provider);
+    const source: UsageProviderSource = !resolved ? 'none' : resolved.hermes ? 'hermes-env' : 'config';
+    const baseUrl =
+      provider === 'deepseek'
+        ? resolveDeepseekBaseUrl(resolved?.hermes ?? null)
+        : cfg.usage.zaiBaseUrl || 'https://open.bigmodel.cn';
+    return { configured: !!resolved, source, baseUrl };
+  };
+  const [deepseek, bigmodel] = await Promise.all([providerStatus('deepseek'), providerStatus('bigmodel')]);
+  return { enabled: !!cfg.usage.enabled, providers: { deepseek, bigmodel } };
+}
+
 export function getDeepseekUsage(req: Req, res: Res): Promise<void> {
   return proxyUsage(res, 'deepseek');
 }
@@ -179,3 +213,5 @@ export function getDeepseekUsage(req: Req, res: Res): Promise<void> {
 export function getBigmodelUsage(req: Req, res: Res): Promise<void> {
   return proxyUsage(res, 'bigmodel');
 }
+
+export { getUsageStatus };

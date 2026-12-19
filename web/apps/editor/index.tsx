@@ -29,18 +29,22 @@ import {
 } from '@classicy/classicy';
 import type { ClassicyMenuItem } from '@classicy/classicy';
 import {
+  AppConfigError,
   draftsDeleteAll,
   draftsDeleteByPath,
   draftsGet,
   draftsList,
   draftsPut,
+  fetchAppConfig,
   fsRead,
   fsWrite,
   prefsGetEditor,
   prefsSetEditor,
+  saveAppConfig,
   Unauthorized,
 } from '../../api';
 import type { DraftEntry, EditorServerPrefs } from '../../api';
+import { SettingsError, SettingsHint, SettingsRestartNotice, parseIntInRange } from '../../ui/SettingsCommon';
 import { langKeyForPath } from '../../utils/codeLang';
 import type { EditorThemeId } from '../../common/stores/editorThemes';
 import { EDITOR_FONTS, EDITOR_THEMES } from '../../common/stores/editorThemes';
@@ -119,6 +123,22 @@ const LANG_LABELS: Record<string, string> = {
   xml: 'XML', xsl: 'XML', plist: 'XML', sql: 'SQL', yaml: 'YAML', yml: 'YAML', scss: 'CSS', less: 'CSS',
 };
 
+type DraftsField = 'dir' | 'maxEntries' | 'retentionDays';
+
+interface DraftsForm {
+  dir: string;
+  maxEntries: string;
+  retentionDays: string;
+}
+
+const EMPTY_DRAFTS_FORM: DraftsForm = { dir: '', maxEntries: '', retentionDays: '' };
+
+function draftsFieldOf(field?: string): DraftsField | null {
+  if (!field) return null;
+  const key = field.startsWith('drafts.') ? field.slice('drafts.'.length) : field;
+  return key === 'dir' || key === 'maxEntries' || key === 'retentionDays' ? key : null;
+}
+
 /** 工具栏普通文本按钮：demo 的 20px push 按钮（12px 粗体 / 2px 13px 内距 / 凸起斜面） */
 function ToolButton({ label, onClick, disabled }: {
   label: string;
@@ -182,6 +202,14 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [confirmClose, setConfirmClose] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /* Drafts 配置（config.yaml，非外观偏好）：本地草稿、加载态与保存错误都在设置窗内闭环 */
+  const [draftsForm, setDraftsForm] = useState<DraftsForm>(EMPTY_DRAFTS_FORM);
+  const [draftsState, setDraftsState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [draftsLoadError, setDraftsLoadError] = useState('');
+  const [draftsSaving, setDraftsSaving] = useState(false);
+  const [draftsFieldErrors, setDraftsFieldErrors] = useState<Partial<Record<DraftsField, string>>>({});
+  const [draftsSaveError, setDraftsSaveError] = useState('');
+  const [draftsRestartFields, setDraftsRestartFields] = useState<string[]>([]);
   const [draftError, setDraftError] = useState(false);
   const [restored, setRestored] = useState<RestoredInfo | null>(null);
   const [recoverOpen, setRecoverOpen] = useState(false);
@@ -747,6 +775,113 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
     };
   }, [prefs, prefsHydrated, handleLogout]);
 
+  /* ---------- Drafts 配置（config.yaml 的 apps.editor.drafts） ---------- */
+
+  // 设置窗每次打开都从服务端取最新值；关闭后丢弃未保存草稿。
+  // 外观偏好仍由上面的 /api/prefs/editor 自动保存，两套配置互不覆盖。
+  useEffect(() => {
+    if (!settingsOpen) {
+      setDraftsState('idle');
+      return;
+    }
+    let cancelled = false;
+    setDraftsState('loading');
+    setDraftsLoadError('');
+    setDraftsSaveError('');
+    setDraftsFieldErrors({});
+    setDraftsRestartFields([]);
+    const load = async () => {
+      try {
+        const r = await fetchAppConfig('editor');
+        if (cancelled) return;
+        const d = r.config.drafts;
+        setDraftsForm({
+          dir: d.dir ?? '',
+          maxEntries: String(d.maxEntries),
+          retentionDays: String(d.retentionDays),
+        });
+        setDraftsState('ready');
+      } catch (e) {
+        if (cancelled) return;
+        if (e instanceof Unauthorized) {
+          handleLogout();
+          return;
+        }
+        setDraftsLoadError(e instanceof Error ? e.message : String(e));
+        setDraftsState('error');
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [settingsOpen, handleLogout]);
+
+  const updateDraftsField = (field: DraftsField, value: string) => {
+    setDraftsForm((prev) => ({ ...prev, [field]: value }));
+    setDraftsFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+    setDraftsSaveError('');
+    setDraftsRestartFields([]);
+  };
+
+  const submitSettings = async () => {
+    if (draftsSaving || draftsState === 'loading' || draftsState === 'idle') return;
+    if (draftsState === 'error') {
+      setSettingsOpen(false);
+      return;
+    }
+    // 上一次保存已提示重启且草稿未再改动：Done 直接关闭窗口。
+    if (draftsRestartFields.length > 0) {
+      setSettingsOpen(false);
+      return;
+    }
+    const maxEntries = parseIntInRange(draftsForm.maxEntries, 1, 500);
+    const retentionDays = parseIntInRange(draftsForm.retentionDays, 1, 3650);
+    const errors: Partial<Record<DraftsField, string>> = {};
+    if (maxEntries === null) errors.maxEntries = 'Enter A Whole Number From 1 To 500';
+    if (retentionDays === null) errors.retentionDays = 'Enter A Whole Number From 1 To 3650';
+    setDraftsFieldErrors(errors);
+    setDraftsSaveError('');
+    if (maxEntries === null || retentionDays === null) return;
+    setDraftsSaving(true);
+    setDraftsRestartFields([]);
+    try {
+      const r = await saveAppConfig('editor', {
+        drafts: { dir: draftsForm.dir.trim(), maxEntries, retentionDays },
+      });
+      const d = r.config.drafts;
+      setDraftsForm({
+        dir: d.dir ?? '',
+        maxEntries: String(d.maxEntries),
+        retentionDays: String(d.retentionDays),
+      });
+      if (r.restartRequired && r.restartFields.length > 0) {
+        setDraftsRestartFields(r.restartFields);
+        return;
+      }
+      setSettingsOpen(false);
+    } catch (e) {
+      if (e instanceof Unauthorized) {
+        handleLogout();
+        return;
+      }
+      if (e instanceof AppConfigError) {
+        const field = draftsFieldOf(e.field);
+        if (field) setDraftsFieldErrors({ [field]: e.message });
+        else setDraftsSaveError(e.message);
+      } else {
+        setDraftsSaveError(e instanceof Error ? e.message : String(e));
+      }
+    } finally {
+      setDraftsSaving(false);
+    }
+  };
+
   /* ---------- 关闭 / 菜单 ---------- */
 
   // 关闭拦截与整应用退出守卫共用同一套未保存确认；并发触发复用同一个 Promise
@@ -859,6 +994,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   const langLabel = LANG_LABELS[effectiveLang] || LANG_OPTIONS.find((o) => o.value === effectiveLang)?.label || effectiveLang;
   const findCountText = !findQuery ? 'No search' : findMatchCount ? `${findMatchCount} ${findMatchCount === 1 ? 'match' : 'matches'}` : 'No match';
   const selectedDraft = draftList.find((d) => d.id === draftSel) ?? null;
+  const draftsDisabled = draftsSaving || draftsState !== 'ready';
+  const draftsDoneDisabled = draftsSaving || draftsState === 'loading' || draftsState === 'idle';
 
   return (
     <ClassicyApp
@@ -1285,7 +1422,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           collapsable={false}
           resizable={false}
           scrollable={false}
-          initialSize={[360, 276]}
+          initialSize={[440, 580]}
           initialPosition={['center', 'center']}
           onCloseFunc={() => setSettingsOpen(false)}
         >
@@ -1293,7 +1430,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
             layout="dialog"
             onSubmitFunc={(e) => {
               e.preventDefault();
-              setSettingsOpen(false);
+              void submitSettings();
             }}
           >
             <ClassicyControlGroup label="Editor" layout="form">
@@ -1304,6 +1441,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
                 labelSize="small"
                 options={EDITOR_THEMES.map((t) => ({ value: t.id, label: t.label }))}
                 selected={prefs.theme}
+                disabled={draftsSaving}
                 onChangeFunc={(e) => updatePrefs({ theme: e.target.value as EditorThemeId })}
               />
               <ClassicyPopUpMenu
@@ -1313,6 +1451,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
                 labelSize="small"
                 options={FONT_SIZES.map((n) => ({ value: String(n), label: `${n}px` }))}
                 selected={String(prefs.fontSize)}
+                disabled={draftsSaving}
                 onChangeFunc={(e) => updatePrefs({ fontSize: parseInt(e.target.value, 10) })}
               />
               <ClassicyPopUpMenu
@@ -1322,6 +1461,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
                 labelSize="small"
                 options={EDITOR_FONTS.map((f) => ({ value: f.value, label: f.label }))}
                 selected={prefs.fontFamily}
+                disabled={draftsSaving}
                 onChangeFunc={(e) => updatePrefs({ fontFamily: e.target.value })}
               />
               <ClassicyControlGroupFormRow>
@@ -1330,6 +1470,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
                   label="Word Wrap"
                   labelSize="small"
                   checked={prefs.wordWrap}
+                  disabled={draftsSaving}
                   onClickFunc={(checked) => updatePrefs({ wordWrap: checked })}
                 />
               </ClassicyControlGroupFormRow>
@@ -1339,10 +1480,77 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
                   label="Show Preview"
                   labelSize="small"
                   checked={prefs.showPreview}
+                  disabled={draftsSaving}
                   onClickFunc={(checked) => updatePrefs({ showPreview: checked })}
                 />
               </ClassicyControlGroupFormRow>
             </ClassicyControlGroup>
+            <ClassicyControlGroup label="Drafts" layout="form">
+              {draftsState === 'loading' && (
+                <ClassicyControlGroupFormRow>
+                  <SettingsHint>Loading Drafts Configuration…</SettingsHint>
+                </ClassicyControlGroupFormRow>
+              )}
+              {draftsState === 'error' && (
+                <ClassicyControlGroupFormRow>
+                  <SettingsError>{`Could Not Load Drafts Configuration: ${draftsLoadError}`}</SettingsError>
+                </ClassicyControlGroupFormRow>
+              )}
+              <ClassicyInput
+                id="ed-set-drafts-dir"
+                labelTitle="Draft Folder"
+                labelPosition="left"
+                labelSize="small"
+                placeholder="~/.watchdog-os/drafts"
+                prefillValue={draftsForm.dir}
+                disabled={draftsDisabled}
+                onChangeFunc={(e) => updateDraftsField('dir', e.target.value)}
+              />
+              <ClassicyControlGroupFormRow>
+                {draftsFieldErrors.dir ? (
+                  <SettingsError>{draftsFieldErrors.dir}</SettingsError>
+                ) : (
+                  <SettingsHint>Empty = ~/.watchdog-os/drafts</SettingsHint>
+                )}
+              </ClassicyControlGroupFormRow>
+              <ClassicyInput
+                id="ed-set-drafts-max"
+                labelTitle="Max Drafts"
+                labelPosition="left"
+                labelSize="small"
+                prefillValue={draftsForm.maxEntries}
+                disabled={draftsDisabled}
+                onChangeFunc={(e) => updateDraftsField('maxEntries', e.target.value)}
+              />
+              <ClassicyControlGroupFormRow>
+                {draftsFieldErrors.maxEntries ? (
+                  <SettingsError>{draftsFieldErrors.maxEntries}</SettingsError>
+                ) : (
+                  <SettingsHint>1–500 · Default 50</SettingsHint>
+                )}
+              </ClassicyControlGroupFormRow>
+              <ClassicyInput
+                id="ed-set-drafts-retention"
+                labelTitle="Retention Days"
+                labelPosition="left"
+                labelSize="small"
+                prefillValue={draftsForm.retentionDays}
+                disabled={draftsDisabled}
+                onChangeFunc={(e) => updateDraftsField('retentionDays', e.target.value)}
+              />
+              <ClassicyControlGroupFormRow>
+                {draftsFieldErrors.retentionDays ? (
+                  <SettingsError>{draftsFieldErrors.retentionDays}</SettingsError>
+                ) : (
+                  <SettingsHint>1–3650 · Default 30</SettingsHint>
+                )}
+              </ClassicyControlGroupFormRow>
+              <ClassicyControlGroupFormRow>
+                <SettingsHint>Drafts Settings Are Saved To config.yaml</SettingsHint>
+              </ClassicyControlGroupFormRow>
+            </ClassicyControlGroup>
+            {draftsSaveError && <SettingsError>{draftsSaveError}</SettingsError>}
+            <SettingsRestartNotice fields={draftsRestartFields} />
             <div className="wd-form-note">
               {prefsSync === 'error'
                 ? 'Preferences Could Not Be Saved. Changes Will Retry Automatically.'
@@ -1353,7 +1561,9 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
                     : 'Preferences Are Saved To ~/.watchdog-os/data.json In Your Home Folder'}
             </div>
             <ClassicyFormButtonRow>
-              <ClassicyButton isDefault buttonType="submit">Done</ClassicyButton>
+              <ClassicyButton isDefault buttonType="submit" disabled={draftsDoneDisabled}>
+                Done
+              </ClassicyButton>
             </ClassicyFormButtonRow>
           </ClassicyForm>
         </ClassicyWindow>

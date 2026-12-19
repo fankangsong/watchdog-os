@@ -67,10 +67,9 @@ function resolveTerminalCwd(): string {
 }
 
 /**
- * ttyd 子进程的环境：剔除 .env 注入的 HOST。
- * systemd 的 EnvironmentFile 会把监听地址写进服务进程环境，ttyd 再传给 shell；
- * zsh 的 HOST 特殊参数优先取同名环境变量，于是提示符 / OSC 标题的主机名变成
- * 「0.0.0.0」按首个点截断后的「0」（真实主机名只在 gethostname() 里）。
+ * ttyd 子进程的环境：剔除宿主环境里可能存在的 HOST（避免 shell 的 HOST 参数被覆盖）。
+ * zsh 的 HOST 特殊参数优先取同名环境变量，若被写成监听地址，提示符 / OSC 标题的主机名
+ * 会变成按首个点截断后的值（真实主机名只在 gethostname() 里）。
  */
 function terminalEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };

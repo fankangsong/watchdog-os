@@ -8,6 +8,7 @@ import { useCallback, useState } from 'react';
 import './styles.css';
 import { ClassicyApp, dispatch, useClassicyAboutMenu } from '@classicy/classicy';
 import { FinderBrowser } from './components/FinderBrowser';
+import { FilesSettingsWindow } from './components/FilesSettingsWindow';
 import { folderWinId, APP_NAME, ICON, MAIN_WIN_ID } from './lib';
 
 const APP_ID = 'srv-finder.app';
@@ -16,9 +17,13 @@ export function FinderApp({ onLogout }: { onLogout: () => void }) {
   const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
   // 已打开的收藏目标文件夹窗口（按路径去重：同路径重复打开仅聚焦既有窗口，不新开）
   const [openFolders, setOpenFolders] = useState<string[]>([]);
+  /** Settings 窗口显隐（条件渲染，仅用户从菜单主动打开） */
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // 401 只做本地收尾（清会话存储 + 回登录页），**不再**发 /api/logout（见 web/session.ts）
   const handleLogout = useCallback(() => onLogout(), [onLogout]);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   /** 在新窗口打开收藏的文件夹：注册窗口 + Open + Focus（已打开则仅聚焦）。
    *  仅浏览窗口内 Favorites 菜单「直达各收藏」使用 */
@@ -43,6 +48,7 @@ export function FinderApp({ onLogout }: { onLogout: () => void }) {
         winId={MAIN_WIN_ID}
         onLogout={handleLogout}
         onOpenFolder={openFolderWindow}
+        onOpenSettings={openSettings}
         aboutMenuItem={aboutMenuItem}
       />
 
@@ -54,10 +60,14 @@ export function FinderApp({ onLogout }: { onLogout: () => void }) {
           initialPath={p}
           onLogout={handleLogout}
           onOpenFolder={openFolderWindow}
+          onOpenSettings={openSettings}
           onCloseWindow={() => setOpenFolders((prev) => prev.filter((x) => x !== p))}
           aboutMenuItem={aboutMenuItem}
         />
       ))}
+      {settingsOpen && (
+        <FilesSettingsWindow onClose={closeSettings} onLogout={handleLogout} />
+      )}
       {aboutWindow}
     </ClassicyApp>
   );

@@ -35,6 +35,7 @@ import {
 } from './lib';
 import { ConverterFileCard } from './components/ConverterFileCard';
 import { ConverterHelpWindow } from './components/ConverterHelpWindow';
+import { ConverterSettingsWindow } from './components/ConverterSettingsWindow';
 import { ConverterLanding } from './components/ConverterLanding';
 import { ConverterProgress } from './components/ConverterProgress';
 import { ConverterResult } from './components/ConverterResult';
@@ -55,6 +56,8 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
   /** 帮助窗口显隐（条件渲染：classicy 0.79 的常驻窗口会在 app 打开时自开并抢焦点，
    *  静态内容无保留状态的必要） */
   const [helpOpen, setHelpOpen] = useState(false);
+  /** Settings 窗口显隐（条件渲染，仅用户从菜单主动打开） */
+  const [settingsOpen, setSettingsOpen] = useState(false);
   /** 文件选择对话框显隐（与 Shortcuts 共用 FilePickerDialog） */
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -187,6 +190,9 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
     setHelpOpen(true);
   }, []);
 
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+
   const canConvert = !!picked && picked.type === 'file' && isHeicName(picked.name);
 
   // ⌘O 选文件 / ⌘E 转换的兜底绑定：菜单声明由 Classicy 分发器处理，
@@ -219,12 +225,23 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
   );
   useClassicyHelpMenu(APP_ID, helpItems);
 
+  const settingsItem = useMemo<ClassicyMenuItem>(
+    () => ({ id: 'cv-m-settings', title: 'Settings…', keyboardShortcut: '⌘,', onClickFunc: openSettings }),
+    [openSettings]
+  );
+
   const appMenu = useMemo(
     () => [
       {
         id: 'cv-app',
         title: APP_NAME,
-        menuChildren: [aboutMenuItem, { id: 'spacer' }, quitMenuItem(APP_ID, APP_NAME, ICON)],
+        menuChildren: [
+          aboutMenuItem,
+          { id: 'spacer' },
+          settingsItem,
+          { id: 'spacer' },
+          quitMenuItem(APP_ID, APP_NAME, ICON),
+        ],
       },
       {
         id: 'cv-file',
@@ -249,7 +266,7 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
         ],
       },
     ],
-    [aboutMenuItem, job, startPick, canConvert, closeWindow]
+    [aboutMenuItem, settingsItem, job, startPick, canConvert, closeWindow]
   );
 
   // 状态栏左区：转换中 > 导出结果 > 错误/取消摘要 > 常规提示
@@ -391,6 +408,10 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
       {/* 帮助窗口：条件渲染——classicy 0.79 中常驻渲染的
           未开窗口会在 app 打开时经挂载自注册变为可见并抢占焦点，故不用 Open/Focus 双发模式 */}
       {helpOpen && <ConverterHelpWindow onClose={() => setHelpOpen(false)} />}
+
+      {settingsOpen && (
+        <ConverterSettingsWindow onClose={closeSettings} onLogout={handleLogout} />
+      )}
 
       {alert && (
         <ClassicyAlert

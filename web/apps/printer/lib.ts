@@ -51,6 +51,7 @@ export interface TestPageResult {
 export const jobKey = (j: PrinterJob) => `job:${j.printer}-${j.id}`;
 export const rowId = (j: PrinterJob) => `${j.printer}-${j.id}`;
 export const resumeKey = (name: string) => `resume:${name}`;
+export const deleteKey = (name: string) => `delete:${name}`;
 
 /** 测试页任务标题前缀（与服务端 printTestPage 的 Print-Job job-name 一致）；用于按钮置灰与活动任务识别。 */
 const TEST_PAGE_PREFIX = 'watchdog-os Test Page';

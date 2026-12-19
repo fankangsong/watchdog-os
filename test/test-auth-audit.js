@@ -18,10 +18,10 @@
  * 可选：
  *   $env:BASE_HOST='http://localhost:3000'   # 默认 http://localhost:3000
  *   $env:BASE_PATH='/tkp'                    # 服务 basePath，默认 /
- *   $env:LOGIN_USERNAME='ops'                # 服务端配置 LOGIN_USERNAME 时需提供
+ *   $env:LOGIN_USERNAME='ops'                # 服务配置 system.auth.username 时需提供
  *
  * 说明：JWT 签名算法混淆（alg:none）、exp 类型攻击等需持有 JWT_SECRET 的构造性测试，
- *       由自起型 test-remember-login-api.js / test-smoke.js 覆盖，本脚本不重复。
+ *       由自起型 test-remember-login-api.js 覆盖，本脚本不重复。
  */
 'use strict';
 const http = require('http');
@@ -29,11 +29,11 @@ const https = require('https');
 
 /** 被测服务地址 */
 const BASE_HOST = process.env.BASE_HOST || 'http://localhost:3000';
-/** 访问密码（服务端已移除内置默认口令，必须显式配置） */
+/** 访问密码（填入服务配置中的访问密码） */
 const PASSWORD = process.env.PASSWORD;
 /** 服务 basePath，规范化为 '' 或 '/xxx' */
 const BASE_PATH = (process.env.BASE_PATH || '/').replace(/\/+$/, '') || '/';
-/** 服务端配置的用户名（未配置 LOGIN_USERNAME 时留空，只传 password） */
+/** 服务配置中的用户名（未配置 system.auth.username 时留空，只传 password） */
 const LOGIN_USERNAME = process.env.LOGIN_USERNAME || '';
 
 const PREFIX = BASE_PATH === '/' ? '' : BASE_PATH;
@@ -225,7 +225,7 @@ const PROTECTED = [
 
 (async () => {
   if (!PASSWORD) {
-    console.error('缺少 PASSWORD 环境变量（服务端已移除内置默认口令）：');
+    console.error('缺少 PASSWORD 环境变量（请填入服务配置中的访问密码）：');
     console.error(`  PowerShell: $env:PASSWORD="<访问密码>"; node test/test-auth-audit.js`);
     process.exit(1);
   }
@@ -238,12 +238,12 @@ const PROTECTED = [
     body: JSON.stringify(Object.assign({}, cred, extra)),
   });
 
-  // 预检：服务端若配置了 LOGIN_USERNAME 而脚本未提供，登录会以 400 Invalid username 失败，
+  // 预检：服务配置了 system.auth.username 而脚本未提供时，登录会以 400 Invalid username 失败，
   // 导致依赖会话的专项全部跳过。提前识别并给出明确指引，避免误报一堆失败。
   const preflight = await req('/api/login', loginOpts());
   if (!LOGIN_USERNAME && preflight.status === 400 &&
       JSON.parse(preflight.body || '{}').error === 'Invalid username') {
-    console.error('服务端配置了 LOGIN_USERNAME，请通过环境变量提供后再运行：');
+    console.error('服务配置了 system.auth.username，请通过环境变量 LOGIN_USERNAME 提供后再运行：');
     console.error('  PowerShell: $env:LOGIN_USERNAME="<用户名>"; node test/test-auth-audit.js');
     process.exit(1);
   }

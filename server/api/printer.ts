@@ -9,7 +9,7 @@
  *    属性：job-name、job-originating-user-name、job-originating-host-name、
  *    time-at-creation/completed、job-k-octets、job-state
  *  - 写操作：Print-Job / Resume-Printer / Enable-Printer / Hold-Job / Release-Job / Cancel-Job(+purge-job)
- *  - 密码只在 cupsSession 进程内存；地址与用户名来自 cfg.printer（.env）
+ *  - 地址、用户名与密码来自 cfg.printer（config.yaml 的 apps.printer，密码仅服务端使用、不进日志/响应）
  */
 'use strict';
 
@@ -228,6 +228,17 @@ function requestingUser(): string {
   return cfg.printer.cupsUser || 'anonymous';
 }
 
+/** CUPS 服务器是否已配置（cupsUrl 非空；空 = 尚未添加 CUPS 服务器） */
+function cupsConfigured(): boolean {
+  return !!String(cfg.printer.cupsUrl || '').trim();
+}
+
+/** 打印机是否归 Printer 管理：printers=null 表示管理 CUPS 上全部打印机；显式列表则仅管理列出的名称 */
+function isPrinterManaged(name: string): boolean {
+  const list = cfg.printer.printers;
+  return list === null || list.includes(name);
+}
+
 function errorTextOf(e: unknown): string {
   if (e instanceof IppError) {
     return e.message && !e.message.startsWith(e.ippCode) ? `${e.ippCode}: ${e.message}` : e.message;
@@ -286,15 +297,25 @@ function failSnapshot(msg: string): PrinterSnapshot {
 /** 拉取打印机列表与状态（CUPS-Get-Printers），同时返回请求耗时供 probe 使用 */
 async function fetchPrinters(): Promise<{ printers: PrinterInfo[]; durationMs: number }> {
   const started = Date.now();
-  const resp = await callIpp(
-    'CUPS-Get-Printers',
-    buildServerUri(cfg.printer.cupsUrl),
-    [
-      { name: 'requesting-user-name', type: 'name', value: requestingUser() },
-      { name: 'requested-attributes', type: 'keyword', value: PRINTER_REQUESTED_ATTRIBUTES },
-    ],
-    { path: buildRootPath(cfg.printer.cupsUrl) }
-  );
+  let resp: IppResponse;
+  try {
+    resp = await callIpp(
+      'CUPS-Get-Printers',
+      buildServerUri(cfg.printer.cupsUrl),
+      [
+        { name: 'requesting-user-name', type: 'name', value: requestingUser() },
+        { name: 'requested-attributes', type: 'keyword', value: PRINTER_REQUESTED_ATTRIBUTES },
+      ],
+      { path: buildRootPath(cfg.printer.cupsUrl) }
+    );
+  } catch (e) {
+    // CUPS 中没有任何打印机/队列时，CUPS-Get-Printers 返回 0x0406 "No destinations added."
+    // 这是正常的空列表，不是连接错误：返回零打印机，避免界面报错或阻止保存 CUPS 服务器。
+    if (e instanceof IppError && e.ippStatus === 0x0406) {
+      return { printers: [], durationMs: Date.now() - started };
+    }
+    throw e;
+  }
   const durationMs = Date.now() - started;
   const printers: PrinterInfo[] = [];
   for (const g of findGroups(resp, 'printer-attributes-tag')) {
@@ -330,6 +351,7 @@ async function fetchPrinters(): Promise<{ printers: PrinterInfo[]; durationMs: n
 
 async function readPrinter(): Promise<PrinterSnapshot> {
   if (!cfg.printer.enabled) return failSnapshot('Printer disabled');
+  if (!cupsConfigured()) return failSnapshot('CUPS server not configured');
   let fetched: { printers: PrinterInfo[]; durationMs: number };
   try {
     fetched = await fetchPrinters();
@@ -345,16 +367,19 @@ async function readPrinter(): Promise<PrinterSnapshot> {
     };
   }
 
+  // 仅展示归 Printer 管理的打印机（从 config.yaml 的 apps.printer.printers 列表移除后不再管理）
+  const printers = fetched.printers.filter((p) => isPrinterManaged(p.name));
+
   /* 打印中队列（历史单独走 /api/printer/history，不跟随 10s 轮询） */
   const activeJobs = (
-    await Promise.all(fetched.printers.map((p) => readJobs('jobsActive', p.name)))
+    await Promise.all(printers.map((p) => readJobs('jobsActive', p.name)))
   ).flat();
 
   return {
     available: true,
     collectedAt: Date.now(),
     probe: { method: 'ipp', durationMs: fetched.durationMs, degraded: false, error: '' },
-    printers: fetched.printers,
+    printers,
     activeJobs,
     error: '',
   };
@@ -407,9 +432,10 @@ async function readJobs(kind: 'jobsActive' | 'jobsDone', printerName: string): P
 async function readPrinterHistory(): Promise<PrinterHistoryResult> {
   const now = Date.now();
   if (!cfg.printer.enabled) return { collectedAt: now, history: [], error: 'Printer disabled' };
+  if (!cupsConfigured()) return { collectedAt: now, history: [], error: 'CUPS server not configured' };
   let printers: PrinterInfo[];
   try {
-    printers = (await fetchPrinters()).printers;
+    printers = (await fetchPrinters()).printers.filter((p) => isPrinterManaged(p.name));
   } catch (e) {
     return { collectedAt: now, history: [], error: errorTextOf(e) };
   }
@@ -457,6 +483,8 @@ const JOB_ID_RE = /^\d{1,10}$/;
  * 返回 null 表示存在；否则返回 { error, detail }（Printer not found / CUPS unavailable / 鉴权失败等）。
  */
 async function ensurePrinter(name: string): Promise<PrinterOpError | null> {
+  if (!cupsConfigured()) return { error: 'CUPS server not configured' };
+  if (!isPrinterManaged(name)) return { error: 'Printer not found' };
   try {
     await callIpp(
       'Get-Printer-Attributes',
@@ -635,7 +663,7 @@ async function readHead(abs: string): Promise<Buffer> {
 
 /**
  * 向指定打印机提交一个文件。body: { path, printer, paperSize, colorMode, pageRange }。
- * 路径校验复用 /api/fs 的 fsResolveRaw + fsAllowed（同一套 FS_ROOTS 白名单；JSON 路径不做 URL 解码）。
+ * 路径校验复用 /api/fs 的 fsResolveRaw + fsAllowed（同一套 apps.files.fsRoots 白名单；JSON 路径不做 URL 解码）。
  */
 async function printFile(body: PrintRequest): Promise<PrinterOpResult> {
   const name = String((body && body.printer) || '').trim();

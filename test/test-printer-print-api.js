@@ -15,8 +15,8 @@ const UNREACHABLE = 'http://127.0.0.1:59997';
 const BASE = `http://127.0.0.1:${PORT}`;
 const MOCK_BASE = `http://127.0.0.1:${MOCK_PORT}`;
 const ROOT = path.join(__dirname, '..');
-const PASSWORD = process.env.PASSWORD || 'test123';
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
+const { DEFAULT_PASSWORD, DEFAULT_JWT_SECRET, createTestConfig, serverEnv } = require('./helpers/test-config');
+const PASSWORD = DEFAULT_PASSWORD;
 let passed = 0;
 let failed = 0;
 const ok = (n, c, x = '') => {
@@ -209,27 +209,33 @@ async function waitPortFree(base) {
     await sleep(100);
   }
 }
-function startServer(extra) {
-  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(PORT),
-      PASSWORD,
-      JWT_SECRET,
-      LOGIN_USERNAME: '',
-      BASE_PATH: '/',
-      FS_ROOTS: FILES,
-      PRINTER_ENABLED: '1',
-      PRINTER_INTERVAL: '600000',
-      PRINTER_HISTORY_INTERVAL: '600000',
-      PRINTER_CUPS_URL: MOCK_BASE,
-      PRINTER_CUPS_USER: 'fankangsong',
-      TERMINAL_ENABLED: '0',
-      ...extra,
+function configOverrides(printer = {}) {
+  return {
+    system: {
+      server: { port: PORT, host: '127.0.0.1', basePath: '/' },
+      auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
     },
+    apps: {
+      files: { fsRoots: [FILES] },
+      printer: {
+        enabled: true,
+        intervalMs: 600000,
+        historyIntervalMs: 600000,
+        cupsUrl: MOCK_BASE,
+        cupsUser: 'fankangsong',
+        ...printer,
+      },
+    },
+  };
+}
+function startServer(printer = {}) {
+  const tc = createTestConfig(configOverrides(printer));
+  const child = spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
+    cwd: ROOT,
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'ignore'],
   });
+  return { child, tc };
 }
 async function login() {
   const r = await fetch(`${BASE}/api/login`, {
@@ -248,13 +254,8 @@ function postPrint(H, body, raw) {
 }
 
 /* ---------------- 进程内：入参/路径/类型校验 + 纯函数 ---------------- */
-process.env.PASSWORD = process.env.PASSWORD || PASSWORD;
-process.env.JWT_SECRET = process.env.JWT_SECRET || JWT_SECRET;
-process.env.LOGIN_USERNAME = '';
-process.env.FS_ROOTS = FILES;
-process.env.PRINTER_ENABLED = 'true';
-process.env.PRINTER_CUPS_URL = MOCK_BASE;
-process.env.PRINTER_CUPS_USER = 'fankangsong';
+const unitTc = createTestConfig(configOverrides());
+process.env.WATCHDOG_HOME = unitTc.dir;
 require('tsx/cjs'); // 让 CJS 测试进程可直接 require 后端 .ts 源码
 const { printFile, buildJobAttributes } = require('../server/api/printer.ts');
 const { sniffDocumentFormat } = require('../server/api/ipp.ts');
@@ -315,7 +316,7 @@ async function unitTests() {
 
 /* ---------------- HTTP：路由/鉴权/状态码（假 CUPS 驱动 404/502/503） ---------------- */
 async function httpTests() {
-  let child = startServer({ PRINTER_ENABLED: '1' });
+  let { child, tc } = startServer();
   try {
     ok('server health', await waitHealth(BASE));
     const H = await login();
@@ -346,10 +347,11 @@ async function httpTests() {
   } finally {
     child.kill('SIGTERM');
     await waitPortFree(BASE);
+    tc.cleanup();
   }
 
   /* CUPS 断连 → 503 */
-  child = startServer({ PRINTER_ENABLED: '1', PRINTER_CUPS_URL: UNREACHABLE });
+  ({ child, tc } = startServer({ cupsUrl: UNREACHABLE }));
   try {
     ok('server-down health', await waitHealth(BASE));
     const H = await login();
@@ -359,9 +361,10 @@ async function httpTests() {
   } finally {
     child.kill('SIGTERM');
     await waitPortFree(BASE);
+    tc.cleanup();
   }
 
-  child = startServer({ PRINTER_ENABLED: '0' });
+  ({ child, tc } = startServer({ enabled: false }));
   try {
     ok('server2 health', await waitHealth(BASE));
     const H2 = await login();
@@ -369,6 +372,7 @@ async function httpTests() {
   } finally {
     child.kill('SIGTERM');
     await waitPortFree(BASE);
+    tc.cleanup();
   }
 }
 
@@ -378,6 +382,7 @@ async function httpTests() {
     await unitTests();
     await httpTests();
   } finally {
+    unitTc.cleanup();
     await new Promise((r) => mock.close(r));
     fs.rmSync(TMP, { recursive: true, force: true });
     console.log(`\n${passed} passed, ${failed} failed`);
@@ -388,6 +393,7 @@ async function httpTests() {
   try {
     mock.close();
   } catch {}
+  unitTc.cleanup();
   fs.rmSync(TMP, { recursive: true, force: true });
   process.exit(1);
 });

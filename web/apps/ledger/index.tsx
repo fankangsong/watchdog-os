@@ -22,6 +22,7 @@ import { LedgerImportTab } from './components/LedgerImportTab';
 import { LedgerDetailTab } from './components/LedgerDetailTab';
 import { LedgerReportTab } from './components/LedgerReportTab';
 import { LedgerMaintenanceTab } from './components/LedgerMaintenanceTab';
+import { LedgerSettingsWindow } from './components/LedgerSettingsWindow';
 import { APP_ID, APP_NAME, ICON, TAB_DEFS, type TabKey } from './lib';
 
 /**
@@ -41,6 +42,7 @@ export function LedgerApp({ onLogout }: { onLogout?: () => void }) {
   const [lastUpdated, setLastUpdated] = useState(0);
   const [notice, setNotice] = useState<{ text: string; isError: boolean } | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const tabRefs = useRef<Record<TabKey, HTMLButtonElement | null>>({
     transactions: null,
     reports: null,
@@ -135,7 +137,17 @@ export function LedgerApp({ onLogout }: { onLogout?: () => void }) {
       {
         id: 'ledger-menu',
         title: APP_NAME,
-        menuChildren: [aboutMenuItem, { id: 'spacer' }, quitMenuItem(APP_ID, APP_NAME, ICON)],
+        menuChildren: [
+          aboutMenuItem,
+          {
+            id: 'ledger-m-settings',
+            title: 'Settings…',
+            keyboardShortcut: '⌘,',
+            onClickFunc: () => setSettingsOpen(true),
+          },
+          { id: 'spacer' },
+          quitMenuItem(APP_ID, APP_NAME, ICON),
+        ],
       },
       {
         id: 'ledger-file',
@@ -271,6 +283,9 @@ export function LedgerApp({ onLogout }: { onLogout?: () => void }) {
           </div>
         </div>
       </ClassicyWindow>
+      {settingsOpen && (
+        <LedgerSettingsWindow onClose={() => setSettingsOpen(false)} onLogout={onLogout} />
+      )}
       {aboutWindow}
     </ClassicyApp>
   );

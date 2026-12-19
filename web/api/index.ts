@@ -29,10 +29,20 @@ function unauthorized(): Unauthorized {
   return new Unauthorized();
 }
 
+/** HTTP 非 2xx 错误：带 status 字段，便于调用方区分 403 等预期降级场景 */
+export class HttpError extends Error {
+  status: number;
+  constructor(status: number) {
+    super(`HTTP ${status}`);
+    this.name = 'HttpError';
+    this.status = status;
+  }
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
   if (r.status === 401) throw unauthorized();
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) throw new HttpError(r.status);
   return r.json() as Promise<T>;
 }
 
@@ -859,29 +869,35 @@ export const controlPrinterJob = (printer: string, jobId: string, action: Printe
     { printer, jobId, action }
   );
 
-/* ---------- Printer 连接配置（CUPS 地址/用户名只读；密码仅进程内存）---------- */
+/* ---------- Printer 连接配置（CUPS 密码持久化在 config.yaml，仅返回是否已设置）---------- */
 
 export interface PrinterConnection {
   url: string;
   user: string;
   hasPassword: boolean;
+  /** CUPS URL 非空即视为已添加 CUPS 服务器；false = 尚未配置，首次打开应用时弹出引导 */
+  configured: boolean;
 }
 
 export const fetchPrinterConnection = () => request<PrinterConnection>('./api/printer/connection');
 
-/** 提交 CUPS 密码（仅保存在服务进程内存，不落盘、不回显） */
-export const setPrinterPassword = (password: string) =>
-  printerPost<{ ok: true; hasPassword: boolean }>('./api/printer/password', { password });
-
-/** 断开 CUPS 连接：清空服务进程内存中的密码 */
-export const clearPrinterPassword = () =>
-  printerPost<{ ok: true; hasPassword: boolean }>('./api/printer/password', { password: '' });
+/** 立即探活 CUPS：同步拉取一次打印机并返回最新快照（用于添加 CUPS 服务器后验证连接） */
+export async function refreshPrinterState(): Promise<PrinterState> {
+  const r = await fetch('./api/printer/refresh', { method: 'POST' });
+  if (r.status === 401) throw unauthorized();
+  const data = (await r.json().catch(() => null)) as (PrinterState & { error?: string }) | null;
+  if (!r.ok) throw new Error(data?.error || `HTTP ${r.status}`);
+  return data as PrinterState;
+}
 
 /* ---------- Chat（Hermes 聊天代理，/api/chat/*）---------- */
 
 export interface ChatStatus {
   enabled: boolean;
   baseUrl: string;
+  needsSetup: boolean;
+  /** 缺失的必填配置字段路径（如 hermes.apiKey），供启动引导定位 */
+  missing: string[];
 }
 
 /** 发送给模型的消息（OpenAI 格式，无状态协议：每次全量重传会话历史） */
@@ -950,12 +966,21 @@ async function chatHttpError(r: Response): Promise<string> {
   const data = (await r.json().catch(() => null)) as
     | { error?: { message?: string } | string; detail?: string; message?: string }
     | null;
-  const msg =
+  const primary =
     (typeof data?.error === 'object' ? data.error.message : data?.error) ||
-    data?.detail ||
     data?.message ||
-    `HTTP ${r.status}`;
-  return msg;
+    '';
+  const detail = typeof data?.detail === 'string' ? data.detail : '';
+  if (primary && detail && primary !== detail) return `${primary}：${detail}`;
+  return primary || detail || `HTTP ${r.status}`;
+}
+
+/** Chat 域请求：非 2xx 时抛出带服务端 error/detail 的可读信息（而不是裸 HTTP 状态码） */
+async function chatRequest<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, init);
+  if (r.status === 401) throw unauthorized();
+  if (!r.ok) throw new Error(await chatHttpError(r));
+  return r.json() as Promise<T>;
 }
 
 /**
@@ -1336,13 +1361,13 @@ function adaptSessionMessages(raw: unknown): ChatHistoryBubble[] {
 
 /** 会话列表（服务端为准，按时间倒序由前端表格排序） */
 export async function fetchChatSessions(limit = 50): Promise<HermesSession[]> {
-  const raw = await request<unknown>(`./api/chat/sessions?limit=${limit}`);
+  const raw = await chatRequest<unknown>(`./api/chat/sessions?limit=${limit}`);
   return adaptSessions(raw);
 }
 
 /** 会话历史消息（原始 JSON，由调用方经 adaptSessionMessages 适配——保持独立便于测试） */
 export async function fetchChatSessionMessagesRaw(id: string): Promise<unknown> {
-  return request<unknown>(`./api/chat/sessions/${encodeURIComponent(id)}/messages?inline_images=false`);
+  return chatRequest<unknown>(`./api/chat/sessions/${encodeURIComponent(id)}/messages?inline_images=false`);
 }
 
 export async function fetchChatSessionMessages(id: string): Promise<ChatHistoryBubble[]> {
@@ -1350,7 +1375,7 @@ export async function fetchChatSessionMessages(id: string): Promise<ChatHistoryB
 }
 
 export async function deleteChatSession(id: string): Promise<void> {
-  await request<unknown>(`./api/chat/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  await chatRequest<unknown>(`./api/chat/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 /* ---------- Usage Dashboard（大模型余额/配额，/api/usage/*）---------- */
@@ -1396,6 +1421,24 @@ async function fetchUsage<T>(path: string): Promise<UsageResult<T>> {
   }
 }
 
+export type UsageProviderSource = 'config' | 'hermes-env' | 'none';
+
+export interface UsageProviderStatus {
+  configured: boolean;
+  source: UsageProviderSource;
+  baseUrl: string;
+}
+
+/** Usage Dashboard 脱敏配置状态（不含任何 key 明文） */
+export interface UsageStatus {
+  enabled: boolean;
+  providers: {
+    deepseek: UsageProviderStatus;
+    bigmodel: UsageProviderStatus;
+  };
+}
+
+export const fetchUsageStatus = () => request<UsageStatus>('./api/usage/status');
 export const fetchDeepseekUsage = () => fetchUsage<DeepseekBalance>('./api/usage/deepseek');
 export const fetchBigmodelUsage = () => fetchUsage<BigmodelBalance>('./api/usage/bigmodel');
 
@@ -1905,3 +1948,252 @@ export const browseShortcutFiles = (path?: string) =>
   shortcutsRequest<ShortcutFileList>(
     `./api/shortcuts/files${path ? `?path=${encodeURIComponent(path)}` : ''}`
   );
+
+/* ============================ 首次安装引导 Setup ============================ */
+
+export interface SetupDefaults {
+  jwtExpiresIn: number;
+  rememberExpiresIn: number;
+  cookieSecure: 'auto' | 'always' | 'never';
+}
+
+export type SetupListenerSource = 'env' | 'dotenv' | 'config' | 'default';
+
+/** 启动期监听参数（HOST / PORT / BASE_PATH，环境变量或 .env；Setup 不修改） */
+export interface SetupListener {
+  host: string;
+  port: number;
+  basePath: string;
+  source: SetupListenerSource;
+  sources?: {
+    host: SetupListenerSource;
+    port: SetupListenerSource;
+    basePath: SetupListenerSource;
+  };
+}
+
+export interface SetupStatus {
+  initialized: boolean;
+  defaults?: SetupDefaults;
+  listen?: SetupListener;
+}
+
+export interface SetupPayload {
+  password: string;
+  username: string;
+  jwtSecret: string;
+  jwtExpiresIn: number;
+  rememberExpiresIn: number;
+  cookieSecure: 'auto' | 'always' | 'never';
+  publicOrigin: string[];
+}
+
+export interface SetupCompleteResult {
+  ok: true;
+}
+
+export async function fetchSetupStatus(): Promise<SetupStatus> {
+  const r = await fetch('./api/setup/status');
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json() as Promise<SetupStatus>;
+}
+
+export class SetupError extends Error {
+  status: number;
+  field?: string;
+  constructor(message: string, status: number, field?: string) {
+    super(message);
+    this.name = 'SetupError';
+    this.status = status;
+    this.field = field;
+  }
+}
+
+export async function completeSetup(payload: SetupPayload): Promise<SetupCompleteResult> {
+  const r = await fetch('./api/setup/complete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = (await r.json().catch(() => null)) as
+    | { ok?: boolean; error?: string; field?: string }
+    | null;
+  if (!r.ok || !data?.ok) {
+    throw new SetupError(data?.error || `HTTP ${r.status}`, r.status, data?.field);
+  }
+  return { ok: true };
+}
+
+/* ======================== 应用级配置（/api/config/apps/:app） ======================== */
+
+export type ConfigAppKey =
+  | 'monitor'
+  | 'files'
+  | 'editor'
+  | 'converter'
+  | 'printer'
+  | 'ledger'
+  | 'terminal'
+  | 'shortcuts'
+  | 'chat';
+
+export type DeepPartial<T> = {
+  [K in keyof T]?: T[K] extends Array<infer U> ? U[] : T[K] extends object ? DeepPartial<T[K]> : T[K];
+};
+
+export interface MonitorAppConfig {
+  diskMounts: string[];
+  collectIntervalMs: number;
+  dockerIntervalMs: number;
+  processIntervalMs: number;
+  processTopN: number;
+}
+
+export interface FilesAppConfig {
+  fsRoots: string[];
+  archive: { tarPath: string; unzipPath: string; zipPath: string };
+}
+
+export interface EditorAppConfig {
+  drafts: { dir: string; maxEntries: number; retentionDays: number };
+}
+
+export interface ConverterAppConfig {
+  bin: string;
+  timeoutMs: number;
+}
+
+export interface PrinterAppConfig {
+  enabled: boolean;
+  intervalMs: number;
+  historyLimit: number;
+  historyIntervalMs: number;
+  cupsUrl: string;
+  cupsUser: string;
+  /** 仅用于 PUT 写入；GET 响应不返回明文，由 secrets.cupsPassword 表示是否已设置 */
+  cupsPassword?: string;
+  /** 由 Printer 管理的打印机名称列表；null = 管理 CUPS 上全部打印机 */
+  printers: string[] | null;
+  cupsTimeoutMs: number;
+  cupsInsecureTls: boolean;
+}
+
+export interface LedgerAppConfig {
+  enabled: boolean;
+  dbPath: string;
+  maxImportBytes: number;
+  busyTimeoutMs: number;
+  backupDir: string;
+  backupKeep: number;
+  maxBackupBytes: number;
+  autoBackupOnImport: boolean;
+}
+
+export interface TerminalAppConfig {
+  enabled: boolean;
+  backend: 'auto' | 'ttyd' | 'native';
+  ttydPath: string;
+  ttydPort: number;
+  ttydArgs: string[];
+  cwd: string;
+  wsl: boolean;
+}
+
+export interface ShortcutsAppConfig {
+  enabled: boolean;
+  dir: string;
+  roots: string[];
+  historyLimit: number;
+  logMaxBytes: number;
+  maxActive: number;
+  stopGraceMs: number;
+  gitSafeDirectory: string;
+}
+
+export interface ChatAppConfig {
+  hermes: {
+    enabled: boolean;
+    baseUrl: string;
+    apiKey?: string;
+    apiServerKey?: string;
+    model: string;
+    timeoutMs: number;
+    skillsSnapshot: string;
+  };
+  usage: {
+    enabled: boolean;
+    deepseekKey?: string;
+    deepseekBaseUrl: string;
+    zaiKey?: string;
+    zaiBaseUrl: string;
+    envFile: string;
+    timeoutMs: number;
+  };
+}
+
+export interface AppConfigMap {
+  monitor: MonitorAppConfig;
+  files: FilesAppConfig;
+  editor: EditorAppConfig;
+  converter: ConverterAppConfig;
+  printer: PrinterAppConfig;
+  ledger: LedgerAppConfig;
+  terminal: TerminalAppConfig;
+  shortcuts: ShortcutsAppConfig;
+  chat: ChatAppConfig;
+}
+
+export interface AppConfigResponse<T = Record<string, unknown>> {
+  app: ConfigAppKey;
+  config: T;
+  secrets: Record<string, boolean>;
+  configPath: string;
+  restartFields: string[];
+}
+
+export interface SaveAppConfigResponse<T = Record<string, unknown>> {
+  ok: true;
+  app: ConfigAppKey;
+  config: T;
+  secrets: Record<string, boolean>;
+  restartRequired: boolean;
+  restartFields: string[];
+}
+
+export class AppConfigError extends Error {
+  status: number;
+  field?: string;
+  constructor(message: string, status: number, field?: string) {
+    super(message);
+    this.name = 'AppConfigError';
+    this.status = status;
+    this.field = field;
+  }
+}
+
+async function appConfigRequest<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, init);
+  if (r.status === 401) throw unauthorized();
+  const data = (await r.json().catch(() => null)) as
+    | (T & { error?: string; field?: string })
+    | null;
+  if (!r.ok) throw new AppConfigError(data?.error || `HTTP ${r.status}`, r.status, data?.field);
+  return data as T;
+}
+
+export function fetchAppConfig<K extends ConfigAppKey>(
+  app: K
+): Promise<AppConfigResponse<AppConfigMap[K]>> {
+  return appConfigRequest<AppConfigResponse<AppConfigMap[K]>>(`./api/config/apps/${app}`);
+}
+
+export function saveAppConfig<K extends ConfigAppKey>(
+  app: K,
+  patch: DeepPartial<AppConfigMap[K]> | Record<string, unknown>
+): Promise<SaveAppConfigResponse<AppConfigMap[K]>> {
+  return appConfigRequest<SaveAppConfigResponse<AppConfigMap[K]>>(`./api/config/apps/${app}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+}

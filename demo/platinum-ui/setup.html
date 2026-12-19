@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup Assistant — Platinum UI</title>
+<link rel="stylesheet" href="platinum/tokens.css">
+<link rel="stylesheet" href="platinum/chrome.css">
+<link rel="stylesheet" href="platinum/scrollbar.css">
+<link rel="stylesheet" href="platinum/controls.css">
+<link rel="stylesheet" href="platinum/checkbox.css">
+<link rel="stylesheet" href="platinum/popup.css">
+<link rel="stylesheet" href="css/demo.css">
+<link rel="stylesheet" href="css/setup.css">
+</head>
+<body class="setup-desk">
+
+<!-- 固定 580×500 向导窗口：无状态栏、无 grow box、无缩放/折叠盒；强制流程无关闭盒。 -->
+<div class="window setup-win" id="setup-win" role="dialog" aria-modal="false" aria-labelledby="setup-title">
+  <div class="titlebar">
+    <div class="stripe"></div>
+    <div class="title" id="setup-title">WatchDog OS Setup</div>
+    <div class="stripe"></div>
+  </div>
+  <div class="win-frame setup-frame">
+    <div class="setup-head">
+      <img src="../../web/assets/icons/watchdog.svg" width="32" height="32" alt="">
+      <div class="setup-head-txt">
+        <h1>Setup Assistant</h1>
+        <div class="setup-sub">Set the values WatchDog OS needs for its first run.</div>
+        <div class="setup-count" data-role="count"></div>
+      </div>
+    </div>
+
+    <div class="setup-main">
+      <nav class="setup-steps" aria-label="Setup steps">
+        <ol data-role="steps"></ol>
+      </nav>
+
+      <div class="setup-right">
+        <div class="setup-pages">
+
+          <!-- 1 Start -->
+          <section class="setup-page" data-step="start" aria-labelledby="setup-lead-start">
+            <div class="setup-lead" id="setup-lead-start">Set up WatchDog OS for its first run.</div>
+            <p class="setup-copy">WatchDog OS keeps its settings in <span class="mono">~/.watchdog-os/config.yaml</span>. This assistant collects the few <b>system</b> values the server needs and writes them for you.</p>
+            <div class="setup-facts">
+              <div class="setup-fact"><b>Required</b><span>Access password and a JWT signing secret.</span></div>
+              <div class="setup-fact"><b>Server</b><span>Port, listen address and base path.</span></div>
+              <div class="setup-fact"><b>Apps</b><span>Start with defaults; change later in each app's Settings.</span></div>
+            </div>
+          </section>
+
+          <!-- 2 Account -->
+          <section class="setup-page" data-step="account" hidden>
+            <div class="setup-lead">Choose how you will sign in.</div>
+            <p class="setup-copy">The access password is required. The user name is optional — leave it empty to sign in with the password alone.</p>
+            <div class="setup-fields">
+              <label class="field">
+                <span>Password <i class="tag-note req">Required</i></span>
+                <input type="password" id="setup-password" autocomplete="new-password" spellcheck="false" aria-describedby="setup-note">
+              </label>
+              <label class="field">
+                <span>User Name <i class="tag-note opt">Optional</i></span>
+                <input type="text" id="setup-username" autocomplete="username" spellcheck="false" placeholder="e.g. ops — leave empty for password only" aria-describedby="setup-note">
+              </label>
+            </div>
+          </section>
+
+          <!-- 3 Security -->
+          <section class="setup-page" data-step="security" hidden>
+            <div class="setup-lead">Generate the JWT signing secret.</div>
+            <p class="setup-copy">Every session cookie is signed with <span class="mono">jwtSecret</span>, at least 32 bytes.</p>
+            <div class="setup-fields">
+              <div class="field">
+                <label for="setup-jwt">JWT Secret <i class="tag-note req">Required</i></label>
+                <div class="setup-inline">
+                  <input type="text" id="setup-jwt" class="mono" autocomplete="off" spellcheck="false" aria-describedby="setup-jwt-state setup-note">
+                  <button class="ghost" type="button" data-act="generate">Generate</button>
+                </div>
+                <span class="setup-state" id="setup-jwt-state">Not set — generate one or paste your own.</span>
+              </div>
+            </div>
+            <div class="setup-group">
+              <div class="setup-grid">
+                <label class="field"><span>Token lifetime</span>
+                  <span class="popup"><select id="setup-jwt-exp" aria-label="Token lifetime">
+                    <option value="3600">1 hour</option>
+                    <option value="43200">12 hours</option>
+                    <option value="86400" selected>1 day</option>
+                    <option value="604800">7 days</option>
+                  </select><span class="well"><i><b></b></i></span></span>
+                </label>
+                <label class="field"><span>Remember me</span>
+                  <span class="popup"><select id="setup-remember-exp" aria-label="Remembered token lifetime">
+                    <option value="86400">1 day</option>
+                    <option value="604800" selected>7 days</option>
+                    <option value="2592000">30 days</option>
+                  </select><span class="well"><i><b></b></i></span></span>
+                </label>
+                <label class="field"><span>Cookie Secure</span>
+                  <span class="popup"><select id="setup-cookie-secure" aria-label="Cookie Secure policy">
+                    <option value="auto" selected>auto</option>
+                    <option value="always">always</option>
+                    <option value="never">never</option>
+                  </select><span class="well"><i><b></b></i></span></span>
+                </label>
+              </div>
+              <label class="field">
+                <span>Public Origins <i class="tag-note opt">Optional · comma separated</i></span>
+                <input type="text" id="setup-origins" class="mono" spellcheck="false" placeholder="https://panel.example.com" aria-describedby="setup-note">
+              </label>
+            </div>
+          </section>
+
+          <!-- 4 Server -->
+          <section class="setup-page" data-step="server" hidden>
+            <div class="setup-lead">Choose where the panel listens.</div>
+            <p class="setup-copy">These values are written to <span class="mono">config.yaml</span>. Leave a field empty to use the default.</p>
+            <div class="setup-fields">
+              <div class="setup-grid">
+                <label class="field"><span>Port</span>
+                  <input type="text" id="setup-port" inputmode="numeric" value="3000" spellcheck="false" aria-describedby="setup-note">
+                </label>
+                <label class="field"><span>Listen address</span>
+                  <input type="text" id="setup-host" value="0.0.0.0" spellcheck="false" aria-describedby="setup-note">
+                </label>
+              </div>
+              <label class="field"><span>Base path</span>
+                <input type="text" id="setup-base" class="mono" value="/" spellcheck="false" placeholder="/ or /tkp" aria-describedby="setup-note">
+              </label>
+            </div>
+          </section>
+
+          <!-- 5 Review -->
+          <section class="setup-page" data-step="review" hidden>
+            <div class="setup-lead">Review and write config.yaml</div>
+            <p class="setup-copy">These values will be written to <span class="mono">~/.watchdog-os/config.yaml</span>. Nothing is saved until you press <b>Write Config</b>.</p>
+            <div class="setup-review" data-role="review"></div>
+            <div class="setup-preview-label">config.yaml preview (system section)</div>
+            <pre class="setup-preview" data-role="preview" tabindex="0" aria-label="config.yaml preview"></pre>
+          </section>
+
+          <!-- 写入完成 -->
+          <section class="setup-page" data-step="done" hidden>
+            <div class="setup-lead">Setup complete.</div>
+            <p class="setup-copy"><span class="mono">~/.watchdog-os/config.yaml</span> has been written with your system settings and default app settings. You can sign in now with the password you set.</p>
+            <p class="setup-copy">Personalize apps later from each app's <b>Settings…</b> menu.</p>
+          </section>
+
+          <!-- 监听参数变更：需重启 -->
+          <section class="setup-page" data-step="restart" hidden>
+            <div class="setup-lead">Restart required.</div>
+            <p class="setup-copy">Your configuration was saved, but the new server settings do not match the current listener. Restart WatchDog OS, then reload this page to sign in.</p>
+            <code class="setup-code" data-role="listen"></code>
+          </section>
+
+        </div>
+        <div class="setup-note" id="setup-note" data-role="note" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <div class="setup-btnrow">
+      <button class="ghost setup-back" type="button" data-act="back">Go Back</button>
+      <button class="ghost default" type="button" data-act="next">Continue</button>
+    </div>
+  </div>
+</div>
+
+<!-- 完成/重启提示后的窗口占位（静态 demo 用来重开，真实应用会进入登录页或等待重启）。 -->
+<div class="setup-away" id="setup-away" hidden>
+  <img src="../../web/assets/icons/watchdog.svg" width="32" height="32" alt="">
+  <div class="setup-away-txt">
+    <b data-role="away-title">Setup complete</b>
+    <span data-role="away-msg"></span>
+  </div>
+  <button class="ghost default" type="button" data-act="reopen">Reopen Setup</button>
+</div>
+
+<div class="setup-demo">
+  <label class="check"><input type="checkbox" data-role="night"> Night Desk</label>
+  <button class="ghost sm" type="button" data-act="reset">Reset Demo</button>
+  <span class="setup-demo-hint">Static demo — nothing is written to disk.</span>
+</div>
+
+<script src="js/setup.js"></script>
+</body>
+</html>

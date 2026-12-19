@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PrinterInfo, PrinterJob, PrinterState } from '../../../api';
 import {
+  deleteKey,
   isTestPageJob,
   resumeKey,
   type ActionFeedback,
@@ -276,6 +277,8 @@ export function PrinterList({
   testResult,
   onTestPage,
   onResume,
+  onDeletePrinter,
+  onOpenCups,
   busy,
   activeKey,
   feedback,
@@ -288,13 +291,23 @@ export function PrinterList({
   testResult: TestPageResult | null;
   onTestPage: (name: string) => void;
   onResume: (name: string) => void;
+  onDeletePrinter: (name: string) => void;
+  onOpenCups: () => void;
   busy: boolean;
   activeKey: string | null;
   feedback: ActionFeedback | null;
 }) {
-  if (!state) return <p className="ptp-empty">{error || 'Loading…'}</p>;
-  if (!state.available) return <p className="ptp-empty">{state.error || 'CUPS Unavailable'}</p>;
-  if (state.printers.length === 0) return <p className="ptp-empty">No Printers Found</p>;
+  const emptyWithCups = (message: string) => (
+    <div className="ptp-empty">
+      <span>{message}</span>
+      <button type="button" className="ptp-btn" onClick={onOpenCups}>
+        Add CUPS Server…
+      </button>
+    </div>
+  );
+  if (!state) return error ? emptyWithCups(error) : <p className="ptp-empty">Loading…</p>;
+  if (!state.available) return emptyWithCups(state.error || 'CUPS Unavailable');
+  if (state.printers.length === 0) return emptyWithCups('No Printers Found');
   const allJobs = state.activeJobs || [];
   return (
     <div className="ptp-list">
@@ -302,6 +315,7 @@ export function PrinterList({
         // 已停止（Disable-Printer）或拒收新任务都视为暂停，提供一键恢复
         const paused = p.state === 'stopped' || !p.accepting;
         const rk = resumeKey(p.name);
+        const dk = deleteKey(p.name);
         const conn = connectionStatus(p);
         const work = workStatus(
           p,
@@ -372,11 +386,20 @@ export function PrinterList({
                   {activeKey === rk ? 'Resuming…' : 'Resume Printing'}
                 </button>
               )}
+              <button
+                type="button"
+                className="ptp-btn"
+                disabled={busy}
+                title="Remove This Printer From WatchDog Printer Management (Keeps It In CUPS)"
+                onClick={() => onDeletePrinter(p.name)}
+              >
+                {activeKey === dk ? 'Removing…' : 'Delete…'}
+              </button>
             </div>
             {testResult && testResult.printer === p.name && (
               <div className={`ptp-feedback ${testResult.ok ? 'ok' : 'bad'}`}>{testResult.text}</div>
             )}
-            {feedback && feedback.key === rk && (
+            {feedback && (feedback.key === rk || feedback.key === dk) && (
               <div className={`ptp-feedback ${feedback.ok ? 'ok' : 'bad'}`}>{feedback.text}</div>
             )}
           </div>

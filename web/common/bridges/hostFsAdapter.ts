@@ -31,13 +31,15 @@ import type {
 } from '@classicy/classicy';
 import { dispatch, useClassicyFileSystem, useAppManager } from '@classicy/classicy';
 import { useEffect, useState } from 'react';
-import { fsDelete, fsList, fsMkdir, fsWrite } from '../../api';
+import { fsDelete, fsList, fsMkdir, fsWrite, HttpError } from '../../api';
 
 /** 卷名（桌面磁盘图标名 + classicy 路径首段）。classicy 以冒号分段，不能含冒号 */
 const VOLUME_NAME = 'Macintosh HD';
 
-/** 拉取深度：1=只列 FS_ROOTS 根的内容，2=再深一层……整树会持久化进 localStorage，勿设过大 */
-const SEED_DEPTH = 2;
+/** 拉取深度：1=只列 FS_ROOTS 根的内容，2=再深一层……整树会持久化进 localStorage，勿设过大。
+ *  保持 1：根下子目录交给惰性水合（hydrateDir）按需拉取，登录时不预扫整个盘符——
+ *  否则会请求 D:\Config.Msi 等受保护目录并收到 403。 */
+const SEED_DEPTH = 1;
 
 /** classicy 段名不能含分隔符/Windows 非法字符（盘符 'D:\' → 'D'） */
 function safeSegment(name: string): string {
@@ -81,7 +83,10 @@ async function listDir(
   try {
     ({ entries } = await fsList(hostPath));
   } catch (e) {
-    console.warn(`[hostFsAdapter] listDir failed for ${hostPath}; leaving empty`, e);
+    // 403（受保护目录无读取权限 / 越界）按预期降级为空壳，不输出错误堆栈；其余失败才告警
+    if (!(e instanceof HttpError && e.status === 403)) {
+      console.warn(`[hostFsAdapter] listDir failed for ${hostPath}; leaving empty`, e);
+    }
     return {};
   }
   const out: Record<string, ClassicyFileSystemEntry> = {};

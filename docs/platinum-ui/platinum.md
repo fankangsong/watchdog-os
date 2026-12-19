@@ -66,6 +66,7 @@
 | `chat.html` | ChatApp 行为复刻（仅功能，数据为页面内示例）：服务端会话列表与新建/删除确认、流式回复与推理/工具时间线、切换会话不中断的后台运行、思考计时与停止、`/` 技能补全、模型/思考级别菜单、token 统计、用量 Dashboard；Demo 菜单可切换离线、失败与夜间等静态页无法自然到达的状态 |
 | `terminal.html` | Platinum 终端窗口：12px 等宽屏幕与示例 shell、agent 会话栏、OSC 式窗口副标题、tmux 手指拖动转滚轮、手机按键行、断链时的暂存行、放置高亮环、超宽状态行 glide、grow box 与夜间桌面；Demo 菜单切换静态页无法自然到达的状态 |
 | `window.html` | 窗口布局标本（Field Notes）：左侧分组侧栏（Library / Notebooks / Tags，22px 行高与计数）、顶部工具栏（带文字按钮、List/Cards 分段、排序弹出菜单、搜索框、面板开关与夜间勾选）、中间列表/卡片画布、右侧 Inspector 扩展栏（可编辑标题/笔记本/标签/星标及 Details 凹槽）与底部 15px 状态栏；分栏可拖拽或双击复位，窄屏收缩为遮罩面板 |
+| `setup.html` | WatchDog OS 首次运行配置引导（Setup Assistant）：580 × 500 固定窗口、无状态栏与 grow box；左侧 132px 步骤栏（绿勾 / 6px 圆点加粗 / `#777`）、右侧 5 个步骤页（Start / Account / Security / Server / Review，无 Modules），收集 `config.yaml` 的 `system` 配置（访问密码、jwtSecret、会话/监听参数、publicOrigin）；校验拒绝态、Generate 密钥、Review 汇总与脱敏后的 `system` YAML 预览（password 显示 `********`、jwtSecret 仅露首尾，附 `# apps: defaults initialized automatically` 说明）、Write Config 后的完成说明或 Restart required 页；强制流程无 Cancel/关闭盒、Step x of y 窄屏步数计数与夜间桌面 |
 
 ---
 

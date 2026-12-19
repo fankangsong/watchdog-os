@@ -5,15 +5,23 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { createTestConfig, serverEnv, DEFAULT_PASSWORD, DEFAULT_JWT_SECRET } = require('./helpers/test-config');
 
 const PORT = 3213;
 const BASE = `http://127.0.0.1:${PORT}`;
 const TMP = path.join(os.tmpdir(), 'srv-fs-test-' + Date.now());
 /* 项目根：入口脚本与子进程 cwd 都必须指向它（config.js 的 diskMounts 缺省值取自 process.cwd()） */
 const ROOT = path.join(__dirname, '..');
-const PASSWORD = process.env.PASSWORD || 'test123';
-/* JWT 签名密钥为必配项（≥32 字节），自起服务时必须注入，否则服务端 fail-fast 退出 */
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
+const PASSWORD = DEFAULT_PASSWORD;
+/* 临时 WATCHDOG_HOME 配置（含访问密码与 ≥32 字节 JWT 密钥）；fsRoots 限定到临时目录，
+   让「越权路径 403」在 Windows / POSIX 上都可稳定触发。 */
+const tc = createTestConfig({
+  system: {
+    server: { port: PORT, host: '127.0.0.1', basePath: '/' },
+    auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
+  },
+  apps: { files: { fsRoots: [TMP] } },
+});
 
 let passed = 0;
 let failed = 0;
@@ -40,16 +48,8 @@ async function waitHealth() {
 
 (async () => {
   const child = spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
-    // FS_ROOTS 限定到临时目录：让「越权路径 403」在 Windows / POSIX 上都可稳定触发
     cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(PORT),
-      PASSWORD,
-      JWT_SECRET,
-      FS_ROOTS: TMP,
-      BASE_PATH: '/',
-    },
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   try {
@@ -379,6 +379,7 @@ async function waitHealth() {
     fs.rmSync(TMP, { recursive: true, force: true });
   } finally {
     child.kill('SIGTERM');
+    tc.cleanup();
   }
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

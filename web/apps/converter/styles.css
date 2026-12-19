@@ -516,6 +516,20 @@
 .pt-conv-status-right { flex: none; color: var(--ptc-muted); }
 .pt-conv-status-err { color: var(--ptc-err); }
 
+/* ---- 设置窗口内容（外壳与控件由 Classicy 负责） ---- */
+.pt-conv-set {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: var(--window-padding-size);
+}
+.pt-conv-set-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: var(--control-padding);
+}
+
 /* ---- 帮助窗口内容 ---- */
 .pt-conv-help {
   box-sizing: border-box;

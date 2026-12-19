@@ -3,7 +3,7 @@
  * 系统探针监控服务（零依赖 Node.js）—— 瘦入口
  *
  * 功能（实现按模块拆分在同级目录下，本文件只负责组装与生命周期）：
- *  - config.js        配置加载（.env，唯一配置来源）
+ *  - config.ts        配置加载（~/.watchdog-os/config.yaml，唯一配置来源）
  *  - lib/http.js      HTTP 基础工具
  *  - lib/auth.js      JWT 鉴权
  *  - api/metrics.js   指标采集（MonitorApp）
@@ -16,19 +16,19 @@
  *  - router.js        API 路由分发与 WS 升级处理
  *
  * 启动：pnpm dev（tsx 直跑本 TS 源码）；生产先 pnpm build 再 pnpm start（跑 dist/server/index.js）
- * 配置：项目根目录的 .env（唯一来源，同名环境变量优先）
+ * 配置：~/.watchdog-os/config.yaml（唯一来源，首次启动由 Setup Assistant 生成）
  */
 'use strict';
 
 import * as http from 'http';
-import { cfg, BASE } from './config';
+import {
+  cfg, BASE, getConfigFilePath, isSetupBlocked, isSetupMode, getListenerInfo,
+} from './config';
 import { send } from './lib/http';
-import { state, startCollectTimers } from './api/metrics';
-import { startPrinterTimer, startPrinterHistoryTimer } from './api/printer';
-import { startTerminal, stopTerminal, cleanupSync as terminalCleanupSync } from './api/terminal';
-import { startDrafts } from './api/drafts';
+import { stopTerminal, cleanupSync as terminalCleanupSync } from './api/terminal';
 import { stopArchiveJob, cleanupSync as archiveCleanupSync } from './api/archive';
-import { recoverRuns, stopForegroundShortcutsSync } from './lib/shortcutsRunner';
+import { stopForegroundShortcutsSync } from './lib/shortcutsRunner';
+import { startBackgroundServices } from './runtime';
 import { route, handleUpgrade } from './router';
 import type { Req, Res } from './types';
 
@@ -65,32 +65,18 @@ server.on('error', (e) => {
 });
 
 server.listen(cfg.port, cfg.host, () => {
+  const listenInfo = getListenerInfo();
   console.log(`[sysprobe] listening on http://${cfg.host}:${cfg.port}${BASE === '/' ? '/' : BASE}`);
-  console.log(`[sysprobe] basePath=${BASE}  鉴权已启用（密码来自 .env）`);
+  console.log(
+    `[sysprobe] basePath=${BASE}  listener=${listenInfo.source}  mode=${isSetupMode() ? 'Setup' : 'Running'}  ` +
+      `config=${getConfigFilePath()}`
+  );
 });
 
-/* 后台采集：指标 / 打印机 / 终端 ttyd 子进程（失败自动退避重试）。
-   全部置于 listen 之后，与 HTTP 服务解耦：任一后台模块启动异常只影响自身功能，
-   不得阻止监听或波及其他接口（终端不可用时 /api/terminal/* 返回 503，其余接口照常）。 */
-startCollectTimers();
-startPrinterTimer(state);
-startPrinterHistoryTimer();
-// 编辑器草稿：建目录 + 清理残留临时文件 / 过期 / 超条数；失败只 warn（编辑器保存照常）
-startDrafts().catch((e: unknown) => {
-  console.warn('[warn] 草稿目录初始化失败（不影响编辑器保存）:', errField(e, 'message'));
-});
-// ttyd 再延后一个 tick 并包 try/catch：即使 spawn 同步抛错也只记 warn，不影响已开始的监听
-setImmediate(() => {
-  try {
-    startTerminal();
-  } catch (e) {
-    console.warn('[warn] ttyd 启动异常，终端暂不可用（不影响其他接口）:', errField(e, 'message'));
-  }
-  // 快捷指令恢复：前台遗留任务清理，后台任务继续跑；失败只 warn，不影响其他接口
-  recoverRuns().catch((e: unknown) => {
-    console.warn('[warn] 快捷指令运行恢复失败（不影响其他接口）:', errField(e, 'message'));
-  });
-});
+/* 后台采集：指标 / 打印机 / 终端子进程（失败自动退避重试）。
+   Setup Mode 不启动；引导完成后由 setup API 调用 startBackgroundServices()（无需重启）。
+   全部置于 listen 之后，与 HTTP 服务解耦：任一后台模块启动异常只影响自身功能。 */
+if (!isSetupBlocked()) startBackgroundServices();
 
 /* 进程级兜底：后台路径（采集定时器 / ttyd 子进程 / runner / 代理回调）的未捕获异常
    不得打翻整个服务——否则一次异步崩溃就会让所有接口一起失联（反代侧呈现为整片 5xx）。

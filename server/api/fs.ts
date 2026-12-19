@@ -12,6 +12,7 @@ import type { Stats } from 'node:fs';
 import path from 'node:path';
 import { readBody, send } from '../lib/http';
 import { loadUserData, saveUserData } from '../lib/userdata';
+import { getFsRoots } from '../config';
 import type { Req, Res, JsonObject } from '../types';
 
 /** 前端预览能力标记：image 内联图 / markdown 渲染 / text 编辑器 / pdf 内建 viewer / docx 前端渲染 / none 仅下载 */
@@ -44,30 +45,11 @@ export interface FsRouteResult {
   content?: string;
 }
 
-/* 允许浏览的根目录：默认 Windows 列出项目所在盘符与 C 盘，POSIX 为根目录；
-   可用环境变量 FS_ROOTS 覆盖（按 path.delimiter 分隔，如 "C:\;D:\" 或 "/data:/home"）。 */
-const FS_ROOTS: string[] = (() => {
-  const raw = process.env.FS_ROOTS;
-  const list = (raw
-    ? raw.split(path.delimiter)
-    : process.platform === 'win32'
-      ? [process.cwd().slice(0, 3), 'C:\\']
-      : ['/']
-  )
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((r) => path.resolve(r));
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const r of list) {
-    const key = process.platform === 'win32' ? r.toLowerCase() : r;
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push(r);
-    }
-  }
-  return out;
-})();
+/* 允许浏览的根目录：来自 config.yaml 的 apps.files.fsRoots（空 = 平台默认），每次请求动态读取，
+   因此 Settings 中修改后立即生效。 */
+function fsRoots(): string[] {
+  return getFsRoots();
+}
 
 const FS_MAX_TEXT = 2 * 1024 * 1024;    // 文本读取/保存上限 2MB
 const FS_MAX_UPLOAD = 50 * 1024 * 1024; // 上传单文件上限 50MB
@@ -118,7 +100,7 @@ function fsResolveRaw(raw: unknown): string | null {
 /** 校验绝对路径位于允许的根之内（Windows 根比较不区分大小写） */
 function fsAllowed(abs: string): boolean {
   const norm = process.platform === 'win32' ? abs.toLowerCase() : abs;
-  return FS_ROOTS.some((root) => {
+  return fsRoots().some((root) => {
     const r = process.platform === 'win32' ? root.toLowerCase() : root;
     if (r === '/' || r === path.sep) return norm.startsWith('/');
     const rr = r.endsWith(path.sep) ? r : r + path.sep;
@@ -129,7 +111,7 @@ function fsAllowed(abs: string): boolean {
 /** 判断路径是否为允许根目录本身（根目录不可删除/重命名） */
 function fsIsRoot(abs: string): boolean {
   const norm = process.platform === 'win32' ? abs.toLowerCase() : abs;
-  return FS_ROOTS.some((root) => (process.platform === 'win32' ? root.toLowerCase() : root) === norm);
+  return fsRoots().some((root) => (process.platform === 'win32' ? root.toLowerCase() : root) === norm);
 }
 
 /** Unix 风格权限串，如 rwxr-xr-x */
@@ -334,7 +316,8 @@ async function fsRoute(req: Req, res: Res, p: string, url: URL): Promise<void> {
     if (p === '/api/fs/list' && method === 'GET') {
       const raw = q.get('path');
       if (!raw || !raw.trim()) {
-        const entries: FsEntry[] = FS_ROOTS.map((r) => ({
+        const roots = fsRoots();
+        const entries: FsEntry[] = roots.map((r) => ({
           name: process.platform === 'win32' ? r : '根目录',
           path: r,
           type: 'dir',
@@ -343,7 +326,7 @@ async function fsRoute(req: Req, res: Res, p: string, url: URL): Promise<void> {
           mode: '',
           previewable: 'none',
         }));
-        return send(res, 200, { path: '', roots: FS_ROOTS, entries });
+        return send(res, 200, { path: '', roots, entries });
       }
       const abs = fsResolve(raw);
       if (!abs || !fsAllowed(abs)) return send(res, 403, { error: 'Path is outside the allowed roots' });
@@ -359,7 +342,7 @@ async function fsRoute(req: Req, res: Res, p: string, url: URL): Promise<void> {
         if (st2) entries.push(fsEntryFromStat(abs, it.name, st2));
       }
       fsSortEntries(entries);
-      return send(res, 200, { path: abs, roots: FS_ROOTS, entries });
+      return send(res, 200, { path: abs, roots: fsRoots(), entries });
     }
 
     /* GET /api/fs/read：读文本（2MB 上限 + NUL 二进制嗅探） */
@@ -548,6 +531,6 @@ async function fsRoute(req: Req, res: Res, p: string, url: URL): Promise<void> {
 }
 
 // fsResolve / fsAllowed 同时供打印接口使用：文件打印与文件浏览必须是同一套
-// 路径解析 + FS_ROOTS 白名单，避免在打印链路上出现第二条可绕过校验的路径。
+// 路径解析 + apps.files.fsRoots 白名单，避免在打印链路上出现第二条可绕过校验的路径。
 // 归档接口（archive.js）复用同一套校验与命名工具，不再复制第二份白名单逻辑。
-export { fsRoute, FS_ROOTS, fsResolve, fsResolveRaw, fsAllowed, fsIsRoot, fsSafeName, fsFreeNumbered };
+export { fsRoute, fsRoots, fsResolve, fsResolveRaw, fsAllowed, fsIsRoot, fsSafeName, fsFreeNumbered };

@@ -746,6 +746,57 @@
   .wd-chat-ui .chat-popup-btn { font-size: var(--wd-tertiary); padding-left: 6px; padding-right: 6px; }
 }
 
+/* ---------- Chat Settings window ---------- */
+.pt-chat-settings-form {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+.pt-chat-settings-form .pt-settings-error { overflow-wrap: anywhere; }
+.pt-chat-settings-secret-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.pt-chat-settings-state {
+  padding: var(--window-padding-size);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  color: var(--color-system-06);
+}
+
+/* ---------- Chat onboarding / Usage inline setup ---------- */
+.pt-chat-onboarding .pt-chat-onboarding-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.pt-chat-onboarding-lead {
+  font-weight: bold;
+  color: var(--color-black);
+}
+.wd-usage-setup {
+  overflow: auto;
+}
+.wd-usage-setup-form {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+}
+.wd-usage-setup-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.wd-usage-setup-lead {
+  font-weight: bold;
+}
+
 /* 动效在 reduced-motion 下静止；光标、呼吸灯与理发店条纹只是状态提示。 */
 @media (prefers-reduced-motion: reduce) {
   .wd-chat-ui .wd-chat-run-dot,

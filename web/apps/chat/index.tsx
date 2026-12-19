@@ -19,6 +19,7 @@ import {
   fetchChatStatus,
   fetchBigmodelUsage,
   fetchDeepseekUsage,
+  fetchUsageStatus,
   HERMES_REASONING_EFFORTS,
   streamChat,
   Unauthorized,
@@ -53,7 +54,11 @@ import {
   reconcileRun,
 } from './lib';
 import { ToolTimeline } from './components/ToolTimeline';
+import { useAppOpen } from '../../common/hooks/useAppOpen';
 import { UsageDeepseekCard, UsageBigmodelCard } from './components/UsageCards';
+import { ChatSettingsWindow } from './components/ChatSettingsWindow';
+import { ChatOnboardingWindow } from './components/ChatOnboardingWindow';
+import { UsageSetupPanel } from './components/UsageSetupPanel';
 
 /* marked+DOMPurify 只在渲染 AI 回复时下载，不压进桌面首屏入口 chunk。 */
 const MarkdownPreview = lazy(() =>
@@ -89,7 +94,9 @@ function ChatAvatar({ role }: { role: ChatBubble['role'] }) {
  * 会话列表/历史以 hermes 服务端 Sessions API 为准，本地不做持久化。
  */
 export function ChatApp({ onLogout }: { onLogout?: () => void }) {
-  const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+  // 仅在本应用启动期间检查配置/拉取数据：未启动时不请求、不弹引导窗口
+  const open = useAppOpen(APP_ID);
+  const [state, setState] = useState<'loading' | 'setup' | 'ready' | 'unavailable'>('loading');
   const [detail, setDetail] = useState('');
   // 服务端会话（列表窗口数据源）与加载态
   const [serverSessions, setServerSessions] = useState<HermesSession[]>([]);
@@ -158,6 +165,9 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   const [thinkSec, setThinkSec] = useState(0);
   // 用量 Dashboard：窗口条件渲染 + 各卡片各自三态（互不影响）
   const [usageOpen, setUsageOpen] = useState(false);
+  const [usagePanelOpen, setUsagePanelOpen] = useState(false);
+  // Chat Settings 窗口：仅由应用菜单打开，首次打开应用不自动弹出
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [dsUsage, setDsUsage] = useState<UsageCard<DeepseekBalance>>({ status: 'loading' });
   const [bmUsage, setBmUsage] = useState<UsageCard<BigmodelBalance>>({ status: 'loading' });
   const [usageAt, setUsageAt] = useState(0);
@@ -258,7 +268,10 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     setState('loading');
     try {
       const s = await fetchChatStatus();
-      if (s.enabled) {
+      if (s.needsSetup) {
+        setState('setup');
+        setDetail('');
+      } else if (s.enabled) {
         setState('ready');
         setDetail('');
       } else {
@@ -275,9 +288,18 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     }
   }, [handleLogout]);
 
+  // 应用启动（open=true）时才检查 Hermes 配置并在缺失时弹出引导；退出应用后复位状态
   useEffect(() => {
-    loadStatus();
-  }, [loadStatus]);
+    if (!open) {
+      setState('loading');
+      setDetail('');
+      setSettingsOpen(false);
+      setUsageOpen(false);
+      setUsagePanelOpen(false);
+      return;
+    }
+    void loadStatus();
+  }, [open, loadStatus]);
 
   // 旧版本地会话存储（单会话 key / 多会话索引与消息体）已废弃，挂载时一次性清理
   useEffect(() => {
@@ -347,10 +369,10 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     }
   }, [handleLogout]);
 
-  // 就绪后自动拉取一次会话列表
+  // 就绪后自动拉取一次会话列表（仅应用启动期间）
   useEffect(() => {
-    if (state === 'ready') void loadSessions();
-  }, [state, loadSessions]);
+    if (open && state === 'ready') void loadSessions();
+  }, [open, state, loadSessions]);
 
   // `/` 命令：当前过滤结果（服务端已按 category/name 排序）
   const slashMatches = useMemo(
@@ -388,8 +410,8 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   }, []);
 
   useEffect(() => {
-    if (state === 'ready') void loadModelOptions();
-  }, [state, loadModelOptions]);
+    if (open && state === 'ready') void loadModelOptions();
+  }, [open, state, loadModelOptions]);
 
   const send = useCallback(async () => {
     const text = input.trim();
@@ -637,11 +659,48 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     }
   }, [handleLogout]);
 
-  /** 菜单入口：打开 Usage 窗口并刷新（条件渲染窗口挂载即自动注册聚焦） */
+  /** 打开 Dashboard 时才检查 Usage 配置：未启用或无可用 key 时显示内联配置面板，否则拉取余额 */
+  const prepareUsage = useCallback(async () => {
+    try {
+      const st = await fetchUsageStatus();
+      const anyConfigured = st.providers.deepseek.configured || st.providers.bigmodel.configured;
+      if (!st.enabled || !anyConfigured) {
+        setUsagePanelOpen(true);
+        return;
+      }
+      setUsagePanelOpen(false);
+      await loadUsage();
+    } catch (e) {
+      if (e instanceof Unauthorized) {
+        handleLogout();
+        return;
+      }
+      setUsagePanelOpen(false);
+      const msg = e instanceof Error ? e.message : String(e);
+      setDsUsage({ status: 'error', error: msg });
+      setBmUsage({ status: 'error', error: msg });
+    }
+  }, [loadUsage, handleLogout]);
+
+  /** 菜单入口：打开 Usage 窗口（条件渲染窗口挂载即自动注册聚焦） */
   const openUsage = useCallback(() => {
     setUsageOpen(true);
+    setUsagePanelOpen(false);
+    void prepareUsage();
+  }, [prepareUsage]);
+
+  const handleUsageSaved = useCallback(() => {
+    setUsagePanelOpen(false);
+    void prepareUsage();
+  }, [prepareUsage]);
+
+  const cancelUsageSetup = useCallback(() => {
+    setUsagePanelOpen(false);
     void loadUsage();
   }, [loadUsage]);
+
+  /** 菜单入口：打开 Chat Settings 窗口 */
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
 
   /** 确认后删除服务端会话；该会话有运行中的流则一并中止；删除当前会话时回到空会话 */
   const doDelete = useCallback(
@@ -772,7 +831,11 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       {
         id: 'chat-menu',
         title: APP_NAME,
-        menuChildren: [aboutMenuItem],
+        menuChildren: [
+          aboutMenuItem,
+          { id: 'spacer' },
+          { id: 'chat-m-settings', title: 'Settings…', keyboardShortcut: '⌘,', onClickFunc: openSettings },
+        ],
       },
       {
         id: 'chat-file',
@@ -790,7 +853,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         ],
       },
     ],
-    [aboutMenuItem, editMenu, newSession, openUsage]
+    [aboutMenuItem, editMenu, newSession, openUsage, openSettings]
   );
 
   const sessionOptions = useMemo(
@@ -896,14 +959,21 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                 <path fill="#333399" d="M8 10h16v2H8zM8 14h13v2H8z" />
               </svg>
               <div className="chat-disabled-lead">
-                {state === 'loading' ? 'Connecting To Hermes…' : 'Hermes Is Disabled Or Unreachable'}
+                {state === 'loading'
+                  ? 'Connecting To Hermes…'
+                  : state === 'setup'
+                    ? 'Finish Hermes Proxy Setup'
+                    : 'Hermes Is Disabled Or Unreachable'}
               </div>
+              {state === 'setup' && (
+                <div className="chat-disabled-tip">Complete The Hermes Proxy Setup To Start Chatting.</div>
+              )}
               {state === 'unavailable' && (
                 <>
                   <div className="chat-disabled-tip">
                     {detail}
                     <br />
-                    Make Sure The Server .env Enables The Chat Proxy (HERMES_ENABLED=true), Then Retry.
+                    Enable Chat Proxy In Chat Settings… (Hermes Proxy), Then Retry.
                   </div>
                   <button className="ghost" type="button" onClick={() => void loadStatus()}>Retry</button>
                 </>
@@ -1160,6 +1230,10 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
           )}
         </div>
       </ClassicyWindow>
+      {state === 'setup' && (
+        <ChatOnboardingWindow onConnected={() => void loadStatus()} onLogout={handleLogout} />
+      )}
+      {settingsOpen && <ChatSettingsWindow onClose={() => setSettingsOpen(false)} onLogout={handleLogout} />}
       {usageOpen && (
         // 用量 Dashboard：条件渲染（挂载自动注册并聚焦）
         <ClassicyWindow
@@ -1170,15 +1244,23 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
           scrollable={false}
           resizable
           closable
-          initialSize={[360, 360]}
+          initialSize={[420, 560]}
           initialPosition={['center', 'center']}
-          minimumSize={[260, 220]}
+          minimumSize={[320, 320]}
           appMenu={appMenu}
           onCloseFunc={() => setUsageOpen(false)}
         >
+          {usagePanelOpen ? (
+            <UsageSetupPanel
+              onSaved={handleUsageSaved}
+              onCancel={cancelUsageSetup}
+              onLogout={handleLogout}
+            />
+          ) : (
           <div className="wd-chat-ui wd-usage-ui">
             <div className="wd-usage-toolbar">
               <button className="ghost" type="button" onClick={() => void loadUsage()}>Refresh</button>
+              <button className="ghost" type="button" onClick={() => setUsagePanelOpen(true)}>Configure…</button>
               <span className="sp" />
               <span className="wd-usage-updated">{usageAt > 0 ? `Updated ${new Date(usageAt).toLocaleTimeString()}` : ''}</span>
             </div>
@@ -1200,6 +1282,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
               <span>View → Dashboard…</span>
             </div>
           </div>
+          )}
         </ClassicyWindow>
       )}
       {alert && (

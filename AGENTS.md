@@ -7,7 +7,7 @@ watchdog-os 2.0.0（MIT）：系统监控面板 + Classicy 桌面（Monitor / Fi
 - Classicy API：`docs/classicy-agent-reference/AGENT-REFERENCE.md` 索引 + 42 份分册，按 § 检索；精确 props / 类型以 `node_modules/@classicy/classicy/dist/**/*.d.ts` 为准。禁止凭记忆写 `Classicy*`，禁止为对齐像素覆盖 `.classicy*` 内部视觉。
 - 视觉（颜色 / 排版 / 控件 / 夜间 / 倍率）唯一事实来源：`docs/platinum-ui/platinum.md`，按 `## ` 标题检索，不要整篇读入。
 - UI 开发方法：`skills/platinum-ui/SKILL.md`——先写规格，再选组件、移植、接线、主题/倍率、验收台账。`demo/platinum-ui/` 仅是实现参考，不要把它共享的 `platinum/*.css` 全局引入 `web/`。
-- 配置字段总览：`.env.example`（仓库无 `config.example.json`）。
+- 配置字段总览：`config.example.yaml`（唯一配置模板；运行时文件为 `~/.watchdog-os/config.yaml`）。
 
 ## 架构硬约束
 
@@ -20,7 +20,9 @@ watchdog-os 2.0.0（MIT）：系统监控面板 + Classicy 桌面（Monitor / Fi
 
 ## 会话安全（改动前必读）
 
-- `PASSWORD` 未配置即退出，无默认口令；单用户模型。`LOGIN_USERNAME` 留空 = 纯密码模式，代码里不写死 `admin` 等账号名。
+- 访问密码与 JWT 密钥来自 `~/.watchdog-os/config.yaml`（`system.auth.password` / `system.auth.jwtSecret`），无默认口令；单用户模型。`system.auth.username` 留空 = 纯密码模式，代码里不写死 `admin` 等账号名。
+- 首次运行 Setup Mode：`~/.watchdog-os/config.yaml` 不存在时服务进入引导模式，前端登录前强制 Setup Assistant。公开接口仅 `/api/health`、`/api/auth/check`、`/api/setup/*`、`/api/logout` 与静态/PWA 资源；登录与其余受保护 API（含 WS）一律 503。引导提交写入配置，监听参数未变时热切换，变更需重启（restartRequired 期间同样 503）。配置文件存在但 YAML 损坏、缺少访问密码或 jwtSecret 不足 32 字节时启动即 fail-fast 退出，不回落 Setup Mode。
+- 配置运行时读取：`server/config.ts` 导出 `cfg` 与 `getJwtSecret` / `getJwtExpires` / `getRememberExpires` / `getCookieSecureMode` / `getOriginAllowList` / `getFsRoots` 等 getter，鉴权与路由必须经 getter 读取以支持配置热更新，不要缓存启动期值。
 - 签名固定 HS256：`verifyJwt` 不读 `header.alg`，`timingSafeEqual` 比较，`exp` 必须为有限数字。
 - 会话探测只用 `/api/auth/check`（恒 200 `{ authenticated }`）；不要拿 `/api/metrics` 等受保护接口探测（401 会被当会话失效触发登出）。探测异常按「已登录」处理，交给后续接口自然报错。
 - `/api/login` 响应只有 `{ ok, expiresIn }`；token 只在 `Set-Cookie`（`Path=BASE; HttpOnly; SameSite=Lax` + 策略性 Secure）。
@@ -28,11 +30,20 @@ watchdog-os 2.0.0（MIT）：系统监控面板 + Classicy 桌面（Monitor / Fi
 - `/api/logout` 幂等、不要求会话、恒 200 清 Cookie。前端 `web/common/session.ts` 清会话相关 localStorage 并 `location.replace` 整页重载。**401 绝不再发 `/api/logout`**，只走 `endSession()`；只有 Sign Out 菜单才 POST。启动探测 `probeAuth()` 的 401 豁免必须保留，否则形成 401↔重载死循环。
 - `sharedPoll.ts` 新订阅要清掉上一会话残留的 `error`（`monitorPoll`/`printerPoll` 是模块单例），否则刚登录就被踢。
 - `Desktop.tsx` 的 `AppleMenuLogoutItem` 每次挂载先删同 id 旧项再重建：持久化菜单里函数会丢失，残留项点击无反应。
-- 终端 WS 鉴权后校验 `Origin`（缺 Origin 放行，跨站拒绝；反代/跨协议配 `PUBLIC_ORIGIN`），拒绝时返回明确 401/403/503，不要静默 destroy。ttyd 只监听 `127.0.0.1`，面板 WS 必须过 JWT。直连 ttyd `/ws` 无需凭据是可接受风险（单机单用户）；一旦出现多用户/本机不可信进程/SSRF/非回环监听，须给 `startTtyd()` 加 `-c` 并让 `proxyTerminalToken()` 注入 Basic 头。
+- 终端 WS 鉴权后校验 `Origin`（缺 Origin 放行，跨站拒绝；反代/跨协议配 `system.auth.publicOrigin`），拒绝时返回明确 401/403/503，不要静默 destroy。ttyd 只监听 `127.0.0.1`，面板 WS 必须过 JWT。直连 ttyd `/ws` 无需凭据是可接受风险（单机单用户）；一旦出现多用户/本机不可信进程/SSRF/非回环监听，须给 `startTtyd()` 加 `-c` 并让 `proxyTerminalToken()` 注入 Basic 头。
 
 ## 配置
 
-`.env` 唯一来源（同名环境变量优先）：未设置与空串视为未设置，非法值打 `[warn]` 回落。新增项用 `server/config.ts` 的 `envStr` / `envInt` / `envBool` / `envJsonArray` / `envClampedInt`，不要裸写 `process.env.X`，并同步 `.env.example`。`FS_ROOTS`（文件白名单）≠ `DISK_MOUNTS`（采样目标）。生产 systemd 加 `EnvironmentFile=/root/watchdog-os/.env`。
+运行时业务配置唯一来源是 `~/.watchdog-os/config.yaml`（默认目录 `~/.watchdog-os`，原子写入并保持文件 `0600` / 目录 `0700`）。`WATCHDOG_HOME` 仅作为测试/隔离时覆盖配置目录的接缝，不是业务配置项。
+监听参数 `HOST` / `PORT` / `BASE_PATH` 属于启动期配置：读取同名环境变量与项目根 `.env`（模板见 `.env.example`；`WATCHDOG_ENV_FILE` 仅作测试路径覆盖），优先级为 环境变量 > `.env` > `config.yaml` 的 `system.server`（兼容回退）> 默认值；其余业务配置不读取环境变量。`.env` 只读取这三个键，出现其他键仅 `[warn]` 忽略。Setup 不接收、不修改监听参数，提交后直接热切换到登录页，不存在「等待重启」状态（修改 `.env` 后仍需重启进程生效）。
+
+- 结构分 `system` 与 `apps` 两级，字段总览以 `config.example.yaml` 为准；新增或调整字段必须同步该模板。
+- `system`：`schemaVersion`（内部结构版本，当前 2；旧配置无版本号加载时一次性迁移 `apps.terminal.enabled=true`，后续用户显式关闭会以 v2 保留）、`server`（port / host / basePath，运行时为启动期 env/.env 解析结果，Setup 写入时回填当前生效值作回退）与 `auth`（password / username / jwtSecret / jwtExpiresIn / rememberExpiresIn / cookieSecure / publicOrigin）。首次由 Setup Assistant 写入 auth（与当前监听参数、apps 默认值）；监听参数修改请改 `.env` 或环境变量后重启进程。
+- `apps`：monitor / files / editor / converter / printer / ledger / terminal / shortcuts / chat。完成系统引导时自动初始化为默认值并落盘（Terminal 默认开启）；各应用首次打开不要求已有配置（缺失字段由 `server/config.ts` 的 `normalizeRawConfig` 回退默认值）。进入桌面不自动启动任何应用（`web/desktop/Desktop.tsx` 的 `resetRestoredDesktopApps()` 在挂载前关闭 classicy 持久化恢复的打开应用），只有用户主动打开应用时才检查配置/弹引导：Chat 启动时检查 Hermes Proxy 必填项（Base URL / API Key / Model；API Key 仅接受可见 ASCII）并强制引导，缺失时显示不可关闭的 Chat Setup，Usage Dashboard 仅在打开 Dashboard 时检查并提示输入 URL / API Key；Printer 首次打开且 `cupsUrl` 为空（未添加 CUPS 服务器）时自动显示 Add CUPS Server 引导（仅 CUPS URL 必填，用户名/密码可选；保存后 `/api/printer/refresh` 立即探活，同时把 `apps.printer.printers` 重置为 `null` 管理全部打印机）。`apps.printer.printers` 为 `null` 时管理 CUPS 全部打印机，为数组时仅管理列出的打印机；每张打印机卡片的 `Delete…` 只从 `config.yaml` 的该列表移除这台打印机（不调用 CUPS 删除接口，CUPS 中的打印机保留）。个性化在各应用的 Settings 菜单完成。
+- 校验与归一：`server/config.ts` 的 `normalizeRawConfig` 对缺失字段补默认、类型/范围非法打 `[warn]` 后回落或收敛、未知字段告警忽略；启动时 YAML 解析失败、缺少 `password` 或 `jwtSecret` 不足 32 字节直接 fail-fast 退出。
+- 应用配置 API：`GET/PUT /api/config/apps/:app`（`checkAuth` 鉴权，`server/api/config.ts`）——局部合并、严格校验（400 + `field`）、敏感字段脱敏（返回 `secrets` 布尔标记，不回传明文）、返回 `restartFields` / `restartRequired`；仅写 `apps` 段并保持 `system` 不变。`apps.files.fsRoots`（文件白名单）≠ `apps.monitor.diskMounts`（采样目标）。
+- 敏感字段：printer 的 `cupsPassword` 持久化在 `config.yaml`（0600，仅服务端读取，API 脱敏，不写日志），通过 `PUT /api/config/apps/printer` 设置/清空；修改 `cupsUrl` / `cupsUser` 或登出都不清空密码（移除内存 `cupsSession` 与 `/api/printer/password`）。`apps.chat` 的 API Key / Usage Key 仅服务端持有并在响应中脱敏。JWT 密钥轮换用 `node scripts/rotate-jwt-secret.mjs`（重启后生效）。
+- 生产 systemd 可继续用 `EnvironmentFile` 注入 `HOST` / `PORT` / `BASE_PATH`，服务也会自动读取项目根 `.env`；认证与业务配置始终由 `~/.watchdog-os/config.yaml` 提供。
 
 ## UI 规则
 
@@ -43,4 +54,4 @@ watchdog-os 2.0.0（MIT）：系统监控面板 + Classicy 桌面（Monitor / Fi
 
 ## 验证
 
-改动后跑 `pnpm typecheck` 与 `pnpm build`；按改动范围运行 `test/` 下的冒烟脚本（自起服务类无需准备；连接既有服务类需 `$env:PASSWORD='<密码>'`）。PWA 用 `node test/test-pwa.js`（未 build 时 SKIP）；会话用 `node test/test-smoke.js`。提交前 `node scripts/check-commit-env.mjs`。测试放 `test/`，运维/同步脚本放 `scripts/`；注释与提交信息用中文。
+改动后跑 `pnpm typecheck` 与 `pnpm build`；按改动范围运行 `test/` 下的冒烟脚本：自起服务类通过 `test/helpers/test-config.js` 在临时目录生成 `config.yaml` 并用 `WATCHDOG_HOME` 隔离，无需准备；连接既有服务类仍需 `$env:PASSWORD='<访问密码>'` 作为测试客户端输入（填入已配置服务的登录密码）。PWA 用 `node test/test-pwa.js`（未 build 时 SKIP）；会话用 `node test/test-smoke.js`；配置/引导用 `node test/test-yaml-config.mjs`、`node test/test-setup-api.js`、`node test/test-app-config-api.js`。提交前 `node scripts/check-commit-env.mjs`。测试放 `test/`，运维/同步脚本放 `scripts/`；注释与提交信息用中文。

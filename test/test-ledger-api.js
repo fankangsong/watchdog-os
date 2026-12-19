@@ -2,7 +2,7 @@
 /**
  * 财务账本 API 冒烟测试（零依赖，自起自停 server）。
  *
- * 数据隔离：把真实 bank-ledger/ledger.db 复制一份到临时目录，备份目录也指向临时目录，
+ * 数据隔离：把真实 ~/.watchdog-os/ledger/ledger.db 复制一份到临时目录，备份目录也指向临时目录，
  * 绝不污染真实账本或 ~/.watchdog-os。覆盖：
  *   401 / status 基线 / meta / 多维查询 / CSV 导出 / 报表 / 类别改写
  *   / 两步增量导入（去重 + 自动快照）/ 备份下载 / 恢复往返 / 非法文件与穿越防护 / 禁用降级。
@@ -20,8 +20,11 @@ const ROOT = path.join(__dirname, '..');
 const TMP = path.join(os.tmpdir(), 'srv-ledger-test-' + Date.now());
 const DB = path.join(TMP, 'ledger.db');
 const BACKUP_DIR = path.join(TMP, 'backups');
-const PASSWORD = process.env.PASSWORD || 'test123';
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
+const LEDGER_DIR = path.join(os.homedir(), '.watchdog-os', 'ledger');
+const { createTestConfig, serverEnv, DEFAULT_PASSWORD, DEFAULT_JWT_SECRET } = require('./helpers/test-config');
+const PASSWORD = DEFAULT_PASSWORD;
+/* 每次启动都新建隔离配置目录；服务退出后统一清理 */
+const tcs = [];
 
 let passed = 0;
 let failed = 0;
@@ -50,23 +53,22 @@ async function waitHealth() {
   return false;
 }
 
-function startServer(extra = {}) {
+function startServer(ledger = {}) {
+  const tc = createTestConfig({
+    system: {
+      server: { port: PORT, host: '127.0.0.1', basePath: '/' },
+      auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
+    },
+    apps: {
+      ledger: { enabled: true, dbPath: DB, backupDir: BACKUP_DIR, autoBackupOnImport: true, ...ledger },
+      editor: { drafts: { dir: path.join(TMP, 'drafts') } },
+      terminal: { enabled: false },
+    },
+  });
+  tcs.push(tc);
   return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(PORT),
-      PASSWORD,
-      JWT_SECRET,
-      BASE_PATH: '/',
-      LEDGER_ENABLED: 'true',
-      LEDGER_DB: DB,
-      LEDGER_BACKUP_DIR: BACKUP_DIR,
-      LEDGER_AUTO_BACKUP_ON_IMPORT: 'true',
-      DRAFT_DIR: path.join(TMP, 'drafts'),
-      TERMINAL_ENABLED: 'false',
-      ...extra,
-    },
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'inherit'],
   });
 }
@@ -96,7 +98,7 @@ async function getJson(p, headers) {
 (async () => {
   fs.mkdirSync(TMP, { recursive: true });
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'bank-ledger', 'ledger.db'), DB);
+  fs.copyFileSync(path.join(LEDGER_DIR, 'ledger.db'), DB);
 
   let child = startServer();
   let H = {};
@@ -265,7 +267,7 @@ async function getJson(p, headers) {
     // 上面的「类别改写」测试本身新增了 1 条 locked=1 标注，故以当前值为基线
     const lockedBefore = (await getJson('/api/ledger/status', H)).body.stats.lockedCount;
     const srcName = 'CMB_6225--------4161_20260101_20261031.csv';
-    const raw = fs.readFileSync(path.join(ROOT, 'bank-ledger', srcName), 'utf8');
+    const raw = fs.readFileSync(path.join(LEDGER_DIR, srcName), 'utf8');
     const modified = raw.replace('深圳电信实时扣费', '深圳电信实时扣费TEST');
     const newName = 'CMB_6225--------4161_20260101_20261031-increment.csv';
 
@@ -361,10 +363,10 @@ async function getJson(p, headers) {
     });
     ok('恢复缺 confirm 被拒绝', noConfirm.status === 400, `status=${noConfirm.status}`);
 
-    /* ---------- 降级：LEDGER_ENABLED=false ---------- */
+    /* ---------- 降级：apps.ledger.enabled=false ---------- */
     stopServer(child);
     await sleep(700);
-    child = startServer({ LEDGER_ENABLED: 'false' });
+    child = startServer({ enabled: false });
     ok('禁用后服务仍健康', await waitHealth());
     const lg2 = await login();
     H = lg2.headers;
@@ -382,6 +384,7 @@ async function getJson(p, headers) {
     try {
       fs.rmSync(TMP, { recursive: true, force: true });
     } catch { /* 临时目录清理失败不影响结果 */ }
+    for (const tc of tcs) tc.cleanup();
     console.log(`\n${passed} passed, ${failed} failed`);
     process.exit(failed ? 1 : 0);
   }

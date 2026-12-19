@@ -13,8 +13,8 @@ const UNREACHABLE = 'http://127.0.0.1:59995';
 const BASE = `http://127.0.0.1:${PORT}`;
 const MOCK_BASE = `http://127.0.0.1:${MOCK_PORT}`;
 const ROOT = path.join(__dirname, '..');
-const PASSWORD = process.env.PASSWORD || 'test123';
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
+const { DEFAULT_PASSWORD, DEFAULT_JWT_SECRET, createTestConfig, serverEnv } = require('./helpers/test-config');
+const PASSWORD = DEFAULT_PASSWORD;
 let passed = 0;
 let failed = 0;
 function ok(name, cond, extra = '') {
@@ -174,26 +174,29 @@ async function waitPortFree(timeoutMs = 10000) {
   }
   return false;
 }
-function startServer(extraEnv) {
-  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(PORT),
-      PASSWORD,
-      JWT_SECRET,
-      LOGIN_USERNAME: '',
-      BASE_PATH: '/',
-      PRINTER_ENABLED: '1',
-      PRINTER_INTERVAL: '600000',
-      PRINTER_HISTORY_INTERVAL: '600000',
-      PRINTER_CUPS_URL: MOCK_BASE,
-      PRINTER_CUPS_USER: 'fankangsong',
-      TERMINAL_ENABLED: '0',
-      ...extraEnv,
+function startServer(printer = {}) {
+  const tc = createTestConfig({
+    system: {
+      server: { port: PORT, host: '127.0.0.1', basePath: '/' },
+      auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
     },
+    apps: {
+      printer: {
+        enabled: true,
+        intervalMs: 600000,
+        historyIntervalMs: 600000,
+        cupsUrl: MOCK_BASE,
+        cupsUser: 'fankangsong',
+        ...printer,
+      },
+    },
+  });
+  const child = spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
+    cwd: ROOT,
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'ignore'],
   });
+  return { child, tc };
 }
 async function login() {
   const r = await fetch(`${BASE}/api/login`, {
@@ -214,8 +217,8 @@ function post(H, body, raw) {
 (async () => {
   await new Promise((r) => mock.listen(MOCK_PORT, '127.0.0.1', r));
   try {
-    /* ---- 实例 1：PRINTER_ENABLED=1，假 CUPS 可达 ---- */
-    let child = startServer({ PRINTER_ENABLED: '1' });
+    /* ---- 实例 1：apps.printer.enabled=true，假 CUPS 可达 ---- */
+    let { child, tc } = startServer();
     try {
       ok('server health', await waitHealth());
       const H = await login();
@@ -245,10 +248,11 @@ function post(H, body, raw) {
     } finally {
       child.kill('SIGTERM');
       await waitPortFree();
+      tc.cleanup();
     }
 
     /* ---- 实例 2：CUPS 不可达 → 503 CUPS unavailable ---- */
-    child = startServer({ PRINTER_ENABLED: '1', PRINTER_CUPS_URL: UNREACHABLE });
+    ({ child, tc } = startServer({ cupsUrl: UNREACHABLE }));
     try {
       ok('server-down health', await waitHealth());
       const H2 = await login();
@@ -258,10 +262,11 @@ function post(H, body, raw) {
     } finally {
       child.kill('SIGTERM');
       await waitPortFree();
+      tc.cleanup();
     }
 
-    /* ---- 实例 3：PRINTER_ENABLED=0 ---- */
-    child = startServer({ PRINTER_ENABLED: '0' });
+    /* ---- 实例 3：apps.printer.enabled=false ---- */
+    ({ child, tc } = startServer({ enabled: false }));
     try {
       ok('server2 health', await waitHealth());
       const H3 = await login();
@@ -271,6 +276,8 @@ function post(H, body, raw) {
       ok('disabled status 503', s3.error === 'Printer disabled', `error=${s3.error}`);
     } finally {
       child.kill('SIGTERM');
+      await waitPortFree();
+      tc.cleanup();
     }
   } finally {
     await new Promise((r) => mock.close(r));

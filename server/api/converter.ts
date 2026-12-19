@@ -2,7 +2,7 @@
  * Converter API（HEIC / HEIF → JPEG，服务端调用系统 ffmpeg，零 npm 依赖）：
  *   POST /api/converter/convert  { path, quality: 'high'|'medium'|'low', overwrite }
  *
- * 输入输出路径都受 /api/fs 的 FS_ROOTS 白名单约束；结果写回原文件同目录的
+ * 输入输出路径都受 /api/fs 的 apps.files.fsRoots 白名单约束；结果写回原文件同目录的
  * 同名 .jpg（先写同目录临时文件，成功后 rename，失败清理）。错误文案与
  * /api/fs 上传一致：同名且未确认覆盖时返回 409 { error: 'File already exists' }。
  */

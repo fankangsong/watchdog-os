@@ -8,16 +8,23 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { createTestConfig, serverEnv, DEFAULT_PASSWORD, DEFAULT_JWT_SECRET } = require('./helpers/test-config');
 
 const PORT = 3216;
 const BASE = `http://127.0.0.1:${PORT}`;
 const TMP = path.join(os.tmpdir(), 'srv-prefs-test-' + Date.now());
 /* 项目根：入口脚本与子进程 cwd 都必须指向它（config.js 的 diskMounts 缺省值取自 process.cwd()） */
 const ROOT = path.join(__dirname, '..');
-const PASSWORD = process.env.PASSWORD || 'test123';
-/* JWT 签名密钥为必配项（≥32 字节），自起服务时必须注入，否则服务端 fail-fast 退出 */
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
-/* 用户数据文件：偏好与收藏夹共用，测试前后快照恢复，不污染开发者真实数据 */
+const PASSWORD = DEFAULT_PASSWORD;
+/* 临时 WATCHDOG_HOME 配置；fsRoots 限定到临时目录，让 favorites 的越权路径在 Windows / POSIX 上都可稳定触发 */
+const tc = createTestConfig({
+  system: {
+    server: { port: PORT, host: '127.0.0.1', basePath: '/' },
+    auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
+  },
+  apps: { files: { fsRoots: [TMP] } },
+});
+/* 用户数据文件：偏好与收藏夹共用（lib/userdata 固定写真实用户目录），测试前后快照恢复，不污染开发者真实数据 */
 const DATA_FILE = path.join(os.homedir(), '.watchdog-os', 'data.json');
 
 let passed = 0;
@@ -54,16 +61,8 @@ const jput = (url, body, H) =>
   } catch { /* 原本不存在 */ }
 
   const child = spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
-    // FS_ROOTS 限定到临时目录：让 favorites 的越权路径在 Windows / POSIX 上都可稳定触发
     cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(PORT),
-      PASSWORD,
-      JWT_SECRET,
-      FS_ROOTS: TMP,
-      BASE_PATH: '/',
-    },
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   try {
@@ -337,6 +336,7 @@ const jput = (url, body, H) =>
       console.error('恢复 data.json 失败:', e.message);
     }
     child.kill('SIGTERM');
+    tc.cleanup();
   }
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

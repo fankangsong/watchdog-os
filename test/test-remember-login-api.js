@@ -14,11 +14,12 @@ const PORT = 3227;
 const BASE = `http://127.0.0.1:${PORT}`;
 const ROOT = path.join(__dirname, '..');
 const TMP = path.join(os.tmpdir(), 'wd-remember-test-' + Date.now());
-const PASSWORD = process.env.PASSWORD || 'test123';
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
+const { createTestConfig, serverEnv, DEFAULT_PASSWORD, DEFAULT_JWT_SECRET } = require('./helpers/test-config');
+const PASSWORD = DEFAULT_PASSWORD;
 // 用户名完全由部署配置决定：测试用自定义值，证明代码里没有内置默认账号名
 const USERNAME = 'ops-user-01';
 const DEVICE_ID = 'device-alpha-0001';
+const tcs = [];
 
 let passed = 0;
 let failed = 0;
@@ -34,16 +35,16 @@ function ok(name, cond, extra = '') {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function startServer() {
+  const tc = createTestConfig({
+    system: {
+      server: { port: PORT, host: '127.0.0.1', basePath: '/' },
+      auth: { password: PASSWORD, username: USERNAME, jwtSecret: DEFAULT_JWT_SECRET },
+    },
+  });
+  tcs.push(tc);
   return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(PORT),
-      PASSWORD,
-      JWT_SECRET,
-      LOGIN_USERNAME: USERNAME,
-      BASE_PATH: '/',
-    },
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'inherit'],
   });
 }
@@ -188,6 +189,7 @@ function tokenOf(setCookie) {
       if (exited === null) child.kill('SIGKILL');
     }
     try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* 清理失败忽略 */ }
+    for (const tc of tcs) tc.cleanup();
   }
   process.exit(failed ? 1 : 0);
 })().catch((err) => {

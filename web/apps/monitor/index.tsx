@@ -18,6 +18,7 @@ import { fmtBytes } from '../../utils/format';
 import { quitMenuItem } from '../../utils/quitMenuItem';
 import { HistoryCanvas, PixelMeter } from './components/Canvases';
 import { MiniMonitorWindow } from './components/MiniMonitorWindow';
+import { MonitorSettingsWindow } from './components/MonitorSettingsWindow';
 import { ControlStripMonitorPanel } from './components/ControlStripMonitorPanel';
 import { useMiniMonitorData } from './useMiniMonitorData';
 import {
@@ -96,6 +97,8 @@ export function MonitorApp({ onLogout }: { onLogout?: () => void }) {
   const miniOpenReq = useMiniMonitorRequest();
   const miniData = useMiniMonitorData();
   const [miniOpen, setMiniOpen] = useState(false);
+  /** Settings 窗口显隐（条件渲染，仅用户从菜单主动打开） */
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // 从底部图标启动时只开 mini：ClassicyAppOpen 会连带打开 app 下所有「已挂载」窗口，
   // 所以这里让 monitor-main 不挂载，成为唯一窗口；从桌面图标正常启动时恢复挂载。
   const [mainSuppressed, setMainSuppressed] = useState(false);
@@ -120,6 +123,7 @@ export function MonitorApp({ onLogout }: { onLogout?: () => void }) {
     if (!open) {
       setMainSuppressed(false);
       setMiniOpen(false);
+      setSettingsOpen(false);
     }
   }, [open]);
 
@@ -173,12 +177,24 @@ export function MonitorApp({ onLogout }: { onLogout?: () => void }) {
 
   /* ---------- 菜单 ---------- */
   const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const settingsItem = useMemo<ClassicyMenuItem>(
+    () => ({ id: 'monitor-m-settings', title: 'Settings…', keyboardShortcut: '⌘,', onClickFunc: openSettings }),
+    [openSettings]
+  );
   const appMenu = useMemo<ClassicyMenuItem[]>(
     () => [
       {
         id: 'monitor-menu',
         title: APP_NAME,
-        menuChildren: [aboutMenuItem, { id: 'spacer' }, quitMenuItem(APP_ID, APP_NAME, ICON)],
+        menuChildren: [
+          aboutMenuItem,
+          { id: 'spacer' },
+          settingsItem,
+          { id: 'spacer' },
+          quitMenuItem(APP_ID, APP_NAME, ICON),
+        ],
       },
       {
         id: 'monitor-file',
@@ -220,7 +236,7 @@ export function MonitorApp({ onLogout }: { onLogout?: () => void }) {
         ],
       },
     ],
-    [aboutMenuItem, range, tab, miniOpen, toggleMini]
+    [aboutMenuItem, settingsItem, range, tab, miniOpen, toggleMini]
   );
 
   /* ---------- 标签页键盘切换 ---------- */
@@ -883,6 +899,9 @@ export function MonitorApp({ onLogout }: { onLogout?: () => void }) {
       )}
       {miniOpen && (
         <MiniMonitorWindow data={miniData} onClose={closeMini} onOpenFull={openFullWindow} />
+      )}
+      {settingsOpen && (
+        <MonitorSettingsWindow onClose={closeSettings} onLogout={onLogout} />
       )}
       {aboutWindow}
     </ClassicyApp>
