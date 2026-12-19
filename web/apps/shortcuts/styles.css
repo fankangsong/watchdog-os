@@ -860,20 +860,19 @@
   text-overflow: ellipsis;
 }
 
-/* 选中卡片跟 demo/window.html 走深蓝 #333399（theme-05），不用浅紫的 --color-highlight。
-   --color-highlight 是浅紫 #CCCCFF，拿它当背景会让同色的 meta 文字消失。 */
+/* 选中卡片：浅色高亮底 + 高对比墨字（与侧栏选中同一套 token 配对），比深蓝块更清爽 */
 .pt-sc-card.sel {
-  background: var(--color-theme-05);
-  color: var(--color-white);
+  background: var(--pt-sc-highlight);
+  color: var(--pt-sc-highlight-text);
 }
 
 .pt-sc-card.sel .pt-sc-card-excerpt,
 .pt-sc-card.sel .pt-sc-card-meta {
-  color: var(--color-theme-02);
+  color: color-mix(in srgb, var(--pt-sc-highlight-text) 74%, var(--pt-sc-highlight));
 }
 
 .pt-sc-card.sel .pt-sc-tag-sq {
-  border-color: var(--color-white);
+  border-color: var(--pt-sc-highlight-text);
 }
 
 .pt-sc-card:focus {
@@ -976,17 +975,17 @@
 }
 
 .pt-sc-row.sel {
-  background: var(--color-theme-05);
-  color: var(--color-white);
+  background: var(--pt-sc-highlight);
+  color: var(--pt-sc-highlight-text);
 }
 
 .pt-sc-row.sel .pt-sc-row-excerpt,
 .pt-sc-row.sel .pt-sc-row-meta {
-  color: var(--color-theme-02);
+  color: color-mix(in srgb, var(--pt-sc-highlight-text) 74%, var(--pt-sc-highlight));
 }
 
 .pt-sc-row.sel .pt-sc-tag-sq {
-  border-color: var(--color-white);
+  border-color: var(--pt-sc-highlight-text);
 }
 
 .pt-sc-row:focus {
