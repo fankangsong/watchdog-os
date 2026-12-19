@@ -195,7 +195,7 @@
   gap: 8px;
 }
 
-/* 打印机卡片：白纸 + 1px 墨线 + 硬阴影 */
+/* 打印机卡片：白纸 + 1px 墨线 + 硬阴影；内部固定标签列，详情逐行对齐 */
 .ptp-card {
   flex: none;
   display: flex;
@@ -209,47 +209,72 @@
 
 .ptp-card-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 6px;
+  flex-direction: column;
   min-width: 0;
+  margin-bottom: 2px;
 }
 
 .ptp-card-name {
   font-weight: 700;
-  overflow-wrap: anywhere;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ptp-card-model {
   font-size: var(--ptp-secondary);
+  line-height: 14px;
   color: var(--ptp-muted);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.ptp-row {
+.ptp-fields {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ptp-field {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  column-gap: 6px;
+  align-items: start;
+  min-width: 0;
+}
+
+.ptp-field-label {
+  padding-top: 1px;
+  font-size: var(--ptp-secondary);
+  line-height: 16px;
+  color: var(--ptp-muted);
+}
+
+.ptp-field-value {
   min-width: 0;
   font-size: var(--ptp-secondary);
   line-height: 16px;
 }
 
-.ptp-row-label {
-  flex: none;
-  width: 40px;
-  color: var(--ptp-muted);
+.ptp-status-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 16px;
 }
 
-.ptp-row-value {
-  flex: 1 1 auto;
-  min-width: 0;
+.ptp-detail {
+  display: block;
+  font-size: var(--ptp-tertiary);
+  line-height: 14px;
+  color: var(--ptp-muted);
   overflow-wrap: anywhere;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 4px;
 }
+
+.ptp-detail.bad { color: var(--ptp-bad); }
 
 .ptp-lamp {
   flex: none;
@@ -258,7 +283,6 @@
   height: 6px;
   border-radius: 50%;
   background: var(--ptp-muted);
-  transform: translateY(-1px);
 }
 
 .ptp-lamp.ok { background: var(--ptp-ok); }
@@ -273,33 +297,33 @@
 .ptp-state.ok { color: var(--ptp-ok); }
 .ptp-state.bad { color: var(--ptp-bad); }
 
-.ptp-muted {
-  color: var(--ptp-muted);
-  font-weight: 400;
-}
-
 .ptp-uri {
+  display: block;
   font-family: var(--mono-font);
   font-size: var(--ptp-secondary);
-  line-height: 15px;
+  line-height: 16px;
   color: var(--ptp-muted);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   -webkit-user-select: text;
   user-select: text;
   cursor: text;
 }
 
-.ptp-actions {
+.ptp-card-actions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  justify-content: flex-end;
   gap: 6px;
-  margin-top: 2px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ptp-edge);
 }
 
 .ptp-feedback {
   font-size: var(--ptp-secondary);
   line-height: 15px;
+  text-align: right;
   overflow-wrap: anywhere;
 }
 
@@ -389,11 +413,17 @@
 .ptp-jobbar {
   flex: none;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
   padding-top: 6px;
+  border-top: 1px solid var(--ptp-edge);
+}
+
+.ptp-job-actions {
+  flex: none;
+  display: flex;
+  gap: 6px;
 }
 
 .ptp-jobbar-hint {
@@ -419,6 +449,19 @@
 .ptp-job-state.ok { color: var(--ptp-ok); }
 .ptp-job-state.bad { color: var(--ptp-bad); }
 .ptp-job-state.held { color: var(--ptp-muted); }
+
+/* Classicy 选中行是浅灰底 + 白字，对比不足；内容区改用主题深蓝底 + 白字（platinum.md §Palette） */
+.ptp-sheet .ptp-row-selected {
+  background: var(--color-theme-05);
+  color: var(--color-white);
+}
+
+.ptp-sheet .ptp-row-selected .ptp-job-state,
+.ptp-sheet .ptp-row-selected .ptp-job-state.ok,
+.ptp-sheet .ptp-row-selected .ptp-job-state.bad,
+.ptp-sheet .ptp-row-selected .ptp-job-state.held {
+  color: var(--color-white);
+}
 
 /* ---------- 状态栏：15px 总高（1px 墨线 + 14px g300 面） ---------- */
 .ptp-statusbar {
@@ -457,6 +500,8 @@
 /* ---------- 窄窗：左栏收窄，状态栏右侧让位 ---------- */
 @media (max-width: 720px) {
   .ptp-side { width: 250px; }
+  .ptp-field { grid-template-columns: 40px minmax(0, 1fr); }
+  .ptp-jobbar-hint { display: none; }
   .ptp-toolbar { gap: 4px 8px; padding: 5px 6px; }
   .ptp-head-note { display: none; }
   .ptp-statusbar .ptp-status-right { display: none; }

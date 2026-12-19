@@ -18,6 +18,7 @@ import {
   APP_NAME,
   ICON,
   JOB_ACTION_OK_TEXT,
+  isTestPageJob,
   jobKey,
   resumeKey,
   rowId,
@@ -113,12 +114,17 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
     if (poll.error instanceof Unauthorized) onLogout?.();
   }, [poll.error, onLogout]);
 
-  const activeJobs = state?.activeJobs ?? [];
+  // 测试页任务不在 Queue 展示；打印完成后仍留在 History 归档
+  const activeJobs = (state?.activeJobs ?? []).filter((j) => !isTestPageJob(j));
   const selectedJob = selectedJobId ? activeJobs.find((j) => rowId(j) === selectedJobId) ?? null : null;
 
-  // 轮询刷新后选中行已不在队列里（作业完成 / 被删除）时松开选择
+  // 轮询刷新后选中行已不在展示队列里（作业完成 / 被删除）时松开选择
   useEffect(() => {
-    if (selectedJobId && state && !state.activeJobs.some((j) => rowId(j) === selectedJobId)) {
+    if (
+      selectedJobId &&
+      state &&
+      !state.activeJobs.some((j) => !isTestPageJob(j) && rowId(j) === selectedJobId)
+    ) {
       setSelectedJobId(null);
     }
   }, [selectedJobId, state]);
@@ -231,47 +237,6 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
                       onSelectionChange={(ids) => setSelectedJobId(ids[0] ?? null)}
                     />
                     <div className="ptp-jobbar">
-                      <button
-                        type="button"
-                        className="ptp-btn"
-                        disabled={!selectedJob || busy}
-                        title={
-                          selectedJob &&
-                          (selectedJob.state === 'pending-held' || selectedJob.state === 'processing-stopped')
-                            ? 'Release The Hold And Rejoin The Queue'
-                            : 'Hold The Job And Pause Printing'
-                        }
-                        onClick={() => {
-                          if (!selectedJob) return;
-                          const held =
-                            selectedJob.state === 'pending-held' || selectedJob.state === 'processing-stopped';
-                          onJobAction(selectedJob, held ? 'resume' : 'hold');
-                        }}
-                      >
-                        {selectedJob &&
-                        (selectedJob.state === 'pending-held' || selectedJob.state === 'processing-stopped')
-                          ? 'Resume'
-                          : 'Hold'}
-                      </button>
-                      <button
-                        type="button"
-                        className="ptp-btn"
-                        disabled={!selectedJob || busy}
-                        title="Abort The Job (Kept In Print History)"
-                        onClick={() => selectedJob && onJobAction(selectedJob, 'cancel')}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        className="ptp-btn"
-                        disabled={!selectedJob || busy}
-                        title="Abort The Job And Delete Its Spool Data (No History Record)"
-                        onClick={() => selectedJob && setPendingDelete(selectedJob)}
-                      >
-                        Delete…
-                      </button>
-                      <span className="ptp-spacer" />
                       {busyKey && busyKey.startsWith('job:') ? (
                         <span className="ptp-job-feedback idle">Working…</span>
                       ) : feedback && feedback.key.startsWith('job:') ? (
@@ -288,6 +253,49 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
                             : 'Select a Job To Hold, Cancel, or Delete'}
                         </span>
                       )}
+                      <span className="ptp-spacer" />
+                      <div className="ptp-job-actions">
+                        <button
+                          type="button"
+                          className="ptp-btn"
+                          disabled={!selectedJob || busy}
+                          title={
+                            selectedJob &&
+                            (selectedJob.state === 'pending-held' || selectedJob.state === 'processing-stopped')
+                              ? 'Release The Hold And Rejoin The Queue'
+                              : 'Hold The Job And Pause Printing'
+                          }
+                          onClick={() => {
+                            if (!selectedJob) return;
+                            const held =
+                              selectedJob.state === 'pending-held' || selectedJob.state === 'processing-stopped';
+                            onJobAction(selectedJob, held ? 'resume' : 'hold');
+                          }}
+                        >
+                          {selectedJob &&
+                          (selectedJob.state === 'pending-held' || selectedJob.state === 'processing-stopped')
+                            ? 'Resume'
+                            : 'Hold'}
+                        </button>
+                        <button
+                          type="button"
+                          className="ptp-btn"
+                          disabled={!selectedJob || busy}
+                          title="Abort The Job (Kept In Print History)"
+                          onClick={() => selectedJob && onJobAction(selectedJob, 'cancel')}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          className="ptp-btn"
+                          disabled={!selectedJob || busy}
+                          title="Abort The Job And Delete Its Spool Data (No History Record)"
+                          onClick={() => selectedJob && setPendingDelete(selectedJob)}
+                        >
+                          Delete…
+                        </button>
+                      </div>
                     </div>
                   </>
                 ) : (

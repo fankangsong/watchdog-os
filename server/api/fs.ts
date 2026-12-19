@@ -12,8 +12,6 @@ import type { Stats } from 'node:fs';
 import path from 'node:path';
 import { readBody, send } from '../lib/http';
 import { loadUserData, saveUserData } from '../lib/userdata';
-import { MOUNTS_DIR } from '../config';
-import { mountedSet } from './mounts';
 import type { Req, Res, JsonObject } from '../types';
 
 /** 前端预览能力标记：image 内联图 / markdown 渲染 / text 编辑器 / pdf 内建 viewer / docx 前端渲染 / none 仅下载 */
@@ -28,7 +26,6 @@ export interface FsEntry {
   mtime: number;
   mode: string;
   previewable: FsPreviewKind;
-  network?: string;
 }
 
 /** GET /api/fs/list 响应数据形状 */
@@ -68,11 +65,6 @@ const FS_ROOTS: string[] = (() => {
       seen.add(key);
       out.push(r);
     }
-  }
-  // 网络挂载父目录并入白名单：远程共享经 mount 挂到 MOUNTS_DIR/<id> 后即为普通本地目录，
-  // Files 用同一套 node:fs 操作它。挂载点本身由 mounts.js 严格限制为 MOUNTS_DIR 的直接子目录。
-  if (process.platform !== 'win32' && !out.some((r) => r === MOUNTS_DIR || r.startsWith(MOUNTS_DIR + path.sep) || MOUNTS_DIR.startsWith(r + path.sep))) {
-    out.push(MOUNTS_DIR);
   }
   return out;
 })();
@@ -323,10 +315,7 @@ async function fsRoute(req: Req, res: Res, p: string, url: URL): Promise<void> {
     if (p === '/api/fs/list' && method === 'GET') {
       const raw = q.get('path');
       if (!raw || !raw.trim()) {
-        // MOUNTS_DIR 仍留在 FS_ROOTS 供路径校验（watchdog 自带挂载能力保留），
-        // 但不再作为与根目录平级的 "Network" 磁盘条目展示：远程目录已改由系统
-        // fstab automount 挂在 /mnt 下，沿正常目录树进入即可。
-        const entries: FsEntry[] = FS_ROOTS.filter((r) => r !== MOUNTS_DIR).map((r) => ({
+        const entries: FsEntry[] = FS_ROOTS.map((r) => ({
           name: process.platform === 'win32' ? r : '根目录',
           path: r,
           type: 'dir',
@@ -335,28 +324,6 @@ async function fsRoute(req: Req, res: Res, p: string, url: URL): Promise<void> {
           mode: '',
           previewable: 'none',
         }));
-        // 已挂载的网络连接以其配置名作为磁盘条目直接列在根视图（点击即进入远程目录）。
-        // 读取失败静默降级——网络挂载状态不该影响根目录浏览。
-        try {
-          const data = await loadUserData() as unknown as JsonObject;
-          const conns: unknown[] = Array.isArray(data.mounts) ? data.mounts : [];
-          const mounted = await mountedSet();
-          for (const c of conns) {
-            const conn = c as JsonObject;
-            const mp = path.join(MOUNTS_DIR, String(conn.id || ''));
-            if (!mounted.has(mp)) continue;
-            entries.push({
-              name: String(conn.name || conn.protocol || 'Network'),
-              path: mp,
-              type: 'dir',
-              size: 0,
-              mtime: 0,
-              mode: '',
-              previewable: 'none',
-              network: conn.protocol as string, // 前端据此显示网络磁盘图标
-            });
-          }
-        } catch { /* 挂载状态读取失败不影响根列表 */ }
         return send(res, 200, { path: '', roots: FS_ROOTS, entries });
       }
       const abs = fsResolve(raw);

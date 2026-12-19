@@ -59,6 +59,10 @@ export const jobKey = (j: PrinterJob) => `job:${j.printer}-${j.id}`;
 export const rowId = (j: PrinterJob) => `${j.printer}-${j.id}`;
 export const resumeKey = (name: string) => `resume:${name}`;
 
+/** 测试页任务标题前缀（与服务端 printTestPage 的 lp -t 标题一致）。只在 Queue 隐藏，History 保留归档。 */
+const TEST_PAGE_PREFIX = 'watchdog-os Test Page';
+export const isTestPageJob = (j: PrinterJob) => j.name.startsWith(TEST_PAGE_PREFIX);
+
 export function fmtTime(ms: number | null): string {
   if (!ms) return '—';
   return new Date(ms).toLocaleString('en-US');

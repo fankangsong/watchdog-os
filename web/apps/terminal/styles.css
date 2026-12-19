@@ -226,6 +226,24 @@
 
 .wd-term-overlay-msg { overflow-wrap: anywhere; }
 
+/* 右键粘贴读不到剪贴板时的短暂提示：绝对定位，不参与终端画布的 flex 布局。 */
+.wd-term-paste-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  z-index: 3;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border: 1px solid var(--wd-term-edge);
+  background: var(--wd-term-face);
+  color: var(--wd-term-ink);
+  font-size: var(--ui-font-size-caption);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .wd-term-keyrow {
   display: flex;
   flex: 0 0 auto;

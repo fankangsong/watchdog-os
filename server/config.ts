@@ -40,13 +40,6 @@ export interface ArchiveConfig {
   zipPath: string;
 }
 
-/** 网络挂载（Files 的 SMB / WebDAV）配置 */
-export interface MountsConfig {
-  dir: string;
-  autoMount: boolean;
-  timeoutMs: number;
-}
-
 /** Printer：CUPS 打印机与任务监控配置 */
 export interface PrinterConfig {
   enabled: boolean;
@@ -117,7 +110,6 @@ export interface AppConfig {
   terminal: TerminalConfig;
   drafts: DraftsConfig;
   archive: ArchiveConfig;
-  mounts: MountsConfig;
   printer: PrinterConfig;
   hermes: HermesConfig;
   usage: UsageConfig;
@@ -260,15 +252,6 @@ const cfg: AppConfig = {
     tarPath: envStr('ARCHIVE_TAR_PATH', ''), // bsdtar / GNU tar / busybox tar 的绝对路径
     unzipPath: envStr('ARCHIVE_UNZIP_PATH', ''), // Info-ZIP unzip（busybox 亦可）
     zipPath: envStr('ARCHIVE_ZIP_PATH', ''), // Info-ZIP zip
-  },
-
-  /* 网络挂载（Files 的 SMB / WebDAV）：远程共享经系统原生 mount 挂到 mounts.dir/<id>，
-     之后 Files 的 node:fs 操作对远程目录完全透明。挂载动作需 root —— 后端经 sudo -n
-     调用随项目附带的 mount-helper.sh（sudoers 白名单只允许该脚本，脚本内部再校验参数）。 */
-  mounts: {
-    dir: envStr('MOUNTS_DIR', ''), // 挂载父目录，留空 = ~/.watchdog-os/mounts（支持 ~ 前缀）
-    autoMount: envBool('MOUNTS_AUTO_MOUNT', true), // 启动时恢复标记为 autoMount 的连接
-    timeoutMs: envInt('MOUNTS_TIMEOUT_MS', 30000), // 单次 mount/umount 命令超时
   },
 
   /* Printer：CUPS 打印机与任务监控（依赖 ipptool / lpinfo，命令缺失时 available=false） */
@@ -452,10 +435,6 @@ const LEDGER_BACKUP_DIR: string = path.resolve(
   expandHome(cfg.ledger.backupDir) || path.join(os.homedir(), '.watchdog-os', 'ledger-backups')
 );
 
-/* 网络挂载父目录：每个连接的挂载点为 <MOUNTS_DIR>/<id>。该目录会被并入 fs.js 的
-   FS_ROOTS 白名单，故必须与用户数据同属服务进程可写位置；默认 ~/.watchdog-os/mounts。 */
-const MOUNTS_DIR: string = path.resolve(expandHome(cfg.mounts.dir) || path.join(os.homedir(), '.watchdog-os', 'mounts'));
-
 /* 快捷指令数据目录与脚本根白名单：均支持 ~ 前缀；roots 按 path.delimiter 拆分 */
 const SHORTCUTS_DIR: string = path.resolve(
   expandHome(cfg.shortcuts.dir) || path.join(os.homedir(), '.watchdog-os', 'shortcuts')
@@ -469,7 +448,6 @@ const HERMES_SKILLS_SNAPSHOT_PATH: string = path.resolve(
 
 export {
   ROOT_DIR,
-  MOUNTS_DIR,
   HERMES_SKILLS_SNAPSHOT_PATH,
   SHORTCUTS_DIR,
   SHORTCUTS_ROOTS,

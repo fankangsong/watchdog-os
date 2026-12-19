@@ -28,7 +28,6 @@ import { startPrinterTimer, startPrinterHistoryTimer } from './api/printer';
 import { startTerminal, stopTerminal, cleanupSync as terminalCleanupSync } from './api/terminal';
 import { startDrafts } from './api/drafts';
 import { stopArchiveJob, cleanupSync as archiveCleanupSync } from './api/archive';
-import { startMounts } from './api/mounts';
 import { recoverRuns, stopForegroundShortcutsSync } from './lib/shortcutsRunner';
 import { route, handleUpgrade } from './router';
 import type { Req, Res } from './types';
@@ -87,9 +86,6 @@ setImmediate(() => {
   } catch (e) {
     console.warn('[warn] ttyd 启动异常，终端暂不可用（不影响其他接口）:', errField(e, 'message'));
   }
-  // 网络挂载恢复：仅恢复标记 autoMount 的连接；能力探测/挂载全部内部 try/catch，
-  // 无 sudoers / 无 cifs-utils 时只 warn，服务照常启动（Windows 开发机同样安全跳过）
-  void startMounts();
   // 快捷指令恢复：前台遗留任务清理，后台任务继续跑；失败只 warn，不影响其他接口
   recoverRuns().catch((e: unknown) => {
     console.warn('[warn] 快捷指令运行恢复失败（不影响其他接口）:', errField(e, 'message'));

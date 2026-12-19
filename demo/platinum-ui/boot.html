@@ -28,7 +28,7 @@
         <div class="boot-screen">
           <div class="boot-panel">
             <div class="boot-logo">
-              <img src="../../pwa/icons/icon-192.png" alt="" width="64" height="64">
+              <img src="img/watchdog-logo-anim.svg" alt="" width="64" height="64">
               <span class="boot-wordmark">WatchDog OS</span>
             </div>
             <div class="boot-progress">
@@ -71,7 +71,7 @@
           <li>The splash waits for two things: the animation and the auth probe. Slow the probe to see it hold at the end instead of skipping a frame.</li>
           <li>One extension appears at a time along the foot, in registration order. The parade is a picture, not a list of things to click.</li>
           <li>A 1 s startup plays once per browser tab, as the desktop does. Replay runs it again; duration and the parade can be changed between runs.</li>
-          <li>The wordmark keeps the splash's own serif display face, as the product does; everything around it stays in the 12px Platinum face.</li>
+          <li>The wordmark uses the same Platinum sans face at display size; everything around it stays in the 12px Platinum face.</li>
           <li>Under <code>prefers-reduced-motion</code> the settled frame is drawn at once and no timer is started. Full screen uses the same pixels; Escape leaves it.</li>
         </ul>
       </div>

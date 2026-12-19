@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { PrinterInfo, PrinterState } from '../../../api';
 import {
   LINK_STATE_TEXT,
@@ -11,14 +12,21 @@ import {
 
 type Tone = 'ok' | 'bad' | 'idle';
 
-/** 状态灯 + 文字：6px 圆点（ok 绿 / bad 红 / idle 灰） */
-function StateLine({ tone, text, details }: { tone: Tone; text: string; details?: string }) {
+/** 详情独立成行，与状态行共用左侧标签缩进，避免长文本把状态挤成参差的多行 */
+function Detail({ children, bad }: { children: ReactNode; bad?: boolean }) {
+  return <span className={`ptp-detail${bad ? ' bad' : ''}`}>{children}</span>;
+}
+
+/** 状态行：6px 圆点（ok 绿 / bad 红 / idle 灰）+ 状态文字，详情由 children 逐行给出 */
+function StateLine({ tone, text, children }: { tone: Tone; text: string; children?: ReactNode }) {
   return (
-    <span className="ptp-row-value">
-      <i className={`ptp-lamp ${tone}`} aria-hidden="true" />
-      <span className={`ptp-state ${tone === 'idle' ? '' : tone}`}>{text}</span>
-      {details ? <span className="ptp-muted">· {details}</span> : null}
-    </span>
+    <>
+      <span className="ptp-status-line">
+        <i className={`ptp-lamp ${tone}`} aria-hidden="true" />
+        <span className={`ptp-state ${tone === 'idle' ? '' : tone}`}>{text}</span>
+      </span>
+      {children}
+    </>
   );
 }
 
@@ -28,34 +36,35 @@ function linkStatus(p: PrinterInfo) {
     const scheme = p.deviceUri.split('://')[0] || 'other';
     const disconnected = p.link?.state === 'disconnected';
     return (
-      <StateLine
-        tone={disconnected ? 'bad' : 'ok'}
-        text={`Network (${scheme})`}
-        details="Reachability Determined By CUPS"
-      />
+      <StateLine tone={disconnected ? 'bad' : 'ok'} text={`Network (${scheme})`}>
+        <Detail>Reachability Determined By CUPS</Detail>
+      </StateLine>
     );
   }
   const link = p.link;
   if (!link) return <StateLine tone="idle" text={LINK_STATE_TEXT.unknown} />;
   if (link.state === 'connected') {
     return (
-      <StateLine
-        tone="ok"
-        text={LINK_STATE_TEXT.connected}
-        details={`USB ${link.devicePath} · ${link.driverBound ? 'Driver Bound' : 'Driver Unbound'} · Since ${fmtClock(link.since)}`}
-      />
+      <StateLine tone="ok" text={LINK_STATE_TEXT.connected}>
+        <Detail>USB {link.devicePath}</Detail>
+        <Detail>
+          {link.driverBound ? 'Driver Bound' : 'Driver Unbound'} · Since {fmtClock(link.since)}
+        </Detail>
+      </StateLine>
     );
   }
   if (link.state === 'disconnected') {
     return (
-      <StateLine
-        tone="bad"
-        text={LINK_STATE_TEXT.disconnected}
-        details={link.lastSeen ? `Last Seen ${fmtAgo(link.lastSeen)}` : undefined}
-      />
+      <StateLine tone="bad" text={LINK_STATE_TEXT.disconnected}>
+        {link.lastSeen ? <Detail>Last Seen {fmtAgo(link.lastSeen)}</Detail> : null}
+      </StateLine>
     );
   }
-  return <StateLine tone="idle" text={LINK_STATE_TEXT.unknown} details={link.detail || undefined} />;
+  return (
+    <StateLine tone="idle" text={LINK_STATE_TEXT.unknown}>
+      {link.detail ? <Detail>{link.detail}</Detail> : null}
+    </StateLine>
+  );
 }
 
 /** 打印能力：暂停 / 缺纸 / 离线 / 队列长度 */
@@ -64,14 +73,12 @@ function readyStatus(p: PrinterInfo) {
   const text = p.state === 'processing' ? 'Printing' : READY_STATE_TEXT[ready.state] || ready.state;
   const tone: Tone = ready.state === 'ready' ? 'ok' : ready.state === 'unknown' ? 'idle' : 'bad';
   return (
-    <span className="ptp-row-value">
-      <i className={`ptp-lamp ${tone}`} aria-hidden="true" />
-      <span className={`ptp-state ${tone === 'idle' ? '' : tone}`}>{text}</span>
-      {p.accepting ? null : <span className="ptp-state bad">· Rejecting New Jobs</span>}
-      {ready.reasons.length ? <span className="ptp-muted">({ready.reasons.join(', ')})</span> : null}
-      {ready.detail ? <span className="ptp-muted">· {ready.detail}</span> : null}
-      <span className="ptp-muted">· Queue {p.queuedJobCount ?? 0}</span>
-    </span>
+    <StateLine tone={tone} text={text}>
+      {p.accepting ? null : <Detail bad>Rejecting New Jobs</Detail>}
+      {ready.reasons.length ? <Detail>{ready.reasons.join(', ')}</Detail> : null}
+      {ready.detail ? <Detail>{ready.detail}</Detail> : null}
+      <Detail>Queue {p.queuedJobCount ?? 0}</Detail>
+    </StateLine>
   );
 }
 
@@ -146,19 +153,34 @@ export function PrinterList({
         return (
           <div key={p.name} className="ptp-card">
             <div className="ptp-card-head">
-              <span className="ptp-card-name">{p.name}</span>
-              {p.model ? <span className="ptp-card-model">{p.model}</span> : null}
+              <span className="ptp-card-name" title={p.name}>
+                {p.name}
+              </span>
+              {p.model ? (
+                <span className="ptp-card-model" title={p.model}>
+                  {p.model}
+                </span>
+              ) : null}
             </div>
-            <div className="ptp-row">
-              <span className="ptp-row-label">Link</span>
-              {linkStatus(p)}
+            <div className="ptp-fields">
+              <div className="ptp-field">
+                <span className="ptp-field-label">Link</span>
+                <div className="ptp-field-value">{linkStatus(p)}</div>
+              </div>
+              <div className="ptp-field">
+                <span className="ptp-field-label">Ready</span>
+                <div className="ptp-field-value">{readyStatus(p)}</div>
+              </div>
+              <div className="ptp-field">
+                <span className="ptp-field-label">Device</span>
+                <div className="ptp-field-value">
+                  <span className="ptp-uri" title={p.deviceUri}>
+                    {p.deviceUri}
+                  </span>
+                </div>
+              </div>
             </div>
-            <div className="ptp-row">
-              <span className="ptp-row-label">Ready</span>
-              {readyStatus(p)}
-            </div>
-            <div className="ptp-uri">{p.deviceUri}</div>
-            <div className="ptp-actions">
+            <div className="ptp-card-actions">
               <button
                 type="button"
                 className="ptp-btn"

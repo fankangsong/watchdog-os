@@ -80,7 +80,9 @@ export function resolveScriptPath(raw: unknown): string {
   const scriptKey = normalizePath(real);
   const inside = allowedRoots.some((root) => {
     const rootKey = normalizePath(root);
-    return scriptKey === rootKey || scriptKey.startsWith(rootKey + path.sep);
+    // 根目录本身已带分隔符（/ 或 C:\）时不能再拼一个，否则其下所有路径都会被误判越界
+    const prefix = rootKey.endsWith(path.sep) ? rootKey : rootKey + path.sep;
+    return scriptKey === rootKey || scriptKey.startsWith(prefix);
   });
   if (!inside) throw new ShortcutError('outside-roots', 'Script is outside the allowed roots.');
   return real;

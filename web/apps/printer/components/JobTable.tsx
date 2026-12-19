@@ -72,6 +72,7 @@ export function JobTable({
             selectionMode={onSelectionChange ? 'single' : 'none'}
             selected={selected}
             onSelectionChange={onSelectionChange}
+            rowClassName={(_j, isSelected) => (isSelected ? 'ptp-row-selected' : undefined)}
             scrollable={false}
             stickyHeader
           />

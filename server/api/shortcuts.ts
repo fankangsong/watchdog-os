@@ -93,7 +93,9 @@ function assertInsideRoot(realPath: string): void {
   const key = normalizePath(realPath);
   const inside = allowedRoots().some((root) => {
     const rootKey = normalizePath(root);
-    return key === rootKey || key.startsWith(rootKey + path.sep);
+    // 根目录本身已带分隔符（/ 或 C:\）时不能再拼一个，否则其下所有路径都会被误判越界
+    const prefix = rootKey.endsWith(path.sep) ? rootKey : rootKey + path.sep;
+    return key === rootKey || key.startsWith(prefix);
   });
   if (!inside) throw new ShortcutApiError(403, 'outside-roots', 'Path is outside the allowed roots.');
 }
@@ -293,7 +295,8 @@ async function handleFiles(res: Res, url: URL): Promise<void> {
   const parentInside = allowedRoots().some((root) => {
     const key = normalizePath(parentPath);
     const rootKey = normalizePath(root);
-    return key === rootKey || key.startsWith(rootKey + path.sep);
+    const prefix = rootKey.endsWith(path.sep) ? rootKey : rootKey + path.sep;
+    return key === rootKey || key.startsWith(prefix);
   });
   return send(res, 200, {
     path: real,

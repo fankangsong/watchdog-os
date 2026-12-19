@@ -23,7 +23,6 @@ import { terminalStatus, ttydReady, ttydError, proxyTerminalToken, proxyTerminal
 import { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOptions } from './api/chat';
 import { getDeepseekUsage, getBigmodelUsage } from './api/usage';
 import { fsRoute } from './api/fs';
-import { mountsRoute } from './api/mounts';
 import { archiveRoute } from './api/archive';
 import { prefsRoute } from './api/prefs';
 import { draftsRoute } from './api/drafts';
@@ -315,15 +314,6 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
       return unauthorized(req, res);
     }
     return fsRoute(req, res, p, url);
-  }
-
-  /* ---- 网络挂载 API（Files 的 SMB / WebDAV 远程目录，统一 JWT 鉴权）----
-     mount/unmount 经 sudo -n mount-helper.sh 提权；配置与状态接口无需 sudo。 */
-  if (p === '/api/mounts' || p.startsWith('/api/mounts/')) {
-    if (!checkAuth(req)) {
-      return unauthorized(req, res);
-    }
-    return mountsRoute(req, res, p, url);
   }
 
   /* ---- 用户偏好 API（Editor 视图选项，落盘 ~/.watchdog-os/data.json，统一 JWT 鉴权）---- */

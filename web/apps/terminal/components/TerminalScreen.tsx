@@ -4,7 +4,8 @@ import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon, type ISearchOptions } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
 import { getTerminalToken, Unauthorized } from '../../../api';
-import { FONT_STACKS, type TerminalLink, type TerminalSettings } from '../lib';
+import { copyText, readClipboardText } from '../../../utils/clipboard';
+import { fontStack, type TerminalLink, type TerminalSettings } from '../lib';
 
 export interface TerminalScreenHandle {
   findNext: () => void;
@@ -105,7 +106,9 @@ export const TerminalScreen = forwardRef<TerminalScreenHandle, TerminalScreenPro
   const wsRef = useRef<WebSocket | null>(null);
   const retryTimerRef = useRef<number | null>(null);
   const attemptsRef = useRef(0);
+  const pasteHintTimerRef = useRef<number | null>(null);
   const [retry, setRetry] = useState(0);
+  const [pasteHint, setPasteHint] = useState('');
 
   // 回调放 ref：连接/渲染 effect 不因父组件重渲染而重启
   const onLinkRef = useRef(onLink);
@@ -187,7 +190,7 @@ export const TerminalScreen = forwardRef<TerminalScreenHandle, TerminalScreenPro
       allowProposedApi: true,
       cursorBlink: true,
       cursorStyle: 'block',
-      fontFamily: FONT_STACKS[settingsRef.current.font],
+      fontFamily: fontStack(settingsRef.current.fontFamily),
       fontSize: settingsRef.current.fontSize,
       lineHeight: 1.25,
       scrollback: 5000,
@@ -208,10 +211,37 @@ export const TerminalScreen = forwardRef<TerminalScreenHandle, TerminalScreenPro
     const subSelect = term.onSelectionChange(() => {
       if (!settingsRef.current.copyOnSelect) return;
       const text = term.getSelection();
-      if (text) void navigator.clipboard?.writeText(text).catch(() => undefined);
+      // copyText 在 HTTP 内网地址下回落到 execCommand，避免 clipboard API 缺失时静默失效
+      if (text) void copyText(text);
     });
     const subTitle = term.onTitleChange((title) => onTitleRef.current(title));
     const subResults = search.onDidChangeResults((e) => onResultsRef.current(e.resultIndex + 1, e.resultCount));
+
+    // 右键粘贴：在捕获阶段拦掉 Classicy 窗口与 xterm 自己的 contextmenu（后者默认选词），
+    // 关闭开关时不拦截，保持原有的 rightClickSelectsWord 行为。
+    const onContextMenu = (ev: MouseEvent) => {
+      if (!settingsRef.current.pasteOnRightClick) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      void (async () => {
+        const text = await readClipboardText();
+        if (!text) {
+          // HTTP 内网地址没有 Clipboard API：明确告知，而不是静默无反应
+          setPasteHint('Clipboard unavailable — paste with ⌘V / Shift+Insert');
+          if (pasteHintTimerRef.current != null) window.clearTimeout(pasteHintTimerRef.current);
+          pasteHintTimerRef.current = window.setTimeout(() => {
+            pasteHintTimerRef.current = null;
+            setPasteHint('');
+          }, 2600);
+          term.focus(); // 兜底 textarea 被移除后焦点回到终端，⌘V / Shift+Insert 仍可用
+          return;
+        }
+        // term.paste 负责方括号粘贴模式与换行转换，最终走 onData 发给 PTY
+        term.paste(text);
+        term.focus();
+      })();
+    };
+    host.addEventListener('contextmenu', onContextMenu, true);
 
     // 窗口缩放 / 主题改字号后重排，并把新尺寸同步给 PTY（否则屏幕行列与 shell 不一致）
     let raf = 0;
@@ -232,6 +262,8 @@ export const TerminalScreen = forwardRef<TerminalScreenHandle, TerminalScreenPro
     return () => {
       ro.disconnect();
       cancelAnimationFrame(raf);
+      if (pasteHintTimerRef.current != null) window.clearTimeout(pasteHintTimerRef.current);
+      host.removeEventListener('contextmenu', onContextMenu, true);
       subData.dispose();
       subBinary.dispose();
       subSelect.dispose();
@@ -249,7 +281,7 @@ export const TerminalScreen = forwardRef<TerminalScreenHandle, TerminalScreenPro
     const term = termRef.current;
     const host = hostRef.current;
     if (!term || !host) return;
-    term.options.fontFamily = FONT_STACKS[settings.font];
+    term.options.fontFamily = fontStack(settings.fontFamily);
     term.options.fontSize = settings.fontSize;
     term.options.theme = themeFromCss(host); // data-theme 已由本次渲染更新
     const raf = requestAnimationFrame(() => {
@@ -262,7 +294,7 @@ export const TerminalScreen = forwardRef<TerminalScreenHandle, TerminalScreenPro
       sendFrame('1', JSON.stringify({ columns: term.cols, rows: term.rows }));
     });
     return () => cancelAnimationFrame(raf);
-  }, [settings.font, settings.fontSize, settings.theme, sendFrame]);
+  }, [settings.fontFamily, settings.fontSize, settings.theme, sendFrame]);
 
   /* ---------- 连接：每次 retry / 可用性变更重连 ---------- */
   useEffect(() => {
@@ -335,5 +367,14 @@ export const TerminalScreen = forwardRef<TerminalScreenHandle, TerminalScreenPro
     [query]
   );
 
-  return <div className="wd-term-canvas" data-theme={settings.theme} ref={hostRef} role="log" aria-label="Terminal screen" />;
+  return (
+    <>
+      <div className="wd-term-canvas" data-theme={settings.theme} ref={hostRef} role="log" aria-label="Terminal screen" />
+      {pasteHint && (
+        <div className="wd-term-paste-hint" role="status">
+          {pasteHint}
+        </div>
+      )}
+    </>
+  );
 });

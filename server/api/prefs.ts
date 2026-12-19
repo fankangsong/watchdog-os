@@ -98,6 +98,7 @@ const PREF_SCHEMAS: Record<PrefScope, PrefSchema> = {
     fontFamily: { type: 'string', max: 32 },
     cursorColor: { type: 'string', max: 16 },
     copyOnSelect: { type: 'boolean' },
+    pasteOnRightClick: { type: 'boolean' },
     showScrollbar: { type: 'boolean' },
     reduceMotion: { type: 'boolean' },
   },
