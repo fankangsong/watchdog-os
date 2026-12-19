@@ -1583,6 +1583,39 @@ export function FinderBrowser({
               <GhostGlyph kind="up" />
             </button>
             <span className="wd-fm-bar-sep" aria-hidden="true" />
+
+            {/* views 快捷按钮: 刷新、list/grid 切换按钮、是否显示隐藏文件（与 View 菜单同源） */}
+            <button
+              type="button"
+              className="wd-fm-ghost"
+              title="Refresh"
+              aria-label="Refresh"
+              disabled={!current}
+              onClick={() => void fetchDir(current)}
+            >
+              <GhostGlyph kind="refresh" />
+            </button>
+            <button
+              type="button"
+              className="wd-fm-ghost"
+              title={viewMode === 'list' ? 'View as Icons' : 'View as List'}
+              aria-label={viewMode === 'list' ? 'View as Icons' : 'View as List'}
+              aria-pressed={viewMode === 'list'}
+              onClick={() => setViewMode(viewMode === 'list' ? 'icons' : 'list')}
+            >
+              <GhostGlyph kind="viewlist" />
+            </button>
+            <button
+              type="button"
+              className="wd-fm-ghost"
+              title={showHidden ? 'Hide Hidden Files' : 'Show Hidden Files'}
+              aria-label={showHidden ? 'Hide Hidden Files' : 'Show Hidden Files'}
+              aria-pressed={showHidden}
+              onClick={() => setShowHiddenFiles(!showHidden)}
+            >
+              <GhostGlyph kind="hidden" />
+            </button>
+
             {/* 地址栏：Windows（C:\…）与 Linux（/…）路径原样提交，由后端 resolve + FS_ROOTS 校验 */}
             <input
               type="text"
@@ -1596,7 +1629,6 @@ export function FinderBrowser({
                 if (e.key === 'Enter') void navigate(addrValue.trim());
               }}
             />
-            <span className="wd-fm-sp" aria-hidden="true" />
             {picking && (
               <span className="wd-fm-pick-hint">Choose a file, then press Return. Escape cancels.</span>
             )}

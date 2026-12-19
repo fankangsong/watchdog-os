@@ -6,6 +6,7 @@ import './PrintDialog.css';
 import type { FormEvent } from 'react';
 import {
   ClassicyButton,
+  ClassicyControlGroup,
   ClassicyForm,
   ClassicyFormButtonRow,
   ClassicyInput,
@@ -177,40 +178,44 @@ export function PrintDialog({
           <span className="wd-print-doc-size">{fmtBytes(entry.size)}</span>
         </div>
 
-        <ClassicyPopUpMenu
-          id={`fm-print-printer-${winId}`}
-          label="Printer"
-          labelPosition="left"
-          options={printerOptions}
-          selected={printer}
-          placeholder="Loading printers…"
-          disabled={printersLoading || printers.length === 0}
-          onChangeFunc={(e) => setPrinter(e.target.value)}
-        />
-        <ClassicyPopUpMenu
-          id={`fm-print-paper-${winId}`}
-          label="Paper Size"
-          labelPosition="left"
-          options={PAPER_SIZES}
-          selected={paperSize}
-          onChangeFunc={(e) => setPaperSize(e.target.value)}
-        />
-        <ClassicyRadioInput
-          name={`fm-print-color-${winId}`}
-          label="Color"
-          labelPosition="left"
-          align="columns"
-          inputs={colorInputs}
-          onClickFunc={(id) => setColorMode(id.endsWith('-mono') ? 'mono' : 'color')}
-        />
-        <ClassicyInput
-          id={`fm-print-pages-${winId}`}
-          labelTitle="Pages"
-          labelPosition="left"
-          prefillValue=""
-          placeholder="All"
-          onChangeFunc={(e) => setPageRangeRaw(e.target.value)}
-        />
+        {/* HIG Ch.3「Static Text Field Layout」：两列网格让所有标签同列、所有字段同一 x 起点。
+            四个控件都是 label/control 对，直接作为 form 行的子元素；note 与错误行是整行文本，留在网格外。 */}
+        <ClassicyControlGroup layout="form" variant="secondary">
+          <ClassicyPopUpMenu
+            id={`fm-print-printer-${winId}`}
+            label="Printer"
+            labelPosition="left"
+            options={printerOptions}
+            selected={printer}
+            placeholder="Loading printers…"
+            disabled={printersLoading || printers.length === 0}
+            onChangeFunc={(e) => setPrinter(e.target.value)}
+          />
+          <ClassicyPopUpMenu
+            id={`fm-print-paper-${winId}`}
+            label="Paper Size"
+            labelPosition="left"
+            options={PAPER_SIZES}
+            selected={paperSize}
+            onChangeFunc={(e) => setPaperSize(e.target.value)}
+          />
+          <ClassicyRadioInput
+            name={`fm-print-color-${winId}`}
+            label="Color"
+            labelPosition="left"
+            align="columns"
+            inputs={colorInputs}
+            onClickFunc={(id) => setColorMode(id.endsWith('-mono') ? 'mono' : 'color')}
+          />
+          <ClassicyInput
+            id={`fm-print-pages-${winId}`}
+            labelTitle="Pages"
+            labelPosition="left"
+            prefillValue=""
+            placeholder="All"
+            onChangeFunc={(e) => setPageRangeRaw(e.target.value)}
+          />
+        </ClassicyControlGroup>
         <div className="wd-print-note">Leave blank for all pages · e.g. 1-3, 5, 8-</div>
 
         {printersError && <div className="wd-print-error">{printersError}</div>}

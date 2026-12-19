@@ -73,7 +73,7 @@ export interface TempItem {
   temp: number;
 }
 
-/** 对齐后端 server/api/metrics.js readDisks()：{ mount, total, free, used, usagePct, error? } */
+/** 对齐后端 server/api/metrics.ts readDisks()：{ mount, total, free, used, usagePct, device?, fsType?, error? } */
 export interface DiskItem {
   mount: string;
   total: number;
@@ -82,16 +82,24 @@ export interface DiskItem {
   usagePct: number;
   /** statfs 读取失败时的降级标记（此时容量字段全为 0） */
   error?: string;
+  /** 设备名（Linux 取 mountinfo source，Windows 为盘符如 D:）；拿不到时缺省 */
+  device?: string;
+  /** 文件系统类型（ext4 / xfs / NTFS …）；拿不到时缺省 */
+  fsType?: string;
 }
 
 export interface Metrics {
   cpu: { usage: number; cores: number[]; loadavg: number[] | null };
-  mem: { total: number; used: number; free: number; usagePct: number };
+  /** cached 仅 Linux 返回（Buffers + Cached + SReclaimable） */
+  mem: { total: number; used: number; free: number; usagePct: number; cached?: number };
   swap: { total: number; used: number; usagePct: number } | null;
   temps: TempItem[];
   disks: DiskItem[];
   host: HostInfo;
+  /** 最近 5 分钟采样点（超过 300 点时服务端会降采样），升序、最右为最新 */
   history: Array<{ t: number; cpu: number; mem: number }>;
+  /** 最近 1 小时、每 2 分钟一桶的均值（空桶跳过）；用于 Monitor 的 1 Hour 范围 */
+  history1h?: Array<{ t: number; cpu: number; mem: number }>;
 }
 
 export interface ProcItem {
@@ -102,16 +110,35 @@ export interface ProcItem {
   memPct: number;
   etime: string;
   cmd: string;
+  /** 展示名（后端统一给出；缺失时前端从 cmd 推导） */
+  name?: string;
+  /** running / sleeping / idle / waiting / stopped / zombie / not responding */
+  state?: string;
 }
 
 export interface Processes {
   available: boolean;
   list: ProcItem[];
+  /** 进程总数（可能大于 list.length，list 按 CPU 取 top N） */
+  total?: number | null;
   error?: string;
 }
 
 export const fetchMetrics = () => request<Metrics>('./api/metrics');
 export const fetchProcesses = () => request<Processes>('./api/processes');
+
+/** 结束进程（POST /api/processes/end）：失败时透出服务端可读 error（Permission denied 等） */
+export async function endProcess(pid: number): Promise<{ ok: true; pid: number }> {
+  const r = await fetch('./api/processes/end', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pid }),
+  });
+  if (r.status === 401) throw unauthorized();
+  const data = (await r.json().catch(() => null)) as { ok?: boolean; pid?: number; error?: string } | null;
+  if (!r.ok || !data?.ok) throw new Error(data?.error || `HTTP ${r.status}`);
+  return { ok: true, pid: data.pid ?? pid };
+}
 
 /* ---------- 终端（ttyd，/api/terminal/*，复用 JWT Cookie 鉴权）---------- */
 
@@ -1673,3 +1700,152 @@ export const uploadLedgerBackup = (file: File) =>
     headers: { 'content-type': 'application/octet-stream' },
     body: file,
   });
+
+/* ---------- Shortcuts（快捷指令） ---------- */
+
+export type ShortcutRunStatus =
+  | 'running'
+  | 'succeeded'
+  | 'failed'
+  | 'stopped'
+  | 'interrupted'
+  | 'lost';
+
+export interface ShortcutRun {
+  id: string;
+  shortcutId: string;
+  mode: 'foreground' | 'background';
+  status: ShortcutRunStatus;
+  exitCode: number | null;
+  signal: string | null;
+  startedAt: number;
+  endedAt: number | null;
+  durationMs: number | null;
+  truncated: boolean;
+}
+
+export interface ShortcutInfo {
+  id: string;
+  name: string;
+  scriptPath: string;
+  background: boolean;
+  interpreter: string;
+  createdAt: number;
+  updatedAt: number;
+  runs: ShortcutRun[];
+  activeRun: ShortcutRun | null;
+  latestRun: ShortcutRun | null;
+}
+
+export interface ShortcutsState {
+  enabled: boolean;
+  reason: string | null;
+  platform: string;
+  roots: string[];
+  shortcuts: ShortcutInfo[];
+}
+
+export interface ShortcutFormValues {
+  name: string;
+  scriptPath: string;
+  background: boolean;
+}
+
+export interface ShortcutFileEntry {
+  name: string;
+  path: string;
+  type: 'dir' | 'file';
+  selectable: boolean;
+  interpreter?: string;
+}
+
+export interface ShortcutFileList {
+  path: string;
+  parent: string | null;
+  entries: ShortcutFileEntry[];
+}
+
+export interface ShortcutLogResponse {
+  text: string;
+  nextOffset: number;
+  size: number;
+  truncated: boolean;
+  running: boolean;
+}
+
+function shortcutError(code: unknown, detail: unknown): Error {
+  const c = typeof code === 'string' ? code : '';
+  const d = typeof detail === 'string' && detail ? detail : '';
+  const map: Record<string, string> = {
+    'invalid-name': 'Enter a valid shortcut name.',
+    'bad-path': 'Choose a valid script path.',
+    'unsupported-script': 'Unsupported script type.',
+    'outside-roots': 'Script is outside the allowed roots.',
+    'script-not-found': 'Script file not found.',
+    'interpreter-unavailable': 'Interpreter is not available.',
+    'already-running': 'Shortcut is already running.',
+    'too-many-active': 'Too many shortcuts are running.',
+    'too-many-shortcuts': 'Too many shortcuts.',
+    'no-roots': 'No allowed script roots are configured.',
+    'disabled': 'Shortcuts are disabled.',
+    'not-found': 'Shortcut or run not found.',
+    'bad-id': 'Invalid shortcut id.',
+    'bad-body': 'Invalid request body.',
+  };
+  return new Error(map[c] || d || `HTTP error ${c || 'unknown'}`);
+}
+
+async function shortcutsRequest<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, init);
+  if (r.status === 401) throw unauthorized();
+  if (!r.ok) {
+    let body: { error?: unknown; detail?: unknown } = {};
+    try {
+      body = (await r.json()) as typeof body;
+    } catch { /* 非 JSON 错误体沿用状态码 */ }
+    throw shortcutError(body.error, body.detail);
+  }
+  return r.json() as Promise<T>;
+}
+
+export const fetchShortcuts = () => shortcutsRequest<ShortcutsState>('./api/shortcuts');
+
+export const createShortcut = (values: ShortcutFormValues) =>
+  shortcutsRequest<ShortcutInfo>('./api/shortcuts', jsonPost(values));
+
+export const updateShortcut = (id: string, values: ShortcutFormValues) =>
+  shortcutsRequest<ShortcutInfo>(`./api/shortcuts/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(values),
+  });
+
+export const deleteShortcut = (id: string) =>
+  shortcutsRequest<{ ok: true }>(`./api/shortcuts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+export const runShortcut = (id: string) =>
+  shortcutsRequest<{ run: ShortcutRun }>(
+    `./api/shortcuts/${encodeURIComponent(id)}/run`,
+    jsonPost({})
+  );
+
+export const stopShortcut = (id: string) =>
+  shortcutsRequest<{ run: ShortcutRun }>(
+    `./api/shortcuts/${encodeURIComponent(id)}/stop`,
+    jsonPost({})
+  );
+
+export const fetchShortcutRuns = (id: string, limit = 20) =>
+  shortcutsRequest<{ runs: ShortcutRun[] }>(
+    `./api/shortcuts/${encodeURIComponent(id)}/runs?limit=${limit}`
+  );
+
+export const fetchShortcutLog = (runId: string, offset = 0, limit = 65536) =>
+  shortcutsRequest<ShortcutLogResponse>(
+    `./api/shortcuts/runs/${encodeURIComponent(runId)}/log?offset=${offset}&limit=${limit}`
+  );
+
+export const browseShortcutFiles = (path?: string) =>
+  shortcutsRequest<ShortcutFileList>(
+    `./api/shortcuts/files${path ? `?path=${encodeURIComponent(path)}` : ''}`
+  );

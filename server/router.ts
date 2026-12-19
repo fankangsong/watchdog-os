@@ -16,7 +16,7 @@ import {
 } from './config';
 import { send, redirect, safeEqual, readBody, parseCookies } from './lib/http';
 import { signJwt, checkAuth, deviceDigest } from './lib/auth';
-import { state } from './api/metrics';
+import { state, snapshotForClient, endProcess, ProcessEndError } from './api/metrics';
 import { printTestPage, printFile, resumePrinter, controlPrinterJob, getPrinterHistory } from './api/printer';
 import { serveFile, serveIndex, servePwaFile } from './static';
 import { terminalStatus, ttydReady, ttydError, proxyTerminalToken, proxyTerminalWs } from './api/terminal';
@@ -27,6 +27,7 @@ import { mountsRoute } from './api/mounts';
 import { archiveRoute } from './api/archive';
 import { prefsRoute } from './api/prefs';
 import { draftsRoute } from './api/drafts';
+import { shortcutsRoute } from './api/shortcuts';
 import { logUnauthorized, logLogin, logLogout } from './api/audit';
 import type { Req, Res, JwtPayload } from './types';
 import type { PrintRequest, PrinterOpError, PrinterOpSuccess } from './api/printer';
@@ -266,9 +267,37 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
     }
     if (p === '/api/metrics') {
       state.host.uptime = os.uptime();
-      return send(res, 200, state);
+      return send(res, 200, snapshotForClient());
     }
     if (p === '/api/processes') return send(res, 200, state.processes);
+  }
+
+  /* ---- 结束进程（POST { pid }；Windows / Linux 共用，统一 JWT 鉴权）----
+     安全约束（endProcess 内）：拒绝非正整数、本服务进程、Linux PID 1 与 Windows System (PID 4)。
+     失败时返回可读 error，由前端在进程面板的 readout 就地展示。 */
+  if (p === '/api/processes/end') {
+    if (!checkAuth(req)) return unauthorized(req, res);
+    if (req.method !== 'POST') return send(res, 404, { error: 'not found' });
+    let pid: unknown;
+    try {
+      const body = JSON.parse((await readBody(req)) || '{}') as { pid?: unknown };
+      pid = body.pid;
+    } catch {
+      return send(res, 400, { error: 'Invalid request body' });
+    }
+    try {
+      return send(res, 200, await endProcess(pid));
+    } catch (e) {
+      if (e instanceof ProcessEndError) {
+        const status =
+          e.code === 'BAD_PID' ? 400
+            : e.code === 'FORBIDDEN' || e.code === 'PERMISSION' ? 403
+              : e.code === 'NOT_FOUND' ? 404
+                : 500;
+        return send(res, status, { error: e.message });
+      }
+      return send(res, 500, { error: 'Could not end process' });
+    }
   }
 
   /* ---- 终端状态（信息性接口：未启用/未就绪也返回 200；401 仍优先于一切）---- */
@@ -414,6 +443,12 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
       ledgerRoute: (req: Req, res: Res, p: string, url: URL) => void | Promise<void>;
     };
     return ledgerRoute(req, res, p, url);
+  }
+
+  /* ---- 快捷指令 API（卡片 CRUD / 运行 / 日志 / 白名单文件浏览，统一 JWT 鉴权）---- */
+  if (p === '/api/shortcuts' || p.startsWith('/api/shortcuts/')) {
+    if (!checkAuth(req)) return unauthorized(req, res);
+    return shortcutsRoute(req, res, p, url);
   }
 
   /* ---- 静态页面 ---- */

@@ -56,6 +56,27 @@ import {
 import { ToolTimeline } from './components/ToolTimeline';
 import { UsageDeepseekCard, UsageBigmodelCard } from './components/UsageCards';
 
+/** 消息头像：16×16 像素图，用户为人像，Hermes 为应用聊天气泡图标。 */
+function ChatAvatar({ role }: { role: ChatBubble['role'] }) {
+  return (
+    <div className="wd-chat-avatar" aria-hidden="true">
+      {role === 'user' ? (
+        <svg viewBox="0 0 16 16" width="16" height="16" shapeRendering="crispEdges" aria-hidden="true">
+          <path fill="#333399" d="M6 2h4v1H6zM5 3h6v5H5zM7 8h2v1H7zM4 9h8v1H4zM3 10h10v1H3zM2 11h12v2H2zM1 13h14v2H1z" />
+          <path fill="#6666cc" d="M5 3h1v5H5zM4 9h1v1H4zM3 10h1v1H3z" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 16 16" width="16" height="16" shapeRendering="crispEdges" aria-hidden="true">
+          <path fill="#262626" d="M1 2h14v8H7l-3 3v-3H1z" />
+          <path fill="#fff" d="M2 3h12v6H6l-2 2V9H2z" />
+          <path fill="#ccf" d="M3 4h10v4H5l-1 1V8H3z" />
+          <path fill="#333399" d="M4 5h8v1H4zM4 6h6v1H4z" />
+        </svg>
+      )}
+    </div>
+  );
+}
+
 /**
  * 聊天应用：经后端 /api/chat/* 代理调用 Hermes。UI 结构 1:1 移植 demo/platinum-ui/chat.html
  * （原生按钮/列表/折叠区/输入域 + 项目自有 wd-* 样式，主题色字号全部走 Classicy token）；
@@ -1001,38 +1022,41 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                       )}
                       {messages.map((b) => (
                         <div key={b.id} className={`wd-chat-row ${b.role}`}>
+                          <ChatAvatar role={b.role} />
                           {b.at ? <div className="wd-chat-time">{fmtChatTime(b.at)}</div> : null}
-                          {b.tool && <div className="wd-chat-tool">{b.tool}</div>}
-                          {b.reasoning && (
-                            <details className="wd-chat-disclosure wd-chat-reasoning">
-                              <summary>Reasoning</summary>
-                              <div className="wd-chat-reasoning-body">{b.reasoning}</div>
-                            </details>
-                          )}
-                          {b.tools && b.tools.length > 0 && (
-                            <ToolTimeline steps={b.tools} live={streaming && b.id === activeAiId} />
-                          )}
-                          {b.error ? (
-                            <div className="wd-chat-err">Failed To Send: {b.error}</div>
-                          ) : b.role === 'user' ? (
-                            <div className="wd-chat-user-text">{b.content}</div>
-                          ) : b.content ? (
-                            <MarkdownPreview source={b.content} />
-                          ) : b.id === activeAiId && thinkStart !== null ? (
-                            // 等待状态块：请求已发出但尚无可见正文（理发店条纹 + 秒表 + 工具进度）
-                            <div className="wd-chat-thinking">
-                              <div className="wd-chat-barber" />
-                              <div className="wd-chat-thinking-line">
-                                <span className="wd-chat-live-dot" />
-                                <span className="wd-chat-thinking-title">Thinking · {thinkSec}s Elapsed</span>
-                                <span className="wd-chat-cursor" />
+                          <div className={`wd-chat-bubble ${b.error ? 'assistant' : b.role}`}>
+                            {b.tool && <div className="wd-chat-tool">{b.tool}</div>}
+                            {b.reasoning && (
+                              <details className="wd-chat-disclosure wd-chat-reasoning">
+                                <summary>Reasoning</summary>
+                                <div className="wd-chat-reasoning-body">{b.reasoning}</div>
+                              </details>
+                            )}
+                            {b.tools && b.tools.length > 0 && (
+                              <ToolTimeline steps={b.tools} live={streaming && b.id === activeAiId} />
+                            )}
+                            {b.error ? (
+                              <div className="wd-chat-err">Failed To Send: {b.error}</div>
+                            ) : b.role === 'user' ? (
+                              b.content
+                            ) : b.content ? (
+                              <MarkdownPreview source={b.content} />
+                            ) : b.id === activeAiId && thinkStart !== null ? (
+                              // 等待状态块：请求已发出但尚无可见正文（理发店条纹 + 秒表 + 工具进度）
+                              <div className="wd-chat-thinking">
+                                <div className="wd-chat-barber" />
+                                <div className="wd-chat-thinking-line">
+                                  <span className="wd-chat-live-dot" />
+                                  <span className="wd-chat-thinking-title">Thinking · {thinkSec}s Elapsed</span>
+                                  <span className="wd-chat-cursor" />
+                                </div>
+                                {thinkTool && <div className="wd-chat-thinking-tool">{thinkTool}</div>}
                               </div>
-                              {thinkTool && <div className="wd-chat-thinking-tool">{thinkTool}</div>}
-                            </div>
-                          ) : (
-                            // 流式光标仅属于当前运行中的 AI 消息：历史中断轮次留下的空消息不显示
-                            streaming && b.id === activeAiId && <span className="wd-chat-cursor" />
-                          )}
+                            ) : (
+                              // 流式光标仅属于当前运行中的 AI 消息：历史中断轮次留下的空消息不显示
+                              streaming && b.id === activeAiId && <span className="wd-chat-cursor" />
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>

@@ -17,9 +17,9 @@ export function ConverterHelpWindow({ onClose }: { onClose: () => void }) {
       minimumSize={[400, 320]}
       onCloseFunc={onClose}
     >
-      <div className="sp-conv-help">
-        <div className="sp-conv-help-title">How to Convert</div>
-        <ol className="sp-conv-help-steps">
+      <div className="pt-conv pt-conv-help">
+        <div className="pt-conv-help-title">How to Convert</div>
+        <ol className="pt-conv-help-steps">
           <li>
             Click <b>Choose File…</b> — the Files window opens.
           </li>
@@ -31,15 +31,15 @@ export function ConverterHelpWindow({ onClose }: { onClose: () => void }) {
             Click <b>Convert…</b>. The JPEG is saved next to the original file.
           </li>
         </ol>
-        <div className="sp-conv-help-title">Notes</div>
-        <ul className="sp-conv-help-notes">
+        <div className="pt-conv-help-title">Notes</div>
+        <ul className="pt-conv-help-notes">
           <li>Only the primary image of the file is converted.</li>
           <li>EXIF orientation is applied automatically — portrait iPhone photos stay upright.</li>
           <li>An existing JPEG with the same name is never overwritten without confirmation.</li>
           <li>Conversion runs entirely in your browser; files never leave this server.</li>
         </ul>
-        <div className="sp-conv-help-title">Keyboard Shortcuts</div>
-        <div className="sp-conv-help-kbd">
+        <div className="pt-conv-help-title">Keyboard Shortcuts</div>
+        <div className="pt-conv-help-kbd">
           <span>
             <ClassicyKbd variant="keycaps" shortcut="⌘O" /> Choose File
           </span>

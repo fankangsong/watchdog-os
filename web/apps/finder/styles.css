@@ -63,7 +63,6 @@
   border-bottom: 1px solid var(--wd-fm-ink);
   box-shadow: inset 1px 1px 0 rgba(255,255,255,.6), inset -1px 0 0 #aaa;
 }
-.wd-fm-sp { flex: 1; }
 .wd-fm-bar-sep { flex: none; width: 1px; height: 20px; background: var(--wd-fm-g500); box-shadow: 1px 0 0 #fff; }
 button.wd-fm-ghost {
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: none;

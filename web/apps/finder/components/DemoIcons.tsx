@@ -5,6 +5,9 @@ import { extOf } from '../lib';
 import backIcon from '../../../assets/icons/fm-back.svg?no-inline';
 import upIcon from '../../../assets/icons/fm-up.svg?no-inline';
 import sidebarIcon from '../../../assets/icons/fm-sidebar.svg?no-inline';
+import refreshIcon from '../../../assets/icons/fm-refresh.svg?no-inline';
+import viewListIcon from '../../../assets/icons/fm-viewlist.svg?no-inline';
+import hiddenIcon from '../../../assets/icons/fm-hidden.svg?no-inline';
 /** demo/platinum-ui/files.js 的 icon() 像素画：目录/文档/扩展名细分，原样路径与颜色 */
 export function DemoIcon({ entry, size = 32 }: { entry?: FsEntry | null; size?: number }) {
   let inner: ReactNode;
@@ -59,8 +62,19 @@ export const DEMO_CHECK = (
 );
 
 /** 工具栏的 16×16 双色像素图标：与 /platinum 的 fm-*.svg 同源，三态由 CSS filter 补 */
-export function GhostGlyph({ kind }: { kind: 'sidebar' | 'back' | 'up' }) {
-  const src = kind === 'sidebar' ? sidebarIcon : kind === 'back' ? backIcon : upIcon;
+export function GhostGlyph({ kind }: { kind: 'sidebar' | 'back' | 'up' | 'refresh' | 'viewlist' | 'hidden' }) {
+  const src =
+    kind === 'sidebar'
+      ? sidebarIcon
+      : kind === 'back'
+        ? backIcon
+        : kind === 'up'
+          ? upIcon
+          : kind === 'refresh'
+            ? refreshIcon
+            : kind === 'viewlist'
+              ? viewListIcon
+              : hiddenIcon;
   return <img className="wd-fm-tb-icon" src={src} width={16} height={16} alt="" aria-hidden="true" />;
 }
 

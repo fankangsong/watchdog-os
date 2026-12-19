@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEventHandler } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import './styles.css';
 import {
   ClassicyApp,
-  ClassicyTabs,
   ClassicyWindow,
   useClassicyAboutMenu,
   useClassicyEditMenu,
@@ -28,10 +28,11 @@ import { APP_ID, APP_NAME, ICON, TAB_DEFS, type TabKey } from './lib';
  * 应用：财务账本（CSV 导入 / 流水明细 / 报表 / 备份恢复）。
  * 全部数据经 api.ts；用 useAppOpen 门控请求，任一子组件 Unauthorized → onLogout。
  * 成功后 bumpRefresh() 递增 refreshKey，触发其它 Tab 重载（元数据 / 流水 / 报表 / 备份列表）。
+ * 标签栏为内容区自绘的 Platinum 标签条（受控 activeTab，与 View 菜单勾选一致），
+ * 四个面板始终挂载、仅隐藏非活动项，保持筛选与预览状态。
  */
 export function LedgerApp({ onLogout }: { onLogout?: () => void }) {
   const open = useAppOpen(APP_ID);
-  // ClassicyTabs 非受控且默认选中第一项，初始值须与 TAB_DEFS[0] 一致，否则 View 菜单勾选错位
   const [activeTab, setActiveTab] = useState<TabKey>('transactions');
   const [refreshKey, setRefreshKey] = useState(0);
   const [meta, setMeta] = useState<LedgerMeta | null>(null);
@@ -40,7 +41,12 @@ export function LedgerApp({ onLogout }: { onLogout?: () => void }) {
   const [lastUpdated, setLastUpdated] = useState(0);
   const [notice, setNotice] = useState<{ text: string; isError: boolean } | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
-  const tabsHostRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Record<TabKey, HTMLButtonElement | null>>({
+    transactions: null,
+    reports: null,
+    import: null,
+    maintenance: null,
+  });
 
   const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
   // 有标准文本输入，注册系统 Edit 菜单（Undo / Cut / Copy / Paste / Select All）
@@ -107,63 +113,22 @@ export function LedgerApp({ onLogout }: { onLogout?: () => void }) {
     }
   }, [handleChanged, handleError]);
 
-  /**
-   * ClassicyTabs 为非受控组件（内部 useState 记录选中项），无法用 props 切换。
-   * View 菜单通过 tab 按钮的稳定 id（`${title}-tab`）派发一次真实鼠标按下/抬起，
-   * 触发组件内部切换，从而与菜单 checked 保持一致。
-   */
-  const selectTab = useCallback((key: TabKey) => {
-    setActiveTab(key);
-    const title = TAB_DEFS.find((d) => d.key === key)?.title;
-    if (!title) return;
-    const btn = tabsHostRef.current?.querySelector<HTMLButtonElement>(`[id="${title}-tab"]`);
-    if (btn) {
-      btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-      btn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-    }
-  }, []);
+  const selectTab = useCallback((key: TabKey) => setActiveTab(key), []);
 
-  // 用户直接点 Tab 条时同步 View 菜单的 checked 标记
-  const syncActiveTab: MouseEventHandler<HTMLDivElement> = (e) => {
-    const target = e.target as HTMLElement | null;
-    const btn = target?.closest?.('[role="tab"]') as HTMLElement | null;
-    const id = btn?.id ?? '';
-    if (!id.endsWith('-tab')) return;
-    const def = TAB_DEFS.find((d) => `${d.title}-tab` === id);
-    if (def) setActiveTab(def.key);
+  /** 标签键盘操作：左右方向键循环、Home/End 直达，与菜单勾选保持同步 */
+  const onTabKeyDown = (e: ReactKeyboardEvent<HTMLButtonElement>, key: TabKey) => {
+    const idx = TAB_DEFS.findIndex((d) => d.key === key);
+    let nextIdx = idx;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % TAB_DEFS.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + TAB_DEFS.length) % TAB_DEFS.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = TAB_DEFS.length - 1;
+    else return;
+    e.preventDefault();
+    const next = TAB_DEFS[nextIdx];
+    setActiveTab(next.key);
+    tabRefs.current[next.key]?.focus();
   };
-
-  const tabs = useMemo(
-    () => [
-      {
-        title: 'Transactions',
-        children: meta ? (
-          <LedgerDetailTab meta={meta} refreshKey={refreshKey} onChanged={handleChanged} onError={handleError} />
-        ) : (
-          <p className="sp-dim sp-ledger-pad">正在加载账本元数据…</p>
-        ),
-      },
-      {
-        title: 'Reports',
-        children: meta ? (
-          <LedgerReportTab meta={meta} refreshKey={refreshKey} onError={handleError} />
-        ) : (
-          <p className="sp-dim sp-ledger-pad">正在加载账本元数据…</p>
-        ),
-      },
-      {
-        title: 'Import',
-        children: <LedgerImportTab onImported={handleChanged} onError={handleError} />,
-      },
-      {
-        title: 'Maintenance',
-        children: (
-          <LedgerMaintenanceTab refreshKey={refreshKey} onChanged={handleChanged} onError={handleError} />
-        ),
-      },
-    ],
-    [meta, refreshKey, handleChanged, handleError]
-  );
 
   const appMenu = useMemo<ClassicyMenuItem[]>(
     () => [
@@ -227,22 +192,81 @@ export function LedgerApp({ onLogout }: { onLogout?: () => void }) {
         zoomable
         collapsable
         closable
-        initialSize={[980, 640]}
+        initialSize={[1040, 680]}
         initialPosition={['center', 'center']}
-        minimumSize={[760, 480]}
+        minimumSize={[820, 520]}
         appMenu={appMenu}
       >
-        <div className="sp-ledger-body">
-          <div className="sp-ledger-tabs-host" ref={tabsHostRef} onMouseUpCapture={syncActiveTab}>
-            {/* 不用 size="small"：16px 高的按钮会把标签文字下沿裁掉半截（见 styles.css 说明） */}
-            <ClassicyTabs tabs={tabs} />
+        <div className="pt-ledger">
+          <div className="ptl-tabs">
+            <div className="ptl-tabbar" role="tablist" aria-label="Ledger Sections">
+              {TAB_DEFS.map((d) => (
+                <button
+                  key={d.key}
+                  ref={(el) => {
+                    tabRefs.current[d.key] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  id={`ledger-tab-${d.key}`}
+                  aria-selected={activeTab === d.key}
+                  aria-controls={`ledger-panel-${d.key}`}
+                  tabIndex={activeTab === d.key ? 0 : -1}
+                  className={`ptl-tab${activeTab === d.key ? ' active' : ''}`}
+                  onClick={() => selectTab(d.key)}
+                  onKeyDown={(e) => onTabKeyDown(e, d.key)}
+                >
+                  {d.title}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-
-        {/* 状态栏（双区）：左上下文 / 右连接与更新时间 */}
-        <div className="sp-ledger-status">
-          <span className={statusIsError ? 'sp-ledger-status-err' : undefined}>{statusText}</span>
-          <span>{rightText}</span>
+          <div className="ptl-panel">
+            {TAB_DEFS.map((d) => (
+              <section
+                key={d.key}
+                role="tabpanel"
+                id={`ledger-panel-${d.key}`}
+                aria-labelledby={`ledger-tab-${d.key}`}
+                hidden={activeTab !== d.key}
+                className="ptl-pane"
+              >
+                {d.key === 'transactions' &&
+                  (meta ? (
+                    <LedgerDetailTab
+                      meta={meta}
+                      refreshKey={refreshKey}
+                      onChanged={handleChanged}
+                      onError={handleError}
+                    />
+                  ) : (
+                    <p className="ptl-loading">正在加载账本元数据…</p>
+                  ))}
+                {d.key === 'reports' &&
+                  (meta ? (
+                    <LedgerReportTab meta={meta} refreshKey={refreshKey} onError={handleError} />
+                  ) : (
+                    <p className="ptl-loading">正在加载账本元数据…</p>
+                  ))}
+                {d.key === 'import' && (
+                  <LedgerImportTab onImported={handleChanged} onError={handleError} />
+                )}
+                {d.key === 'maintenance' && (
+                  <LedgerMaintenanceTab
+                    refreshKey={refreshKey}
+                    onChanged={handleChanged}
+                    onError={handleError}
+                  />
+                )}
+              </section>
+            ))}
+          </div>
+          <div className="ptl-statusbar" role="status">
+            <span className={`ptl-status-text${statusIsError ? ' ptl-status-err' : ''}`}>
+              {statusText}
+            </span>
+            <span className="ptl-status-right">{rightText}</span>
+          </div>
         </div>
       </ClassicyWindow>
       {aboutWindow}

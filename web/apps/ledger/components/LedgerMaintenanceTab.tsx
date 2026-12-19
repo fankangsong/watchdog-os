@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ClassicyAlert,
   ClassicyButton,
-  ClassicyControlGroup,
   ClassicyFileInput,
   ClassicyTable,
   type ClassicyTableColumn,
@@ -30,12 +29,12 @@ type RestoreConfirm = { source: string; file?: File };
 /** 备份类型徽标：安全快照（auto-before-restore）用醒目标识，Delete 由调用方禁用 */
 function kindBadge(r: LedgerBackup) {
   if (r.isPreRestoreSafety || r.kind === 'auto-before-restore') {
-    return <span className="sp-ledger-badge sp-ledger-badge-safety">安全快照</span>;
+    return <span className="ptl-badge safety">安全快照</span>;
   }
   if (r.kind === 'auto-before-import') {
-    return <span className="sp-ledger-badge sp-ledger-badge-auto">导入前自动</span>;
+    return <span className="ptl-badge auto">导入前自动</span>;
   }
-  return <span className="sp-ledger-badge sp-ledger-badge-manual">手动</span>;
+  return <span className="ptl-badge manual">手动</span>;
 }
 
 /**
@@ -178,7 +177,7 @@ export function LedgerMaintenanceTab({
         accessor: (r) => r.name,
         width: 220,
         render: (r) => (
-          <span className="sp-ledger-mono" title={r.name}>
+          <span className="ptl-mono" title={r.name}>
             {r.name}
           </span>
         ),
@@ -189,7 +188,7 @@ export function LedgerMaintenanceTab({
         title: '创建时间',
         accessor: (r) => r.createdAt,
         width: 158,
-        render: (r) => <span className="sp-ledger-mono">{r.createdAt || '—'}</span>,
+        render: (r) => <span className="ptl-mono">{r.createdAt || '—'}</span>,
       },
       {
         id: 'size',
@@ -221,7 +220,7 @@ export function LedgerMaintenanceTab({
         width: 232,
         sortable: false,
         render: (r) => (
-          <span className="sp-ledger-row-actions">
+          <span className="ptl-row-actions">
             <ClassicyButton
               buttonSize="small"
               disabled={busy || restoreInProgress}
@@ -266,8 +265,8 @@ export function LedgerMaintenanceTab({
       : flash || '就绪';
 
   return (
-    <div className="sp-ledger-tab-body">
-      <div className="sp-toolbar sp-ledger-toolbar">
+    <div className="ptl-tab-body">
+      <div className="ptl-bar">
         <ClassicyButton disabled={busy || restoreInProgress} onClickFunc={() => void backupNow()}>
           {busyAction === '备份' ? '备份中…' : '立即备份'}
         </ClassicyButton>
@@ -277,81 +276,108 @@ export function LedgerMaintenanceTab({
         <ClassicyButton disabled={busy || restoreInProgress} onClickFunc={() => void load()}>
           刷新
         </ClassicyButton>
-        <span className="sp-ledger-note">含完整原始流水，请妥善保管</span>
+        <span className="ptl-note">含完整原始流水，请妥善保管</span>
       </div>
 
-      <div className="sp-ledger-tab-scroll">
-        <ClassicyControlGroup label="当前数据库" variant="primary">
+      <div className="ptl-scroll">
+        <div className="ptl-section">
+          <div className="ptl-section-head">
+            <span>当前数据库</span>
+            {info ? <span className="ptl-count">{info.txnCount} 笔 · {info.backupCount} 份备份</span> : null}
+          </div>
           {info ? (
-            <div className="sp-ledger-cards">
-              <div className="sp-ledger-card">
-                <span className="sp-ledger-card-value sp-ledger-mono">{info.fileName || '—'}</span>
-                <span className="sp-ledger-card-label">数据库文件</span>
-              </div>
-              <div className="sp-ledger-card">
-                <span className="sp-ledger-card-value">{fmtBytes(info.sizeBytes)}</span>
-                <span className="sp-ledger-card-label">大小</span>
-              </div>
-              <div className="sp-ledger-card">
-                <span className="sp-ledger-card-value sp-ledger-mono">{info.mtime || '—'}</span>
-                <span className="sp-ledger-card-label">修改时间</span>
-              </div>
-              <div className="sp-ledger-card">
-                <span className="sp-ledger-card-value">{info.txnCount} 笔</span>
-                <span className="sp-ledger-card-label">{info.dateMin ?? '—'} ~ {info.dateMax ?? '—'}</span>
-              </div>
-              <div className="sp-ledger-card">
-                <span className="sp-ledger-card-value">{info.journalMode || '—'}</span>
-                <span className="sp-ledger-card-label">Journal 模式</span>
-              </div>
-              <div className="sp-ledger-card">
-                <span className="sp-ledger-card-value sp-ledger-mono" title={info.backupDir}>{info.backupDir || '—'}</span>
-                <span className="sp-ledger-card-label">备份目录</span>
-              </div>
-              <div className="sp-ledger-card">
-                <span className="sp-ledger-card-value">{info.backupCount} 份</span>
-                <span className="sp-ledger-card-label">备份份数</span>
+            <div className="ptl-section-body">
+              <div className="ptl-tiles">
+                <div className="ptl-tile">
+                  <span className="ptl-tile-label">数据库文件</span>
+                  <span className="ptl-tile-value text ptl-mono" title={info.fileName}>{info.fileName || '—'}</span>
+                  <span className="ptl-tile-desc">SQLite</span>
+                </div>
+                <div className="ptl-tile">
+                  <span className="ptl-tile-label">大小</span>
+                  <span className="ptl-tile-value">{fmtBytes(info.sizeBytes)}</span>
+                  <span className="ptl-tile-desc">{info.journalMode || '—'} journal</span>
+                </div>
+                <div className="ptl-tile">
+                  <span className="ptl-tile-label">修改时间</span>
+                  <span className="ptl-tile-value text ptl-mono">{info.mtime || '—'}</span>
+                  <span className="ptl-tile-desc">文件时间戳</span>
+                </div>
+                <div className="ptl-tile">
+                  <span className="ptl-tile-label">流水规模</span>
+                  <span className="ptl-tile-value">{info.txnCount}</span>
+                  <span className="ptl-tile-desc">{info.dateMin ?? '—'} ~ {info.dateMax ?? '—'}</span>
+                </div>
+                <div className="ptl-tile">
+                  <span className="ptl-tile-label">Journal 模式</span>
+                  <span className="ptl-tile-value text">{info.journalMode || '—'}</span>
+                  <span className="ptl-tile-desc">数据库日志策略</span>
+                </div>
+                <div className="ptl-tile">
+                  <span className="ptl-tile-label">备份份数</span>
+                  <span className="ptl-tile-value">{info.backupCount}</span>
+                  <span className="ptl-tile-desc">保留上限 {info.backupKeep} 份</span>
+                </div>
+                <div className="ptl-tile">
+                  <span className="ptl-tile-label">备份目录</span>
+                  <span className="ptl-tile-value text ptl-mono" title={info.backupDir}>{info.backupDir || '—'}</span>
+                  <span className="ptl-tile-desc">服务器路径</span>
+                </div>
               </div>
             </div>
           ) : (
-            <p className="sp-dim sp-ledger-pad">正在读取数据库信息…</p>
+            <p className="ptl-empty">正在读取数据库信息…</p>
           )}
-        </ClassicyControlGroup>
-
-        {/* 危险操作区：外部 .db 上传恢复 */}
-        <div className="sp-ledger-danger">
-          <div className="sp-ledger-danger-title">从外部 .db 文件恢复（危险操作）</div>
-          <ClassicyFileInput
-            id="ledger-restore-upload"
-            accept=".db"
-            labelTitle="选择 .db 文件"
-            labelSize="small"
-            labelPosition="left"
-            disabled={busy || restoreInProgress}
-            onChangeFunc={(files) => {
-              const f = files[0];
-              if (f) setConfirm({ source: `外部文件：${f.name}`, file: f });
-            }}
-          />
-          <p className="sp-ledger-danger-hint">
-            将覆盖当前数据库且不可自动撤销；选择文件后会二次确认，执行前系统自动保存恢复前快照。
-          </p>
         </div>
 
-        <ClassicyControlGroup label={`备份列表（${backups.length}）`} variant="primary">
-          <div className="sp-ledger-table">
-            {backups.length === 0 ? (
-              <p className="sp-dim sp-ledger-pad">{error ? '加载失败' : '暂无备份'}</p>
-            ) : (
-              <ClassicyTable columns={columns} rows={backups} getRowId={(r) => r.name} stickyHeader />
-            )}
+        {/* 危险操作区：外部 .db 上传恢复 */}
+        <div className="ptl-danger">
+          <div className="ptl-danger-head">从外部 .db 文件恢复（危险操作）</div>
+          <div className="ptl-danger-body">
+            <span className="ptl-field ptl-field-db">
+              <ClassicyFileInput
+                id="ledger-restore-upload"
+                accept=".db"
+                labelTitle="选择 .db 文件"
+                labelSize="small"
+                labelPosition="left"
+                disabled={busy || restoreInProgress}
+                onChangeFunc={(files) => {
+                  const f = files[0];
+                  if (f) setConfirm({ source: `外部文件：${f.name}`, file: f });
+                }}
+              />
+            </span>
+            <p className="ptl-danger-hint">
+              将覆盖当前数据库且不可自动撤销；选择文件后会二次确认，执行前系统自动保存恢复前快照。
+            </p>
           </div>
-        </ClassicyControlGroup>
+        </div>
+
+        <div className="ptl-section">
+          <div className="ptl-section-head">
+            <span>备份列表</span>
+            <span className="ptl-count">{backups.length} 份</span>
+          </div>
+          {backups.length === 0 ? (
+            <p className="ptl-empty">{error ? '加载失败' : '暂无备份'}</p>
+          ) : (
+            <div className="ptl-table">
+              <ClassicyTable
+                columns={columns}
+                rows={backups}
+                getRowId={(r) => r.name}
+                scrollable={false}
+                stickyHeader
+              />
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="sp-ledger-status">
-        <span className={error || restoreInProgress ? 'sp-ledger-status-err' : undefined}>{statusText}</span>
-        <span className="sp-ledger-status-actions">
+      <div className="ptl-foot">
+        <span className={`ptl-foot-text${error || restoreInProgress ? ' ptl-foot-err' : ''}`}>{statusText}</span>
+        <span className="ptl-foot-actions">
           {restoreInProgress && (
             <ClassicyButton
               buttonSize="small"
@@ -363,7 +389,7 @@ export function LedgerMaintenanceTab({
               重新检查
             </ClassicyButton>
           )}
-          <span className="sp-ledger-mono">{dir}</span>
+          <span className="ptl-mono" title={dir}>{dir}</span>
         </span>
       </div>
 
@@ -376,12 +402,12 @@ export function LedgerMaintenanceTab({
           title="恢复数据库"
           label="⚠️ 此操作非常危险，将覆盖当前数据库且不可自动撤销"
           message={
-            <div className="sp-ledger-confirm-msg">
+            <div className="ptl-confirm-msg">
               <p>
                 当前库：{info?.txnCount ?? '—'} 笔 · {info?.dateMin ?? '—'} ~ {info?.dateMax ?? '—'}
               </p>
               <p>恢复来源：{confirm.source}</p>
-              <p className="sp-ledger-confirm-safe">系统会自动保存一份恢复前快照，可用它撤销。</p>
+              <p className="ptl-confirm-safe">系统会自动保存一份恢复前快照，可用它撤销。</p>
             </div>
           }
           buttons={[

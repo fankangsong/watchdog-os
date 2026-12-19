@@ -56,6 +56,7 @@ export interface TestPageResult {
 }
 
 export const jobKey = (j: PrinterJob) => `job:${j.printer}-${j.id}`;
+export const rowId = (j: PrinterJob) => `${j.printer}-${j.id}`;
 export const resumeKey = (name: string) => `resume:${name}`;
 
 export function fmtTime(ms: number | null): string {

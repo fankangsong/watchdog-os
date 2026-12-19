@@ -266,7 +266,7 @@ export function LedgerDetailTab({
         width: 92,
         align: 'right',
         render: (r) => (
-          <span className="sp-ledger-num" style={{ color: r.incomeCent ? LEDGER_INCOME_COLOR : undefined }}>
+          <span className="ptl-num" style={{ color: r.incomeCent ? LEDGER_INCOME_COLOR : undefined }}>
             {r.incomeCent ? formatCent(r.incomeCent) : '—'}
           </span>
         ),
@@ -278,7 +278,7 @@ export function LedgerDetailTab({
         width: 92,
         align: 'right',
         render: (r) => (
-          <span className="sp-ledger-num" style={{ color: r.expenseCent ? LEDGER_EXPENSE_COLOR : undefined }}>
+          <span className="ptl-num" style={{ color: r.expenseCent ? LEDGER_EXPENSE_COLOR : undefined }}>
             {r.expenseCent ? formatCent(r.expenseCent) : '—'}
           </span>
         ),
@@ -289,7 +289,7 @@ export function LedgerDetailTab({
         accessor: (r) => r.balanceCent,
         width: 100,
         align: 'right',
-        render: (r) => <span className="sp-ledger-num">{formatCent(r.balanceCent)}</span>,
+        render: (r) => <span className="ptl-num">{formatCent(r.balanceCent)}</span>,
       },
       { id: 'type', title: '类型', accessor: (r) => r.txnType, width: 96 },
       { id: 'category', title: '类别', accessor: (r) => r.categoryLabel ?? '', width: 110 },
@@ -304,65 +304,114 @@ export function LedgerDetailTab({
   const summary = result?.summary;
 
   return (
-    <div className="sp-ledger-tab-body">
-      <div className="sp-toolbar sp-ledger-toolbar sp-ledger-toolbar-wrap">
-        <ClassicyPopUpMenu id="ledger-t-account" label="账户" labelPosition="left" labelSize="small" size="small"
-          options={accountOptions} selected={draft.account} onChangeFunc={(e) => setSelectD('account', e.target.value)} />
-        <ClassicyPopUpMenu id="ledger-t-year" label="年" labelPosition="left" labelSize="small" size="small"
-          options={yearOptions} selected={draft.year} onChangeFunc={(e) => setSelectD('year', e.target.value)} />
-        <ClassicyPopUpMenu id="ledger-t-month" label="月" labelPosition="left" labelSize="small" size="small"
-          options={monthOptions} selected={draft.month} onChangeFunc={(e) => setSelectD('month', e.target.value)} />
-        <ClassicyInput id="ledger-t-day" labelTitle="日" labelSize="small" labelPosition="left"
-          placeholder="YYYY-MM-DD" prefillValue={draft.day} onChangeFunc={(e) => setD('day', e.target.value)}
-          onEnterFunc={() => setApplied({ ...draft })} />
-        <ClassicyPopUpMenu id="ledger-t-category" label="类别" labelPosition="left" labelSize="small" size="small"
-          options={categoryOptions} selected={draft.category} onChangeFunc={(e) => setSelectD('category', e.target.value)} />
-        <ClassicyPopUpMenu id="ledger-t-direction" label="方向" labelPosition="left" labelSize="small" size="small"
-          options={directionOptions} selected={draft.direction} onChangeFunc={(e) => setSelectD('direction', e.target.value)} />
-        <ClassicyPopUpMenu id="ledger-t-domain" label="域" labelPosition="left" labelSize="small" size="small"
-          options={domainOptions} selected={draft.domain} onChangeFunc={(e) => setSelectD('domain', e.target.value)} />
-        <ClassicyPopUpMenu id="ledger-t-scope" label="口径" labelPosition="left" labelSize="small" size="small"
-          options={scopeOptions} selected={draft.scope}
-          onChangeFunc={(e) => setSelectD('scope', e.target.value as Drafts['scope'])} />
-        {draft.scope === 'net' && <span className="sp-ledger-note">已剔除跨卡划转</span>}
-        <ClassicyInput id="ledger-t-q" labelTitle="关键字" labelSize="small" labelPosition="left"
-          placeholder="备注 / 对方…" prefillValue={draft.q} onChangeFunc={(e) => setD('q', e.target.value)}
-          onEnterFunc={() => setApplied({ ...draft })} />
+    <div className="ptl-tab-body">
+      <div className="ptl-bar">
+        <span className="ptl-field ptl-field-account">
+          <ClassicyPopUpMenu id="ledger-t-account" label="账户" labelPosition="left" labelSize="small" size="small"
+            options={accountOptions} selected={draft.account} onChangeFunc={(e) => setSelectD('account', e.target.value)} />
+        </span>
+        <span className="ptl-field ptl-field-year">
+          <ClassicyPopUpMenu id="ledger-t-year" label="年" labelPosition="left" labelSize="small" size="small"
+            options={yearOptions} selected={draft.year} onChangeFunc={(e) => setSelectD('year', e.target.value)} />
+        </span>
+        <span className="ptl-field ptl-field-month">
+          <ClassicyPopUpMenu id="ledger-t-month" label="月" labelPosition="left" labelSize="small" size="small"
+            options={monthOptions} selected={draft.month} onChangeFunc={(e) => setSelectD('month', e.target.value)} />
+        </span>
+        <span className="ptl-field ptl-field-date">
+          <ClassicyInput id="ledger-t-day" labelTitle="日" labelSize="small" labelPosition="left"
+            placeholder="YYYY-MM-DD" prefillValue={draft.day} onChangeFunc={(e) => setD('day', e.target.value)}
+            onEnterFunc={() => setApplied({ ...draft })} />
+        </span>
+        <span className="ptl-field ptl-field-category">
+          <ClassicyPopUpMenu id="ledger-t-category" label="类别" labelPosition="left" labelSize="small" size="small"
+            options={categoryOptions} selected={draft.category} onChangeFunc={(e) => setSelectD('category', e.target.value)} />
+        </span>
+        <span className="ptl-field ptl-field-direction">
+          <ClassicyPopUpMenu id="ledger-t-direction" label="方向" labelPosition="left" labelSize="small" size="small"
+            options={directionOptions} selected={draft.direction} onChangeFunc={(e) => setSelectD('direction', e.target.value)} />
+        </span>
+        <span className="ptl-field ptl-field-domain">
+          <ClassicyPopUpMenu id="ledger-t-domain" label="域" labelPosition="left" labelSize="small" size="small"
+            options={domainOptions} selected={draft.domain} onChangeFunc={(e) => setSelectD('domain', e.target.value)} />
+        </span>
+        <span className="ptl-field ptl-field-scope">
+          <ClassicyPopUpMenu id="ledger-t-scope" label="口径" labelPosition="left" labelSize="small" size="small"
+            options={scopeOptions} selected={draft.scope}
+            onChangeFunc={(e) => setSelectD('scope', e.target.value as Drafts['scope'])} />
+        </span>
+        <span className="ptl-field ptl-field-query">
+          <ClassicyInput id="ledger-t-q" labelTitle="关键字" labelSize="small" labelPosition="left"
+            placeholder="备注 / 对方…" prefillValue={draft.q} onChangeFunc={(e) => setD('q', e.target.value)}
+            onEnterFunc={() => setApplied({ ...draft })} />
+        </span>
         <ClassicyButton buttonSize="small" isDefault onClickFunc={() => setApplied({ ...draft })}>筛选</ClassicyButton>
         <ClassicyButton buttonSize="small" onClickFunc={() => { setDraft(DEFAULT_DRAFTS); setApplied(DEFAULT_DRAFTS); }}>重置</ClassicyButton>
+        {draft.scope === 'net' && <span className="ptl-note">已剔除跨卡划转</span>}
       </div>
 
-      <div className="sp-ledger-tab-scroll">
+      <div className="ptl-scroll">
         {summary && (
-          <div className="sp-ledger-summary">
-            <span>收入 <b style={{ color: LEDGER_INCOME_COLOR }}>¥{formatCent(summary.incomeCent)}</b></span>
-            <span>支出 <b style={{ color: LEDGER_EXPENSE_COLOR }}>¥{formatCent(summary.expenseCent)}</b></span>
-            <span>净额 <b style={{ color: LEDGER_NET_COLOR }}>¥{formatCent(summary.netCent)}</b></span>
-            <span>共 {result?.total ?? 0} 笔</span>
+          <div className="ptl-tiles">
+            <div className="ptl-tile">
+              <span className="ptl-tile-label">收入</span>
+              <span className="ptl-tile-value" style={{ color: LEDGER_INCOME_COLOR }}>
+                ¥{formatCent(summary.incomeCent)}
+              </span>
+              <span className="ptl-tile-desc">{summary.incomeCount} 笔</span>
+            </div>
+            <div className="ptl-tile">
+              <span className="ptl-tile-label">支出</span>
+              <span className="ptl-tile-value" style={{ color: LEDGER_EXPENSE_COLOR }}>
+                ¥{formatCent(summary.expenseCent)}
+              </span>
+              <span className="ptl-tile-desc">{summary.expenseCount} 笔</span>
+            </div>
+            <div className="ptl-tile">
+              <span className="ptl-tile-label">净额</span>
+              <span className="ptl-tile-value" style={{ color: LEDGER_NET_COLOR }}>
+                ¥{formatCent(summary.netCent)}
+              </span>
+              <span className="ptl-tile-desc">收入 − 支出</span>
+            </div>
+            <div className="ptl-tile">
+              <span className="ptl-tile-label">合计</span>
+              <span className="ptl-tile-value">{result?.total ?? 0}</span>
+              <span className="ptl-tile-desc">当前筛选笔数</span>
+            </div>
           </div>
         )}
-        <div className="sp-ledger-table">
+        <div className="ptl-section">
+          <div className="ptl-section-head">
+            <span>流水明细</span>
+            <span className="ptl-count">
+              显示 {rows.length} / 共 {result?.total ?? 0} 笔
+            </span>
+          </div>
           {rows.length === 0 ? (
-            <p className="sp-dim sp-ledger-pad">{error ? '加载失败' : '当前筛选无流水'}</p>
+            <p className="ptl-empty">{error ? '加载失败' : '当前筛选无流水'}</p>
           ) : (
-            <ClassicyTable
-              columns={columns}
-              rows={rows}
-              getRowId={(r) => String(r.txnId)}
-              selectionMode="multi"
-              selected={selected}
-              onSelectionChange={setSelected}
-              stickyHeader
-            />
+            <div className="ptl-table">
+              <ClassicyTable
+                columns={columns}
+                rows={rows}
+                getRowId={(r) => String(r.txnId)}
+                selectionMode="multi"
+                selected={selected}
+                onSelectionChange={setSelected}
+                scrollable={false}
+                stickyHeader
+              />
+            </div>
           )}
         </div>
       </div>
 
-      <div className="sp-ledger-status">
-        <span className={error ? 'sp-ledger-status-err' : undefined}>
+      <div className="ptl-foot">
+        <span className={`ptl-foot-text${error ? ' ptl-foot-err' : ''}`}>
           {error ? `刷新失败：${error.message}（显示上次数据）` : `上次更新 ${fmtClock(updatedAt)}`}
         </span>
-        <span className="sp-ledger-status-actions">
+        <span className="ptl-foot-actions">
           <ClassicyButton buttonSize="small" disabled={!result || rows.length >= result.total || loadingMore}
             onClickFunc={() => { void loadMore(); }}>
             {loadingMore ? '加载中…' : '加载更多'}

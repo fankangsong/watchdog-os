@@ -2,10 +2,12 @@
 // 文件管理器（只读预览）与文本编辑器（完整编辑）共用。
 import { useEffect, useRef } from 'react';
 import './CodeEditor.css';
-import { Compartment, EditorState, Transaction } from '@codemirror/state';
+import { Compartment, EditorState, RangeSetBuilder, Transaction } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
 import {
+  Decoration,
   EditorView,
+  ViewPlugin,
   drawSelection,
   dropCursor,
   highlightActiveLine,
@@ -14,6 +16,8 @@ import {
   keymap,
   lineNumbers,
   rectangularSelection,
+  type DecorationSet,
+  type ViewUpdate,
   crosshairCursor,
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
@@ -24,10 +28,12 @@ import {
   foldKeymap,
   indentOnInput,
   indentUnit,
+  LanguageSupport,
   syntaxHighlighting,
+  StreamLanguage,
 } from '@codemirror/language';
-import type { LanguageSupport } from '@codemirror/language';
-import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
+import type { StreamParser } from '@codemirror/language';
+import { highlightSelectionMatches, search, SearchQuery, searchKeymap } from '@codemirror/search';
 import {
   autocompletion,
   closeBrackets,
@@ -65,10 +71,38 @@ const EXT_LANG: Record<string, string> = {
   py: 'python', pyw: 'python',
   html: 'html', htm: 'html',
   css: 'css', scss: 'css', less: 'css',
-  xml: 'xml', xsl: 'xml', plist: 'xml',
+  xml: 'xml', xsl: 'xml', xslt: 'xml', plist: 'xml', svg: 'xml',
   sql: 'sql',
   yml: 'yaml', yaml: 'yaml',
+  c: 'c', h: 'c',
+  cpp: 'cpp', cc: 'cpp', cxx: 'cpp', 'c++': 'cpp', hpp: 'cpp', hh: 'cpp', hxx: 'cpp',
+  cs: 'csharp',
+  java: 'java',
+  go: 'go',
+  rs: 'rust',
+  kt: 'kotlin', kts: 'kotlin',
+  swift: 'swift',
+  rb: 'ruby',
+  sh: 'shell', bash: 'shell', zsh: 'shell',
+  lua: 'lua',
+  ps1: 'powershell', psm1: 'powershell', psd1: 'powershell',
+  toml: 'toml',
+  scala: 'scala', sc: 'scala',
+  dart: 'dart',
+  r: 'r',
+  pl: 'perl', pm: 'perl',
 };
+
+type LegacyModule = Record<string, StreamParser<unknown>>;
+
+/** 把 legacy-modes 的 StreamParser 包成按需加载的 LanguageSupport */
+function legacyLanguage(load: () => Promise<unknown>, name: string): () => Promise<LanguageSupport> {
+  return () =>
+    load().then((mod) => {
+      const parser = (mod as unknown as LegacyModule)[name];
+      return new LanguageSupport(StreamLanguage.define(parser));
+    });
+}
 
 const LANG_LOADERS: Record<string, () => Promise<LanguageSupport>> = {
   javascript: () => import('@codemirror/lang-javascript').then((m) => m.javascript()),
@@ -87,12 +121,32 @@ const LANG_LOADERS: Record<string, () => Promise<LanguageSupport>> = {
   xml: () => import('@codemirror/lang-xml').then((m) => m.xml()),
   sql: () => import('@codemirror/lang-sql').then((m) => m.sql()),
   yaml: () => import('@codemirror/lang-yaml').then((m) => m.yaml()),
+  c: legacyLanguage(() => import('@codemirror/legacy-modes/mode/clike'), 'c'),
+  cpp: legacyLanguage(() => import('@codemirror/legacy-modes/mode/clike'), 'cpp'),
+  csharp: legacyLanguage(() => import('@codemirror/legacy-modes/mode/clike'), 'csharp'),
+  java: legacyLanguage(() => import('@codemirror/legacy-modes/mode/clike'), 'java'),
+  kotlin: legacyLanguage(() => import('@codemirror/legacy-modes/mode/clike'), 'kotlin'),
+  scala: legacyLanguage(() => import('@codemirror/legacy-modes/mode/clike'), 'scala'),
+  dart: legacyLanguage(() => import('@codemirror/legacy-modes/mode/clike'), 'dart'),
+  go: legacyLanguage(() => import('@codemirror/legacy-modes/mode/go'), 'go'),
+  rust: legacyLanguage(() => import('@codemirror/legacy-modes/mode/rust'), 'rust'),
+  swift: legacyLanguage(() => import('@codemirror/legacy-modes/mode/swift'), 'swift'),
+  ruby: legacyLanguage(() => import('@codemirror/legacy-modes/mode/ruby'), 'ruby'),
+  shell: legacyLanguage(() => import('@codemirror/legacy-modes/mode/shell'), 'shell'),
+  lua: legacyLanguage(() => import('@codemirror/legacy-modes/mode/lua'), 'lua'),
+  powershell: legacyLanguage(() => import('@codemirror/legacy-modes/mode/powershell'), 'powerShell'),
+  dockerfile: legacyLanguage(() => import('@codemirror/legacy-modes/mode/dockerfile'), 'dockerFile'),
+  toml: legacyLanguage(() => import('@codemirror/legacy-modes/mode/toml'), 'toml'),
+  r: legacyLanguage(() => import('@codemirror/legacy-modes/mode/r'), 'r'),
+  perl: legacyLanguage(() => import('@codemirror/legacy-modes/mode/perl'), 'perl'),
 };
 
 /** 依据文件路径推断语言包 key（无扩展名/未知类型返回 null，按纯文本处理） */
 export function langKeyForPath(p: string): string | null {
-  const dot = p.lastIndexOf('.');
   const slash = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
+  const name = p.slice(slash + 1).toLowerCase();
+  if (name === 'dockerfile' || name === 'containerfile' || name.startsWith('dockerfile.')) return 'dockerfile';
+  const dot = p.lastIndexOf('.');
   if (dot === -1 || dot <= slash) return null;
   return EXT_LANG[p.slice(dot + 1).toLowerCase()] ?? null;
 }
@@ -107,8 +161,9 @@ function fontExtension(fontSize: number, fontFamily?: string): Extension {
   const stack = withCjkFallback(fontFamily || DEFAULT_FONT);
   return EditorView.theme({
     '&': { fontSize: `${fontSize}px`, height: '100%' },
-    '.cm-scroller': { fontFamily: stack, lineHeight: '1.55' },
-    '.cm-gutters': { fontFamily: stack },
+    // 社区主题给 .cm-scroller 写了更高特异性的字体规则，这里多带一级确保所选字体生效
+    '&.cm-editor .cm-scroller.cm-scroller': { fontFamily: stack, lineHeight: '1.55' },
+    '&.cm-editor .cm-gutters.cm-gutters': { fontFamily: stack },
   });
 }
 
@@ -116,9 +171,42 @@ function readOnlyExtension(ro: boolean): Extension {
   return [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];
 }
 
+/* 查找条高亮：CM 原生搜索高亮只在自带面板打开时绘制，
+   本编辑器用自绘查找条，故按查询串在可见区间直接画装饰。 */
+const findMark = Decoration.mark({ class: 'cm-pt-find' });
+
+function findHighlight(query: string): Extension {
+  if (!query) return [];
+  const q = new SearchQuery({ search: query });
+  if (!q.valid) return [];
+  return ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      constructor(view: EditorView) { this.decorations = this.build(view); }
+      update(u: ViewUpdate) {
+        if (u.docChanged || u.selectionSet || u.viewportChanged) this.decorations = this.build(u.view);
+      }
+      build(view: EditorView): DecorationSet {
+        const cursor = q.getCursor(view.state);
+        const found: Array<{ from: number; to: number }> = [];
+        for (let m = cursor.next(); !m.done; m = cursor.next()) {
+          const lastTo = found.length ? found[found.length - 1].to : 0;
+          if (m.value.from >= lastTo) found.push(m.value);
+        }
+        const builder = new RangeSetBuilder<Decoration>();
+        for (const r of found) builder.add(r.from, r.to, findMark);
+        return builder.finish();
+      }
+    },
+    { decorations: (v) => v.decorations }
+  );
+}
+
 export interface CodeEditorProps {
   /** 文件路径：决定语言高亮 */
   path?: string;
+  /** 工具栏手动选择的语言 key；空值 = 按 path 推断（保持原有行为） */
+  language?: string | null;
   value: string;
   onChange?: (value: string) => void;
   theme?: EditorThemeId;
@@ -127,6 +215,8 @@ export interface CodeEditorProps {
   readOnly?: boolean;
   /** 自动换行：长行折行适应宽度，不出现横向滚动条 */
   wordWrap?: boolean;
+  /** 工具栏查找条的查询串，用于绘制匹配高亮 */
+  findQuery?: string;
   className?: string;
   /** 暴露 EditorView（父组件实现撤销/重做按钮） */
   onReady?: (view: EditorView) => void;
@@ -136,6 +226,7 @@ export interface CodeEditorProps {
 
 export function CodeEditor({
   path,
+  language,
   value,
   onChange,
   theme = 'dracula',
@@ -143,6 +234,7 @@ export function CodeEditor({
   fontFamily,
   readOnly = false,
   wordWrap = false,
+  findQuery = '',
   className,
   onReady,
   onStats,
@@ -154,6 +246,7 @@ export function CodeEditor({
   const roCpt = useRef(new Compartment());
   const langCpt = useRef(new Compartment());
   const wrapCpt = useRef(new Compartment());
+  const findCpt = useRef(new Compartment());
   const cbs = useRef({ onChange, onStats, onReady });
   cbs.current = { onChange, onStats, onReady };
 
@@ -197,6 +290,7 @@ export function CodeEditor({
           fontCpt.current.of(fontExtension(fontSize, fontFamily)),
           roCpt.current.of(readOnlyExtension(readOnly)),
           wrapCpt.current.of(wordWrap ? EditorView.lineWrapping : []),
+          findCpt.current.of(findHighlight(findQuery)),
           langCpt.current.of([]),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) cbs.current.onChange?.(u.state.doc.toString());
@@ -216,6 +310,8 @@ export function CodeEditor({
     });
     viewRef.current = view;
     cbs.current.onReady?.(view);
+    // 初次挂载也要报一次统计：否则刚打开文件直到第一次点击/输入前状态栏都是 0 字节
+    cbs.current.onStats?.({ line: 1, col: 1, size: view.state.doc.length });
     return () => {
       view.destroy();
       viewRef.current = null;
@@ -260,11 +356,15 @@ export function CodeEditor({
     });
   }, [wordWrap]);
 
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: findCpt.current.reconfigure(findHighlight(findQuery)) });
+  }, [findQuery]);
+
   // 语言包按 path 动态加载（并发竞态防护：仅应用最后一次请求结果）
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    const key = path ? langKeyForPath(path) : null;
+    const key = language ?? (path ? langKeyForPath(path) : null);
     const loader = key ? LANG_LOADERS[key] : undefined;
     if (!loader) {
       view.dispatch({ effects: langCpt.current.reconfigure([]) });
@@ -281,7 +381,7 @@ export function CodeEditor({
     return () => {
       cancelled = true;
     };
-  }, [path]);
+  }, [path, language]);
 
   return <div ref={hostRef} className={className ? `wd-code-editor ${className}` : 'wd-code-editor'} />;
 }

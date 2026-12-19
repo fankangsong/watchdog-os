@@ -275,46 +275,116 @@
   color: var(--color-system-05);
 }
 
-/* 查找 utility 窗只负责留白：窗口铬由 Classicy 负责，内容沿用 Platinum 控件。 */
+/* 查找 utility 窗内容区：窗口铬由 Classicy 负责，内容按 demo/platinum-ui 的
+   20px 文本框 + 30×20 glyph 按钮（12px 像素字形走 currentColor）还原；
+   颜色与字体全部取主题 token，不覆盖 .classicy* 内部视觉。 */
 .wd-term-find-body {
+  --wd-term-find-ink: var(--color-black);
+  --wd-term-find-face: var(--color-system-02);
+  --wd-term-find-edge: var(--color-system-04);
+  --wd-term-find-shade: var(--color-system-05);
+  --wd-term-find-dark: var(--color-system-06);
+  --wd-term-find-deep: var(--color-system-07);
+  --wd-term-find-outline: var(--color-outline, var(--color-theme-04));
+  --wd-term-find-secondary: calc(var(--ui-font-size) - 1px);
+
   box-sizing: border-box;
-  padding: var(--control-padding);
+  padding: var(--window-padding-size);
+  color: var(--wd-term-find-ink);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-/* 输入框与按钮共用同一控件高度 / 字号 / 间距：三个按钮同高，图标按钮等宽。 */
+/* 输入框与按钮共用 20px 高度和 4px 间距，保证底边、顶边对齐。 */
 .wd-term-find-bar {
   display: flex;
   align-items: center;
-  gap: var(--control-padding);
+  gap: 4px;
 }
-.wd-term-find-input { flex: 1 1 auto; min-width: 0; }
-.wd-term-find-input input {
-  /* height: var(--control-row-height); */
+
+/* Platinum 20px 文本框：白底、1px 黑框、外置左上暗 / 右下亮的三层 1px 沉框。 */
+.wd-term-find-input {
+  flex: 1 1 auto;
+  min-width: 0;
   box-sizing: border-box;
-  /* font-size: var(--ui-font-size-mini); */
+  height: 20px;
+  padding: 2px 5px;
+  background: var(--color-window-document);
+  color: var(--wd-term-find-ink);
+  border: 1px solid var(--wd-term-find-ink);
+  border-radius: 0;
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 14px;
+  box-shadow:
+    -1px -1px 0 var(--wd-term-find-shade), -1px 0 0 var(--wd-term-find-shade), 0 -1px 0 var(--wd-term-find-shade),
+    1px 1px 0 var(--color-white), 1px 0 0 var(--color-white), 0 1px 0 var(--color-white);
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
 }
-.wd-term-find-btn {
-  height: var(--control-row-height);
-  min-height: var(--control-row-height);
-  margin: 0;
-  font-size: var(--ui-font-size-mini);
-}
-.wd-term-find-btn-icon {
-  width: var(--control-row-height);
-  min-width: var(--control-row-height);
+.wd-term-find-input::placeholder { color: var(--wd-term-find-shade); opacity: 1; }
+.wd-term-find-input:focus { outline: 2px solid var(--wd-term-find-outline); outline-offset: 0; }
+
+/* 30×20 glyph 按钮：12px 像素艺术在按钮文字色内居中，按下变白、禁用平面化。 */
+.wd-term-find-glyph {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex: none;
+  width: 30px;
+  height: 20px;
   padding: 0;
+  background: var(--wd-term-find-face);
+  color: var(--wd-term-find-ink);
+  border: 1px solid var(--wd-term-find-ink);
+  border-radius: 3px;
+  font: inherit;
+  cursor: default;
+  box-shadow:
+    inset 1px 1px 0 var(--wd-term-find-face), inset -1px -1px 0 var(--wd-term-find-shade),
+    inset 2px 2px 0 var(--color-white), inset -2px -2px 0 var(--wd-term-find-edge);
 }
-/* 上/下一个箭头比放大镜小一档，退为次要灰；颜色走主题 token，明暗主题自适应。 */
-.wd-term-find-nav-icon {
-  color: var(--color-system-05);
+.wd-term-find-glyph:active:not(:disabled) {
+  background: var(--wd-term-find-shade);
+  color: var(--color-white);
+  box-shadow:
+    inset 1px 1px 0 var(--wd-term-find-deep), inset -1px -1px 0 var(--wd-term-find-edge),
+    inset 2px 2px 0 var(--wd-term-find-shade), inset -2px -2px 0 var(--wd-term-find-dark);
+}
+.wd-term-find-glyph:disabled {
+  background: var(--wd-term-find-face);
+  color: var(--wd-term-find-shade);
+  border-color: var(--wd-term-find-shade);
+  box-shadow: none;
+}
+.wd-term-find-glyph:focus { outline: none; }
+.wd-term-find-glyph:focus-visible { outline: 2px solid var(--wd-term-find-outline); outline-offset: 1px; }
+.wd-term-find-glyph svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+}
+@media (min-resolution: 1.01dppx) and (max-resolution: 1.99dppx) {
+  .wd-term-find-glyph svg { shape-rendering: geometricPrecision; }
 }
 
 .wd-term-find-meta {
-  margin-top: var(--control-padding);
+  margin-top: var(--window-padding-size);
   min-height: 14px;
-  font-size: var(--ui-font-size-caption);
-  color: var(--color-system-05);
+  font-size: var(--wd-term-find-secondary);
+  line-height: 14px;
+  color: var(--wd-term-find-shade);
 }
+.wd-term-find-meta.none { color: var(--color-error); }
 
 .wd-term-setting-row {
   display: flex;

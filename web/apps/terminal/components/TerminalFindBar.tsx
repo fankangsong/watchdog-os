@@ -1,7 +1,5 @@
-import type { CSSProperties, RefObject } from 'react';
+import type { RefObject } from 'react';
 import {
-  ClassicyButton,
-  ClassicyInput,
   ClassicyWindow,
   type ClassicyWindowPositionX,
   type ClassicyWindowPositionY,
@@ -9,6 +7,8 @@ import {
 import { APP_ID, ICON } from '../lib';
 
 interface TerminalFindWindowProps {
+  /** ClassicyWindow id：每个终端窗口的查找窗必须全局唯一。 */
+  id: string;
   query: string;
   total: number;
   current: number;
@@ -22,48 +22,36 @@ interface TerminalFindWindowProps {
   onClose: () => void;
 }
 
-/** 查找窗内容宽；index.tsx 用它换算主窗口右上角的默认打开位置。 */
+/** 查找窗内容宽；TerminalWindow 用它换算所属终端窗口右上角的默认打开位置。 */
 export const FIND_WINDOW_WIDTH = 320;
 
-/** 8×8 像素网格箭头，比放大镜小一档；按次要灰绘制，退居 Find 之后。 */
-const PrevIcon = () => (
-  <svg
-    className="wd-term-find-nav-icon"
-    width="8"
-    height="8"
-    viewBox="0 0 8 8"
-    shapeRendering="crispEdges"
-    aria-hidden="true"
-  >
-    <path fill="currentColor" d="M4 0h1v1H4zM3 1h3v1H3zM2 2h5v2H2zM1 4h7v2H1zM0 6h8v2H0z" />
-  </svg>
-);
-
-const NextIcon = () => (
-  <svg
-    className="wd-term-find-nav-icon"
-    width="8"
-    height="8"
-    viewBox="0 0 8 8"
-    shapeRendering="crispEdges"
-    aria-hidden="true"
-  >
-    <path fill="currentColor" d="M0 0h8v2H0zM1 2h7v2H1zM2 4h5v2H2zM3 6h3v1H3zM4 7h1v1H4z" />
-  </svg>
-);
-
-/** 9×9 像素放大镜：空心镜圈 + 斜柄，按按钮文字色绘制。 */
+/**
+ * 12×12 像素字形（对齐 demo/platinum-ui icons.html 的 glyph buttons）：
+ * 路径只写像素矩形，颜色由按钮的 currentColor 决定，按下 / 禁用时随文字一起变色。
+ */
 const FindIcon = () => (
-  <svg width="9" height="9" viewBox="0 0 9 9" shapeRendering="crispEdges" aria-hidden="true">
-    <path
-      fill="currentColor"
-      d="M1 0h4v1H1zM0 1h1v4H0zM5 1h1v4H5zM1 5h5v1H1zM5 6h2v1H5zM6 7h2v1H6zM7 8h2v1H7z"
-    />
+  <svg width="12" height="12" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true">
+    <path d="M4 1h4v1H4zM3 2h1v4H3zM8 2h1v4H8zM4 6h4v1H4zM7 7h2v1H7zM8 8h2v1H8zM9 9h2v1H9zM10 10h1v1h-1z" />
+  </svg>
+);
+
+/** 向上箭头：三角形箭头 + 2px 竖柄，指向上一处匹配。 */
+const PrevIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true">
+    <path d="M5 1h2v1H5zM4 2h4v1H4zM3 3h6v1H3zM2 4h8v1H2zM1 5h10v1H1zM5 6h2v5H5z" />
+  </svg>
+);
+
+/** 向下箭头：与 PrevIcon 上下镜像，指向下一处匹配。 */
+const NextIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true">
+    <path d="M5 1h2v5H5zM1 6h10v1H1zM2 7h8v1H2zM3 8h6v1H3zM4 9h4v1H4zM5 10h2v1H5z" />
   </svg>
 );
 
 /** 查找面板作为 utility 浮动窗：输入 + Find + 上/下一个 + 常驻计数；关闭交给窗口自身的关闭框。 */
 export function TerminalFindWindow({
+  id,
   query,
   total,
   current,
@@ -80,10 +68,12 @@ export function TerminalFindWindow({
     : total === 0
       ? 'No matches'
       : `${current} of ${total} match${total === 1 ? '' : 'es'}`;
+  // 无搜索词或零命中时三个动作都是空操作：按 glyph button 规范呈平面禁用态。
+  const idle = !query || total === 0;
 
   return (
     <ClassicyWindow
-      id="term-find"
+      id={id}
       appId={APP_ID}
       title="Find"
       icon={ICON}
@@ -100,49 +90,60 @@ export function TerminalFindWindow({
     >
       <div className="wd-term-find-body">
         <div className="wd-term-find-bar">
-          <ClassicyInput
+          <input
             id="term-find-input"
             className="wd-term-find-input"
-            style={{ '--edit-field-height': '14px' } as CSSProperties}
             ref={inputRef}
+            type="text"
+            value={query}
             placeholder="Find in screen…"
-            analyticsPrivate
-            prefillValue={query}
-            onChangeFunc={(e) => onQuery(e.target.value)}
-            onEnterFunc={onFind}
+            aria-label="Find in screen"
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            onChange={(e) => onQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                onFind();
+              }
+            }}
           />
-          <ClassicyButton
+          <button
             id="term-find-go"
-            className="wd-term-find-btn wd-term-find-btn-icon"
-            buttonSize="small"
-            buttonShape="square"
+            className="wd-term-find-glyph"
+            type="button"
             aria-label="Find"
-            onClickFunc={onFind}
+            title="Find"
+            disabled={idle}
+            onClick={onFind}
           >
             <FindIcon />
-          </ClassicyButton>
-          <ClassicyButton
+          </button>
+          <button
             id="term-find-prev"
-            className="wd-term-find-btn wd-term-find-btn-icon"
-            buttonSize="small"
-            buttonShape="square"
+            className="wd-term-find-glyph"
+            type="button"
             aria-label="Previous match"
-            onClickFunc={onPrev}
+            title="Previous match"
+            disabled={idle}
+            onClick={onPrev}
           >
             <PrevIcon />
-          </ClassicyButton>
-          <ClassicyButton
+          </button>
+          <button
             id="term-find-next"
-            className="wd-term-find-btn wd-term-find-btn-icon"
-            buttonSize="small"
-            buttonShape="square"
+            className="wd-term-find-glyph"
+            type="button"
             aria-label="Next match"
-            onClickFunc={onNext}
+            title="Next match"
+            disabled={idle}
+            onClick={onNext}
           >
             <NextIcon />
-          </ClassicyButton>
+          </button>
         </div>
-        <div className="wd-term-find-meta" aria-live="polite">
+        <div className={`wd-term-find-meta${query && total === 0 ? ' none' : ''}`} aria-live="polite">
           {meta}
         </div>
       </div>

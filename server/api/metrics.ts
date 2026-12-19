@@ -38,12 +38,14 @@ interface CpuTimesSnapshot {
   total: number;
 }
 
-/** 内存占用快照（total/used/free 单位字节） */
+/** 内存占用快照（total/used/free 单位字节；cached 仅 Linux 可读，Windows 省略） */
 export interface MemInfo {
   total: number;
   used: number;
   free: number;
   usagePct: number;
+  /** 可回收缓存（Linux: Buffers + Cached + SReclaimable；其它平台不返回） */
+  cached?: number;
 }
 
 /** Swap 占用快照（total/used 单位字节） */
@@ -59,7 +61,7 @@ export interface TempInfo {
   temp: number;
 }
 
-/** 单个磁盘挂载点占用 */
+/** 单个磁盘挂载点占用（device/fsType 为尽力采集的可选展示字段） */
 export interface DiskInfo {
   mount: string;
   total: number;
@@ -67,6 +69,8 @@ export interface DiskInfo {
   used: number;
   usagePct: number;
   error?: string;
+  device?: string;
+  fsType?: string;
 }
 
 /** docker ps / docker stats 合并后的单个容器 */
@@ -99,6 +103,10 @@ export interface ProcessInfo {
   mem: number;
   etime: string;
   cmd: string;
+  /** 进程名（Linux 取命令行首段 basename，Windows 取 ProcessName） */
+  name?: string;
+  /** 进程状态（Windows/Linux 统一为 running / sleeping / idle / waiting / stopped / zombie / not responding） */
+  state?: string;
 }
 
 /** 进程列表采集结果 */
@@ -141,7 +149,13 @@ export interface PrinterState {
   [key: string]: unknown;
 }
 
-/** 完整 state 快照形状（/api/metrics 原样返回） */
+/** 完整 state 快照形状（/api/metrics 发送给前端的形状，history 为最近 5 分钟、history1h 为 1 小时分桶） */
+export interface ClientMetrics extends Omit<SystemState, 'history'> {
+  history: MetricsSnapshot[];
+  history1h: MetricsSnapshot[];
+}
+
+/** 内部完整 state 形状（history 保留最近 1 小时原始采样点） */
 export interface SystemState {
   cpu: CpuUsage;
   mem: MemInfo | null;
@@ -201,11 +215,14 @@ async function readMem(): Promise<{ mem: MemInfo; swap: SwapInfo | null }> {
       }
       const total = info.MemTotal || 0;
       const available = info.MemAvailable != null ? info.MemAvailable : info.MemFree || 0;
+      // 与 free 命令的 buff/cache 口径一致：Buffers + Cached + SReclaimable（可回收部分）
+      const cached = (info.Buffers || 0) + (info.Cached || 0) + (info.SReclaimable || 0);
       const mem: MemInfo = {
         total,
         used: total - available,
         free: available,
         usagePct: total ? +(((total - available) / total) * 100).toFixed(1) : 0,
+        ...(cached > 0 ? { cached } : {}),
       };
       let swap: SwapInfo | null = null;
       if (info.SwapTotal > 0) {
@@ -289,9 +306,81 @@ async function readTemps(): Promise<TempInfo[]> {
   return temps;
 }
 
+/** Linux /proc/self/mountinfo 中一条挂载记录（仅取设备名与文件系统类型） */
+interface MountMeta {
+  mountPoint: string;
+  fsType: string;
+  source: string;
+}
+
+/** mountinfo 对空格等字符做八进制转义（\040），展示前还原 */
+function unescapeMountField(s: string): string {
+  return s.replace(/\\([0-7]{3})/g, (_, oct: string) => String.fromCharCode(parseInt(oct, 8)));
+}
+
+async function readLinuxMountTable(): Promise<MountMeta[]> {
+  const txt = await fsp.readFile('/proc/self/mountinfo', 'utf8').catch(() => '');
+  const out: MountMeta[] = [];
+  for (const line of txt.split('\n')) {
+    if (!line) continue;
+    const sep = line.indexOf(' - ');
+    if (sep < 0) continue;
+    const left = line.slice(0, sep).split(' ');
+    const right = line.slice(sep + 3).split(' ');
+    if (left.length < 5 || right.length < 2) continue;
+    out.push({
+      mountPoint: unescapeMountField(left[4]),
+      fsType: unescapeMountField(right[0]),
+      source: unescapeMountField(right[1]),
+    });
+  }
+  return out;
+}
+
+function matchMountMeta(target: string, table: MountMeta[]): MountMeta | null {
+  const norm = path.resolve(target);
+  let best: MountMeta | null = null;
+  for (const m of table) {
+    const mp = m.mountPoint;
+    const matched = mp === '/' || norm === mp || norm.startsWith(mp.endsWith(path.sep) ? mp : mp + path.sep);
+    if (matched && (!best || mp.length > best.mountPoint.length)) best = m;
+  }
+  return best;
+}
+
+/** Windows 盘符 → 文件系统类型（只查 DeviceID/FileSystem，失败返回空表） */
+async function readWindowsVolumes(): Promise<Map<string, string>> {
+  const out = await runCmd(
+    'powershell',
+    ['-NoProfile', '-NonInteractive', '-Command',
+      'Get-CimInstance Win32_LogicalDisk | ForEach-Object { "$($_.DeviceID)|$($_.FileSystem)" }'],
+    5000
+  );
+  const map = new Map<string, string>();
+  if (!out) return map;
+  for (const line of out.split('\n')) {
+    const [dev, fsType] = line.trim().split('|');
+    if (dev) map.set(dev.toUpperCase(), (fsType || '').trim());
+  }
+  return map;
+}
+
 async function readDisks(): Promise<DiskInfo[]> {
   const disks: DiskInfo[] = [];
+  const isWin = os.platform() === 'win32';
+  const mountTable = IS_LINUX ? await readLinuxMountTable() : [];
+  const winVols = isWin ? await readWindowsVolumes() : null;
   for (const mount of cfg.diskMounts) {
+    // 尽力补充设备名 / 文件系统类型；拿不到就不返回对应字段，前端显示破折号
+    let meta: Pick<DiskInfo, 'device' | 'fsType'> = {};
+    if (IS_LINUX) {
+      const m = matchMountMeta(mount, mountTable);
+      if (m) meta = { device: m.source || undefined, fsType: m.fsType || undefined };
+    } else if (winVols) {
+      const root = path.parse(path.resolve(mount)).root;
+      const dev = root.slice(0, 2).toUpperCase();
+      if (dev) meta = { device: dev, fsType: winVols.get(dev) || undefined };
+    }
     try {
       const s = await fsp.statfs(mount);
       const bsize = s.bsize || 1;
@@ -304,9 +393,10 @@ async function readDisks(): Promise<DiskInfo[]> {
         free,
         used,
         usagePct: total ? +((used / total) * 100).toFixed(1) : 0,
+        ...meta,
       });
     } catch {
-      disks.push({ mount, total: 0, free: 0, used: 0, usagePct: 0, error: 'Unreadable' });
+      disks.push({ mount, total: 0, free: 0, used: 0, usagePct: 0, error: 'Unreadable', ...meta });
     }
   }
   return disks;
@@ -349,18 +439,40 @@ const CORE_COUNT = Math.max(1, os.cpus().length);
 let prevProcCpu: Record<number, number> = {}; // pid -> 累计 CPU 秒（Windows 增量计算用）
 let prevProcAt = 0;
 
+/** 从命令行取展示名：首段 basename（去掉引号与尾部冒号），如 "nginx: master" -> "nginx" */
+function processName(cmd: string): string {
+  const first = (cmd.trim().split(/\s+/)[0] || cmd || '').replace(/^["']|["']$/g, '');
+  const base = first.split(/[\\/]/).pop() || first;
+  return base.replace(/:+$/, '') || base || '?';
+}
+
+/** ps STAT 首字母 → 统一状态词（Windows 侧输出同一套词，前端无需分平台） */
+function psState(stat: string): string {
+  switch ((stat || '').charAt(0).toUpperCase()) {
+    case 'R': return 'running';
+    case 'S': return 'sleeping';
+    case 'I': return 'idle';
+    case 'D': return 'waiting';
+    case 'T': return 'stopped';
+    case 'Z': return 'zombie';
+    case 'X': return 'dead';
+    default: return 'sleeping';
+  }
+}
+
 async function readProcesses(): Promise<ProcessesInfo> {
   const topN = Math.max(1, parseInt(String(cfg.processTopN), 10) || 50);
   if (IS_LINUX) {
-    // ps 直接输出累计 CPU%，按其排序
+    // ps 直接输出累计 CPU%，按其排序；解析全量以得到真实总数，再截断 topN
     const out = await runCmd('ps', [
-      '-eo', 'pid,user,pcpu,pmem,rss,etime,args', '--sort=-pcpu', '--no-headers',
+      '-eo', 'pid,user,pcpu,pmem,rss,etime,stat,args', '--sort=-pcpu', '--no-headers',
     ]);
     if (out === null) return { available: false, list: [], error: 'ps command unavailable' };
     const list: ProcessInfo[] = [];
     for (const line of out.split('\n')) {
-      const m = line.match(/^\s*(\d+)\s+(\S+)\s+([\d.]+)\s+([\d.]+)\s+(\d+)\s+(\S+)\s*(.*)$/);
+      const m = line.match(/^\s*(\d+)\s+(\S+)\s+([\d.]+)\s+([\d.]+)\s+(\d+)\s+(\S+)\s+(\S+)\s*(.*)$/);
       if (!m) continue;
+      const cmd = m[8] || m[2];
       list.push({
         pid: +m[1],
         user: m[2],
@@ -368,17 +480,18 @@ async function readProcesses(): Promise<ProcessesInfo> {
         memPct: +(+m[4]).toFixed(1),
         mem: +m[5] * 1024, // kB -> B
         etime: m[6],
-        cmd: m[7] || m[2],
+        cmd,
+        name: processName(cmd),
+        state: psState(m[7]),
       });
-      if (list.length >= topN) break; // ps 已排序
     }
-    return { available: true, list, total: null };
+    return { available: true, list: list.slice(0, topN), total: list.length };
   }
 
   // Windows：PowerShell 取全量进程累计 CPU 秒，两次采样差值折算 CPU%
   const script =
     'Get-Process | Where-Object { $_.CPU -ne $null } | ' +
-    'ForEach-Object { "$($_.Id)|$($_.ProcessName)|$($_.CPU)|$($_.WorkingSet64)" }';
+    'ForEach-Object { "$($_.Id)|$($_.ProcessName)|$($_.CPU)|$($_.WorkingSet64)|$($_.Responding)" }';
   const out = await runCmd(
     'powershell',
     ['-NoProfile', '-NonInteractive', '-Command', script],
@@ -403,6 +516,8 @@ async function readProcesses(): Promise<ProcessesInfo> {
       const delta = cur[pid] - prevProcCpu[pid];
       if (delta > 0) cpuPct = +((delta / dtSec) * 100 / CORE_COUNT).toFixed(1);
     }
+    const pname = parts[1] || '?';
+    const responding = (parts[4] || '').trim().toLowerCase() !== 'false';
     list.push({
       pid,
       user: '-',
@@ -410,7 +525,10 @@ async function readProcesses(): Promise<ProcessesInfo> {
       memPct: +((ws / totalMem) * 100).toFixed(1),
       mem: ws,
       etime: '',
-      cmd: parts[1],
+      cmd: pname,
+      name: pname,
+      // Windows 没有 ps STAT；用 Responding + 本轮 CPU 增量近似 running / sleeping
+      state: !responding ? 'not responding' : cpuPct > 0 ? 'running' : 'sleeping',
     });
   }
   prevProcCpu = cur;
@@ -474,7 +592,7 @@ const state: SystemState = {
   docker: { available: false, containers: [], error: 'Collecting…' },
   processes: { available: false, list: [], error: 'Collecting…' },
   printer: { available: false, printers: [], activeJobs: [], history: [], error: 'Collecting…' },
-  history: [], // 最近 120 个采样点 {t, cpu, mem}
+  history: [], // 保留最近 1 小时原始采样点 {t, cpu, mem}（对外由 snapshotForClient 裁剪/分桶）
   host: {
     hostname: os.hostname(),
     platform: os.platform(),
@@ -490,32 +608,177 @@ const state: SystemState = {
   collectedAt: null,
 };
 
+/** 后台采集间隔（与 startCollectTimers 的 collectCore 定时器共用） */
+const COLLECT_MS = Math.max(500, cfg.collectInterval);
+/** 内部 history 保留点数：覆盖 1 小时（500ms 极短间隔时上限 7200 点，约 1 小时） */
+const HISTORY_LIMIT = Math.max(120, Math.min(7200, Math.ceil(3600_000 / COLLECT_MS) + 2));
+
 async function collectCore(): Promise<void> {
   state.cpu = sampleCpu();
   const m = await readMem();
   state.mem = m.mem;
   state.swap = m.swap;
-  state.collectedAt = Date.now();
+  const t = Date.now();
+  state.collectedAt = t;
   state.history.push({
-    t: Date.now(),
+    t,
     cpu: state.cpu.usage,
     mem: state.mem ? state.mem.usagePct : 0,
   });
-  if (state.history.length > 120) state.history.shift();
+  const overflow = state.history.length - HISTORY_LIMIT;
+  if (overflow > 0) state.history.splice(0, overflow);
+}
+
+/* ---------------- 进程刷新与结束 ---------------- */
+
+/** 同一时间只跑一次进程采集（定时刷新与结束进程后的即时刷新共用，避免 prevProcCpu 竞态） */
+let processRefresh: Promise<void> | null = null;
+function refreshProcesses(): Promise<void> {
+  if (!processRefresh) {
+    processRefresh = readProcesses()
+      .then((p) => {
+        state.processes = p;
+      })
+      .catch(() => {
+        /* 单次采集异常保留上一次快照，不清空列表 */
+      })
+      .finally(() => {
+        processRefresh = null;
+      });
+  }
+  return processRefresh;
+}
+
+/** 结束进程接口错误：code 供路由映射 HTTP 状态码 */
+export class ProcessEndError extends Error {
+  code: 'BAD_PID' | 'FORBIDDEN' | 'NOT_FOUND' | 'PERMISSION' | 'FAILED';
+
+  constructor(message: string, code: ProcessEndError['code']) {
+    super(message);
+    this.name = 'ProcessEndError';
+    this.code = code;
+  }
+}
+
+/**
+ * 结束指定 PID 的进程（Windows/Linux 共用：Windows 上 SIGTERM 等价于强制结束）。
+ * 安全约束：拒绝非正整数、本服务自身、Linux PID 1 与 Windows System (PID 4)。
+ */
+async function endProcess(rawPid: unknown): Promise<{ ok: true; pid: number }> {
+  const pid =
+    typeof rawPid === 'number'
+      ? rawPid
+      : typeof rawPid === 'string' && /^\d+$/.test(rawPid.trim())
+        ? Number(rawPid.trim())
+        : NaN;
+  if (!Number.isInteger(pid) || pid <= 0) {
+    throw new ProcessEndError('Invalid process id', 'BAD_PID');
+  }
+  if (pid === process.pid) {
+    throw new ProcessEndError('Cannot end the watchdog-os server process', 'FORBIDDEN');
+  }
+  if (pid <= 1 || (process.platform === 'win32' && pid === 4)) {
+    throw new ProcessEndError('Cannot end a critical system process', 'FORBIDDEN');
+  }
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ESRCH') throw new ProcessEndError('Process not found', 'NOT_FOUND');
+    if (code === 'EPERM' || code === 'EACCES') throw new ProcessEndError('Permission denied', 'PERMISSION');
+    throw new ProcessEndError('Could not end process', 'FAILED');
+  }
+  // 稍等进程退出后立即刷新服务端快照，让下一次轮询就能看到结果
+  setTimeout(() => {
+    void refreshProcesses();
+  }, 250);
+  return { ok: true, pid };
+}
+
+/* ---------------- 对外 metrics 快照 ---------------- */
+
+/** 超过上限时按连续分段求均值降采样（保留最后时间戳） */
+function downsampleHistory(points: MetricsSnapshot[], maxPoints: number): MetricsSnapshot[] {
+  if (points.length <= maxPoints) return points.slice();
+  const out: MetricsSnapshot[] = [];
+  const size = points.length / maxPoints;
+  for (let i = 0; i < maxPoints; i++) {
+    const from = Math.floor(i * size);
+    const to = Math.max(from + 1, Math.floor((i + 1) * size));
+    const slice = points.slice(from, to);
+    if (slice.length === 0) continue;
+    let cpu = 0;
+    let mem = 0;
+    for (const p of slice) {
+      cpu += p.cpu;
+      mem += p.mem;
+    }
+    out.push({
+      t: slice[slice.length - 1].t,
+      cpu: +(cpu / slice.length).toFixed(1),
+      mem: +(mem / slice.length).toFixed(1),
+    });
+  }
+  return out;
+}
+
+/** 按固定时间片分桶求均值；空桶跳过（前端按时间戳填补空档） */
+function bucketHistory(
+  points: MetricsSnapshot[],
+  bucketMs: number,
+  bucketCount: number,
+  now: number
+): MetricsSnapshot[] {
+  const out: MetricsSnapshot[] = [];
+  const start = now - bucketMs * bucketCount;
+  for (let i = 0; i < bucketCount; i++) {
+    const from = start + i * bucketMs;
+    const to = from + bucketMs;
+    let count = 0;
+    let cpu = 0;
+    let mem = 0;
+    for (const p of points) {
+      if (p.t > from && p.t <= to) {
+        count++;
+        cpu += p.cpu;
+        mem += p.mem;
+      }
+    }
+    if (count > 0) {
+      out.push({ t: to, cpu: +(cpu / count).toFixed(1), mem: +(mem / count).toFixed(1) });
+    }
+  }
+  return out;
+}
+
+/**
+ * /api/metrics 的响应快照：保持 state 字段不变，内部分钟级原始 history 不外发——
+ * history 只带最近 5 分钟（超过 300 点时降采样），history1h 为 30 个 2 分钟桶。
+ */
+function snapshotForClient(): ClientMetrics {
+  const now = Date.now();
+  const recent = state.history.filter((p) => p.t >= now - 5 * 60 * 1000);
+  return {
+    ...state,
+    history: downsampleHistory(recent, 300),
+    history1h: bucketHistory(state.history, 2 * 60 * 1000, 30, now),
+  };
 }
 
 /** 启动全部后台采集定时器（入口调用一次；语义与原 server.js 模块加载期行为一致） */
 function startCollectTimers(): void {
   collectCore();
-  setInterval(collectCore, Math.max(500, cfg.collectInterval));
+  setInterval(collectCore, COLLECT_MS);
   readTemps().then((t) => (state.temps = t));
   setInterval(async () => (state.temps = await readTemps()), 5000);
   readDisks().then((d) => (state.disks = d));
   setInterval(async () => (state.disks = await readDisks()), 10000);
   readDocker().then((d) => (state.docker = d));
   setInterval(async () => (state.docker = await readDocker()), Math.max(2000, cfg.dockerInterval));
-  readProcesses().then((p) => (state.processes = p));
-  setInterval(async () => (state.processes = await readProcesses()), Math.max(3000, cfg.processInterval));
+  void refreshProcesses();
+  setInterval(() => {
+    void refreshProcesses();
+  }, Math.max(3000, cfg.processInterval));
 
   /* IP 刷新：启动即取，之后每 10 分钟同步一次（公网 IP 失败则下次自动重试） */
   fetchWanIp();
@@ -525,4 +788,4 @@ function startCollectTimers(): void {
   }, 600000);
 }
 
-export { state, startCollectTimers };
+export { state, startCollectTimers, snapshotForClient, endProcess };

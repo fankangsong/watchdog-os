@@ -260,19 +260,67 @@
   background: var(--wd-paper);
 }
 .wd-chat-ui .wd-chat-scroll:focus { outline: none; }
-.wd-chat-ui .wd-chat-row { margin: 0 0 14px; word-break: break-word; }
+/* 行分两列：头像列 + 气泡列。时间只占气泡列（用户右对齐），头像与气泡顶边齐平。 */
+.wd-chat-ui .wd-chat-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-areas: ". time" "avatar bubble";
+  column-gap: 8px;
+  margin: 0 0 14px;
+  word-break: break-word;
+}
+.wd-chat-ui .wd-chat-row.user {
+  grid-template-columns: minmax(0, 1fr) 24px;
+  grid-template-areas: "time ." "bubble avatar";
+}
+.wd-chat-ui .wd-chat-avatar {
+  grid-area: avatar;
+  flex: none;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-theme-01);
+  border: 1px solid var(--wd-ink);
+  box-shadow: inset 1px 1px 0 var(--color-white), inset -1px -1px 0 var(--wd-edge);
+}
+.wd-chat-ui .wd-chat-avatar svg { display: block; width: 16px; height: 16px; }
 .wd-chat-ui .wd-chat-time {
+  grid-area: time;
   font-size: var(--wd-tertiary);
   line-height: 14px;
   color: var(--wd-shade);
   margin-bottom: 2px;
 }
-.wd-chat-ui .wd-chat-user-text {
-  background: var(--color-window-document);
-  border: 1px solid var(--wd-edge);
-  padding: 4px 7px;
-  box-shadow: inset 1px 1px 0 var(--color-white), 1px 1px 0 var(--color-white);
+.wd-chat-ui .wd-chat-row.user .wd-chat-time { text-align: right; }
+.wd-chat-ui .wd-chat-bubble {
+  grid-area: bubble;
+  justify-self: start;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 8px;
+}
+.wd-chat-ui .wd-chat-row.user .wd-chat-bubble { justify-self: end; }
+/* 用户消息用高亮色突出；Hermes 回复沿用用户消息原来的白底纸面。 */
+.wd-chat-ui .wd-chat-bubble.user {
+  background: var(--wd-hl);
+  color: var(--wd-hl-ink);
+  border: 1px solid var(--wd-ink);
+  box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--wd-hl) 65%, var(--color-white)),
+    inset -1px -1px 0 color-mix(in srgb, var(--wd-hl) 65%, var(--wd-ink)),
+    1px 1px 0 var(--color-white);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wd-chat-ui .wd-chat-bubble.assistant {
+  background: var(--color-window-document);
+  color: var(--wd-ink);
+  border: 1px solid var(--wd-edge);
+  box-shadow: inset 1px 1px 0 var(--color-white), 1px 1px 0 var(--color-white);
 }
 .wd-chat-ui .wd-chat-tool {
   display: flex;
@@ -343,7 +391,7 @@
   content: "";
   position: absolute;
   left: 4px;
-  top: 6px;
+  top: 4px;
   width: 0;
   height: 0;
   border-top: 4px solid transparent;

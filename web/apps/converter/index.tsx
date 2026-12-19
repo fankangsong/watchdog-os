@@ -43,6 +43,7 @@ import { ConverterFileCard } from './components/ConverterFileCard';
 import { ConverterHelpWindow } from './components/ConverterHelpWindow';
 import { ConverterLanding } from './components/ConverterLanding';
 import { ConverterProgress } from './components/ConverterProgress';
+import './styles.css';
 
 /** 应用：启动仅 Choose File 按钮；选中文件后显示文件卡 + Convert（HEIC → JPEG） */
 export function ConverterApp({ onLogout }: { onLogout: () => void }) {
@@ -51,6 +52,8 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   /** 转换进行中的文件名（null 表示空闲） */
   const [job, setJob] = useState<string | null>(null);
+  /** 上传阶段进度百分比；undefined 表示仍在解码（barber pole） */
+  const [progress, setProgress] = useState<number | undefined>(undefined);
   /** 上次转换结果摘要（状态栏左区） */
   const [summary, setSummary] = useState<{ text: string; error: boolean } | null>(null);
   const [alert, setAlert] = useState<ConvAlert | null>(null);
@@ -108,14 +111,18 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
       cancelRef.current = false;
       setSummary(null);
       setJob(picked.name);
+      setProgress(undefined);
       const outName = jpgNameFor(picked.name);
       try {
         const controller = new AbortController();
         fetchAbortRef.current = controller;
         const blob = await convertOne(picked, qualityLevel.quality, controller.signal);
         const file = new File([blob], outName, { type: 'image/jpeg' });
-        // 保存到原文件所在目录（覆盖策略由调用方经 alert 确认后决定）
-        const up = fsUpload(parentOf(picked.path), file, overwrite);
+        // 保存到原文件所在目录（覆盖策略由调用方经 alert 确认后决定）。
+        // onProgress 一到就从解码的 barber pole 切到确定进度（autoSwitch）。
+        const up = fsUpload(parentOf(picked.path), file, overwrite, (loaded, total) => {
+          if (total > 0) setProgress(Math.min(100, Math.round((loaded / total) * 100)));
+        });
         uploadAbortRef.current = up.abort;
         await up.promise;
         setSummary({ text: `Saved ${joinPath(parentOf(picked.path), outName)}`, error: false });
@@ -142,11 +149,14 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
           setSummary({ text: 'Conversion canceled', error: false });
           return;
         }
+        // 失败也落到状态栏（左上下文用错误色），不能停在误导性的 Ready
+        setSummary({ text: `Conversion failed: ${msg}`, error: true });
         stopAlert('Conversion Failed', msg);
       } finally {
         fetchAbortRef.current = null;
         uploadAbortRef.current = null;
         setJob(null);
+        setProgress(undefined);
       }
     },
     [picked, job, qualityLevel.quality, handleLogout, stopAlert]
@@ -260,39 +270,48 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
         minimumSize={[520, 360]}
         appMenu={appMenu}
       >
-        {/* 工具栏仅在已选文件后出现（启动态只有内容区 Choose File 按钮，见 landing） */}
-        {picked && (
-          <div className="sp-toolbar">
-            <ClassicyPopUpMenu
-              id="cv-quality"
-              label="Quality"
-              labelPosition="left"
-              size="small"
-              options={QUALITY_LEVELS.map((q) => ({ value: q.value, label: q.label }))}
-              selected={prefs.quality}
-              onChangeFunc={(e) => setPref('quality', e.target.value)}
-            />
+        {/* 内容区四区布局：工具栏 → 主体 → 状态栏（窗口壳由 Classicy 负责） */}
+        <div className="pt-conv">
+          {/* 工具栏仅在已选文件后出现（启动态只有内容区 Choose File 按钮，见 landing） */}
+          {picked && (
+            <div className="pt-conv-toolbar">
+              <ClassicyPopUpMenu
+                id="cv-quality"
+                label="Quality"
+                labelPosition="left"
+                size="small"
+                options={QUALITY_LEVELS.map((q) => ({ value: q.value, label: q.label }))}
+                selected={prefs.quality}
+                onChangeFunc={(e) => setPref('quality', e.target.value)}
+              />
+              <span className="pt-conv-toolbar-sp" />
+              <span className="pt-conv-toolbar-hint">HEIC / HEIF → JPEG</span>
+            </div>
+          )}
+
+          <div className="pt-conv-body">
+            {!picked ? (
+              <ConverterLanding onChoose={startPick} />
+            ) : (
+              <ConverterFileCard
+                file={picked}
+                canConvert={canConvert}
+                busy={!!job}
+                onChoose={startPick}
+                onConvert={() => runConvertRef.current?.(false)}
+              />
+            )}
+            {job && <ConverterProgress name={job} percent={progress} onCancel={cancelJob} />}
           </div>
-        )}
 
-        {!picked ? (
-          <ConverterLanding onChoose={startPick} />
-        ) : (
-          <ConverterFileCard
-            file={picked}
-            canConvert={canConvert}
-            busy={!!job}
-            onChoose={startPick}
-            onConvert={() => runConvertRef.current?.(false)}
-          />
-        )}
-
-        {job && <ConverterProgress name={job} onCancel={cancelJob} />}
-
-        {/* 状态栏：左上下文 / 右全局信息（规范 §6.1） */}
-        <div className="sp-conv-status">
-          <span className={summary?.error ? 'sp-conv-status-err' : undefined}>{statusLeft}</span>
-          <span className="sp-conv-status-right">JPEG · {qualityLevel.label}</span>
+          {/* 状态栏：左上下文 / 右全局信息（规范「Status bar」） */}
+          <div className="pt-conv-status">
+            <span className={`pt-conv-status-left${summary?.error ? ' pt-conv-status-err' : ''}`}>
+              {statusLeft}
+            </span>
+            <span className="pt-conv-status-sp" />
+            <span className="pt-conv-status-right">JPEG · {qualityLevel.label}</span>
+          </div>
         </div>
       </ClassicyWindow>
 

@@ -17,8 +17,7 @@
 </head>
 <body class="chat-page">
 
-<!-- One window: the session list sits beside the conversation. The Demo menu
-     below stands in for states a static page cannot reach on its own. -->
+<!-- One window: the session list sits beside the conversation. -->
 <div class="window app-window front" id="win-chat">
   <div class="titlebar">
     <button class="tbox close" type="button" aria-label="Close" title="Close — back to the demo index"></button>
@@ -29,14 +28,6 @@
     <button class="tbox shade" type="button" aria-label="Collapse" title="Collapse"></button>
   </div>
   <div class="win-frame app-frame">
-
-    <div class="app-menubar" role="menubar" aria-label="Chat menus">
-      <button class="menu-title" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-menu="chat">Chat</button>
-      <button class="menu-title" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-menu="edit">Edit</button>
-      <button class="menu-title" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-menu="view">View</button>
-      <button class="menu-title" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-menu="demo">Demo</button>
-      <button class="menu-title" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-menu="help">Help</button>
-    </div>
 
     <!-- Loading / disabled window body: no sessions or composer until ready. -->
     <div class="chat-disabled" id="chat-disabled" hidden>
@@ -112,7 +103,7 @@
   <svg class="grow-box" width="15" height="15" viewBox="0 0 15 15" shape-rendering="crispEdges" aria-hidden="true"><rect width="15" height="15" fill="#ccc"/><path fill="#000" d="M0 0h15v1H0zM0 1h1v14H0z"/><path fill="#fff" d="M1 1h14v1H1zM1 2h1v13H1z"/><path fill="#fff" d="M9 4h2v1H9zM8 5h1v1H8zM7 6h1v1H7zM6 7h1v1H6zM5 8h1v1H5zM4 9h1v1H4zM11 6h2v1h-2zM10 7h1v1h-1zM9 8h1v1H9zM8 9h1v1H8zM7 10h1v1H7zM6 11h1v1H6zM13 8h2v1h-2zM12 9h1v1h-1zM11 10h1v1h-1zM10 11h1v1h-1zM9 12h1v1H9zM8 13h1v1H8z"/><path fill="#777" d="M10 5h1v1h-1zM9 6h1v1H9zM8 7h1v1H8zM7 8h1v1H7zM6 9h1v1H6zM5 10h1v1H5zM12 7h1v1h-1zM11 8h1v1h-1zM10 9h1v1h-1zM9 10h1v1H9zM8 11h1v1H8zM7 12h1v1H7zM14 9h1v1h-1zM13 10h1v1h-1zM12 11h1v1h-1zM11 12h1v1h-1zM10 13h1v1h-1zM9 14h1v1H9z"/><path fill="#aaa" d="M4 10h1v1H4zM6 12h1v1H6zM8 14h1v1H8z"/></svg>
 </div>
 
-<!-- Usage Dashboard: a second window, opened from View. -->
+<!-- Usage Dashboard: a second window. -->
 <div class="window app-window front usage-window" id="win-usage" hidden>
   <div class="titlebar">
     <button class="tbox close" type="button" aria-label="Close" title="Close"></button>
@@ -140,16 +131,11 @@
         </div>
       </div>
     </div>
-    <div class="statusbar"><span>Balances from the demo's sample data</span><span class="sp"></span><span>View → Dashboard…</span></div>
+    <div class="statusbar"><span>Balances from the demo's sample data</span></div>
   </div>
 </div>
 
-<!-- Menus: the app's own rows are filled by chat.js; the block is shared. -->
-<div class="dropdown" id="menu-chat" role="menu" hidden></div>
-<div class="dropdown" id="menu-edit" role="menu" hidden></div>
-<div class="dropdown" id="menu-view" role="menu" hidden></div>
-<div class="dropdown" id="menu-demo" role="menu" hidden></div>
-<div class="dropdown" id="menu-help" role="menu" hidden></div>
+<!-- Menus: model, effort and the message copy menu. -->
 <div class="dropdown" id="menu-model" role="menu" hidden></div>
 <div class="dropdown" id="menu-effort" role="menu" hidden></div>
 <div class="dropdown" id="menu-copy" role="menu" hidden></div>

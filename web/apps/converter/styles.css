@@ -1,0 +1,225 @@
+/* Converter — Platinum 内容区样式（docs/platinum-ui/platinum.md）
+   窗口壳、菜单栏、按钮/弹出菜单/进度条/警告框的外观全部由 Classicy 原生负责；
+   本文件只画窗口内部的四区布局：工具栏 / 落地页 / 文件卡 / 状态栏。
+   颜色、字体、字号、间距只取 Classicy 主题 token；规则全部限定在 .pt-conv 内，
+   不写 .classicy* / #classicy 选择器。 */
+
+.pt-conv {
+  --ptc-ink: var(--color-black);
+  --ptc-paper: var(--color-window-document);
+  --ptc-face: var(--color-system-01);
+  --ptc-chrome: var(--color-system-02);
+  --ptc-edge: var(--color-system-03);
+  --ptc-shade: var(--color-system-04);
+  --ptc-muted: var(--color-system-05);
+  --ptc-faint: var(--color-system-06);
+  --ptc-err: var(--color-error);
+  --ptc-ok: var(--color-theme-06);
+  --ptc-border: var(--color-window-border);
+  --ptc-hl: var(--color-highlight);
+  --ptc-hl-ink: var(--color-highlight-text);
+  --ptc-small: var(--ui-font-size-caption);
+  --ptc-mono: var(--mono-font);
+
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  color: var(--ptc-ink);
+  background: var(--ptc-face);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.45;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pt-conv [hidden] { display: none !important; }
+
+/* ---- 工具栏：Quality 弹出菜单，一条黑线与内容区分开 ---- */
+.pt-conv-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--control-padding);
+  padding: var(--control-padding-tight) var(--control-padding);
+  border-bottom: 1px solid var(--ptc-border);
+  background: var(--ptc-chrome);
+  box-shadow:
+    inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent),
+    inset -1px 0 0 var(--ptc-shade);
+}
+.pt-conv-toolbar-sp { flex: 1 1 auto; }
+.pt-conv-toolbar-hint {
+  font-size: var(--ptc-small);
+  color: var(--ptc-muted);
+}
+
+/* ---- 内容：落地页 / 文件卡 / 进度区共用一块可伸缩文档面 ---- */
+.pt-conv-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--control-padding);
+  background: var(--ptc-face);
+}
+
+/* 落地页：32px 图标 + 粗体标题 + 两行说明 + 默认按钮 */
+.pt-conv-landing {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--control-padding);
+  padding: calc(var(--control-padding) * 2);
+  text-align: center;
+  min-height: 0;
+}
+.pt-conv-landing-icon {
+  width: 32px;
+  height: 32px;
+  display: block;
+  image-rendering: pixelated;
+}
+.pt-conv-landing-title { font-weight: bold; }
+.pt-conv-landing-text {
+  max-width: 34em;
+  line-height: 1.6;
+  color: var(--ptc-muted);
+}
+
+/* 文件卡：凹陷白纸框，32px 图标 + 名称/路径/元信息 + 操作列 */
+.pt-conv-file {
+  display: flex;
+  align-items: center;
+  gap: var(--control-padding);
+  padding: var(--control-padding);
+  background: var(--ptc-paper);
+  border: 1px solid var(--ptc-border);
+  box-shadow:
+    inset 1px 1px 0 var(--ptc-edge),
+    inset -1px -1px 0 color-mix(in srgb, var(--color-white) 70%, transparent),
+    2px 2px 0 color-mix(in srgb, var(--ptc-ink) 25%, transparent);
+}
+.pt-conv-file-icon {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: block;
+  image-rendering: pixelated;
+}
+.pt-conv-file-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pt-conv-file-name {
+  font-weight: bold;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pt-conv-file-path {
+  font-family: var(--ptc-mono);
+  font-size: var(--ptc-small);
+  color: var(--ptc-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pt-conv-file-sub {
+  font-size: var(--ptc-small);
+  color: var(--ptc-muted);
+}
+.pt-conv-file-actions {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--control-padding-tight);
+}
+
+/* 非 HEIC 提醒：错误文字用主题 error token，不写死颜色 */
+.pt-conv-warn {
+  margin-top: var(--control-padding);
+  padding: var(--control-padding-tight) var(--control-padding);
+  border: 1px solid var(--ptc-edge);
+  background: var(--ptc-paper);
+  color: var(--ptc-err);
+  font-size: var(--ptc-small);
+}
+
+/* 进度区：ClassicyProgressBar 原生绘制 barber pole / 确定进度 */
+.pt-conv-progress {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--control-padding);
+  min-height: 0;
+}
+.pt-conv-progress-name {
+  width: 160px;
+  max-width: 40%;
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pt-conv-progress-label { color: var(--ptc-muted); }
+.pt-conv-progress-bar { flex: 1 1 auto; min-width: 80px; }
+
+/* ---- 状态栏：15px（1px 黑顶线 + 14px 面），左上下文 / 右全局 ---- */
+.pt-conv-status {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--control-padding);
+  box-sizing: border-box;
+  height: 15px;
+  padding: 0 22px 0 var(--control-padding);
+  border-top: 1px solid var(--ptc-border);
+  background: var(--ptc-chrome);
+  box-shadow:
+    inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent),
+    inset -1px -1px 0 var(--ptc-shade);
+  font-size: var(--ptc-small);
+  overflow: clip;
+}
+.pt-conv-status-sp { flex: 1 1 auto; }
+.pt-conv-status-left { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-conv-status-right { flex: none; color: var(--ptc-muted); }
+.pt-conv-status-err { color: var(--ptc-err); }
+
+/* ---- 帮助窗口内容 ---- */
+.pt-conv-help {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  padding: var(--control-padding) calc(var(--control-padding) * 1.5);
+  line-height: 1.6;
+}
+.pt-conv-help-title { font-weight: bold; margin: var(--control-padding) 0 4px; }
+.pt-conv-help-steps,
+.pt-conv-help-notes { margin: 0 0 var(--control-padding); padding-left: calc(var(--control-padding) * 2.5); }
+.pt-conv-help-steps li,
+.pt-conv-help-notes li { margin-bottom: 2px; }
+.pt-conv-help-kbd {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px var(--control-padding);
+  font-size: var(--ptc-small);
+  color: var(--ptc-muted);
+}
+
+/* ---- 窄窗：文件卡操作行换行，隐藏次要提示 ---- */
+@media (max-width: 560px) {
+  .pt-conv-file { flex-wrap: wrap; gap: var(--control-padding-tight); }
+  .pt-conv-file-actions { flex-direction: row; width: 100%; }
+  .pt-conv-toolbar-hint { display: none; }
+  .pt-conv-progress-name { width: 100px; }
+}

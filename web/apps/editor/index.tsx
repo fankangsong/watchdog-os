@@ -6,11 +6,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './styles.css';
 import { redo, undo } from '@codemirror/commands';
+import {
+  findNext as cmFindNext,
+  replaceAll as cmReplaceAll,
+  replaceNext as cmReplaceNext,
+  SearchQuery,
+  setSearchQuery,
+} from '@codemirror/search';
 import type { EditorView } from '@codemirror/view';
 import {
   ClassicyAlert,
   ClassicyApp,
   ClassicyButton,
+  ClassicyCheckbox,
+  ClassicyControlGroup,
+  ClassicyControlGroupFormRow,
   ClassicyFileSystemEntryFileType,
   ClassicyForm,
   ClassicyFormButtonRow,
@@ -38,7 +48,7 @@ import {
   Unauthorized,
 } from '../../api';
 import type { DraftEntry, EditorServerPrefs } from '../../api';
-import { CodeEditor } from '../../ui/CodeEditor';
+import { CodeEditor, langKeyForPath } from '../../ui/CodeEditor';
 import type { EditorThemeId } from '../../common/stores/editorThemes';
 import { EDITOR_FONTS, EDITOR_THEMES } from '../../common/stores/editorThemes';
 import {
@@ -68,6 +78,84 @@ import {
   loadRecent,
   normalizeText,
 } from './lib';
+
+/* 工具栏语言菜单：Auto 保持原来的按路径推断，其余项对应 CodeEditor 的可按需加载语言 */
+const LANG_OPTIONS = [
+  { value: '', label: 'Auto' },
+  { value: 'javascript', label: 'JavaScript' },
+  { value: 'typescript', label: 'TypeScript' },
+  { value: 'python', label: 'Python' },
+  { value: 'html', label: 'HTML' },
+  { value: 'css', label: 'CSS' },
+  { value: 'json', label: 'JSON' },
+  { value: 'markdown', label: 'Markdown' },
+  { value: 'xml', label: 'XML' },
+  { value: 'sql', label: 'SQL' },
+  { value: 'yaml', label: 'YAML' },
+  { value: 'c', label: 'C' },
+  { value: 'cpp', label: 'C++' },
+  { value: 'csharp', label: 'C#' },
+  { value: 'java', label: 'Java' },
+  { value: 'go', label: 'Go' },
+  { value: 'rust', label: 'Rust' },
+  { value: 'kotlin', label: 'Kotlin' },
+  { value: 'swift', label: 'Swift' },
+  { value: 'ruby', label: 'Ruby' },
+  { value: 'shell', label: 'Shell' },
+  { value: 'lua', label: 'Lua' },
+  { value: 'powershell', label: 'PowerShell' },
+  { value: 'dockerfile', label: 'Dockerfile' },
+  { value: 'toml', label: 'TOML' },
+  { value: 'scala', label: 'Scala' },
+  { value: 'dart', label: 'Dart' },
+  { value: 'r', label: 'R' },
+  { value: 'perl', label: 'Perl' },
+  { value: 'text', label: 'Plain Text' },
+];
+const LANG_LABELS: Record<string, string> = {
+  jsx: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript',
+  tsx: 'TypeScript', mts: 'TypeScript', cts: 'TypeScript',
+  jsonc: 'JSON', htm: 'HTML', markdown: 'Markdown',
+  xml: 'XML', xsl: 'XML', plist: 'XML', sql: 'SQL', yaml: 'YAML', yml: 'YAML', scss: 'CSS', less: 'CSS',
+};
+
+/** 工具栏普通文本按钮：demo 的 20px push 按钮（12px 粗体 / 2px 13px 内距 / 凸起斜面） */
+function ToolButton({ label, onClick, disabled }: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className="pt-editor-tool"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  );
+}
+
+/** 工具栏复选框：demo 的 12px 框 + 10px 像素勾 + 5px 标签间距 */
+function ToolCheckbox({ id, label, checked, onChange }: {
+  id: string;
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className="pt-editor-check" htmlFor={id}>
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span>{label}</span>
+    </label>
+  );
+}
 
 export function EditorApp({ onLogout }: { onLogout: () => void }) {
   // 分栏方向随视口：手机上左右双栏各自不足 200px（minPaneSize），改上下堆叠；
@@ -106,8 +194,24 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   const [prefsHydrated, setPrefsHydrated] = useState(false);
   const [prefsFile, setPrefsFile] = useState('');
   const [prefsSync, setPrefsSync] = useState<'idle' | 'saving' | 'error'>('idle');
+  /* 内容区工具栏状态：查找/替换条与语言覆盖都是本会话的 UI 状态，不进持久化偏好 */
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [replaceQuery, setReplaceQuery] = useState('');
+  const [language, setLanguage] = useState('');
 
   const viewRef = useRef<EditorView | null>(null);
+  const findInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceFindInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceWithInputRef = useRef<HTMLInputElement | null>(null);
+  const findActionsRef = useRef({
+    open: () => {},
+    openReplace: () => {},
+    next: () => {},
+    replace: () => {},
+    replaceAll: () => {},
+  });
   const closeResolveRef = useRef<((ok: boolean) => void) | null>(null);
   const pendingConfirmRef = useRef<Promise<boolean> | null>(null);
   /* 偏好同步状态：pushed=最近一次已知的服务端快照（推送去重）；
@@ -205,6 +309,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
       setBaseMtime(mtime);
       setSavedAt(null);
       setRestored(null);
+      setLanguage(''); // 换文档回到按路径推断，避免上一份文件的手动语言串味
       setDocSeq((n) => n + 1);
     },
     []
@@ -288,6 +393,142 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [save]);
+
+  /* ---------- 查找栏：demo 的 Find 条接到 CodeMirror 的 search 状态 ---------- */
+
+  const findMatchCount = useMemo(() => {
+    if (!findQuery) return 0;
+    const hay = content.toLowerCase();
+    const needle = findQuery.toLowerCase();
+    let from = 0;
+    let n = 0;
+    while (needle && from <= hay.length) {
+      const at = hay.indexOf(needle, from);
+      if (at < 0) break;
+      n += 1;
+      from = at + needle.length;
+    }
+    return n;
+  }, [content, findQuery]);
+
+  const applySearchQuery = useCallback((view: EditorView, search: string, replace: string) => {
+    view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search, replace })) });
+  }, []);
+
+  const openFind = useCallback(() => {
+    setReplaceOpen(false);
+    setFindOpen(true);
+    requestAnimationFrame(() => {
+      findInputRef.current?.focus();
+      findInputRef.current?.select();
+    });
+  }, []);
+
+  const openReplace = useCallback(() => {
+    setFindOpen(false);
+    setReplaceOpen(true);
+    requestAnimationFrame(() => {
+      replaceFindInputRef.current?.focus();
+      replaceFindInputRef.current?.select();
+    });
+  }, []);
+
+  const closeFind = useCallback(() => {
+    setFindOpen(false);
+    setReplaceOpen(false);
+    setFindQuery('');
+    setReplaceQuery('');
+  }, []);
+
+  const doFindNext = useCallback(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    if (!findQuery) {
+      if (replaceOpen) {
+        replaceFindInputRef.current?.focus();
+        replaceFindInputRef.current?.select();
+      } else {
+        openFind();
+      }
+      return;
+    }
+    applySearchQuery(view, findQuery, replaceQuery);
+    view.focus();
+    cmFindNext(view);
+  }, [findQuery, replaceQuery, replaceOpen, openFind, applySearchQuery]);
+
+  /* 替换：若当前选区不是匹配项，先把下一处选中再替换；随后跳到再下一处匹配。
+     Replace All 一次替换全部匹配。 */
+  const doReplaceNext = useCallback(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    if (!findQuery) {
+      replaceFindInputRef.current?.focus();
+      return;
+    }
+    const query = new SearchQuery({ search: findQuery, replace: replaceQuery });
+    if (!query.valid) return;
+    view.dispatch({ effects: setSearchQuery.of(query) });
+    view.focus();
+    const sel = view.state.selection.main;
+    let selectedIsMatch = false;
+    if (sel.from !== sel.to) {
+      const m = query.getCursor(view.state, sel.from, sel.to).next();
+      selectedIsMatch = !m.done && m.value.from === sel.from && m.value.to === sel.to;
+    }
+    if (!selectedIsMatch && !cmFindNext(view)) return;
+    cmReplaceNext(view);
+  }, [findQuery, replaceQuery]);
+
+  const doReplaceAll = useCallback(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    if (!findQuery) {
+      replaceFindInputRef.current?.focus();
+      return;
+    }
+    applySearchQuery(view, findQuery, replaceQuery);
+    cmReplaceAll(view);
+    view.focus();
+  }, [findQuery, replaceQuery, applySearchQuery]);
+
+  findActionsRef.current = {
+    open: openFind,
+    openReplace,
+    next: doFindNext,
+    replace: doReplaceNext,
+    replaceAll: doReplaceAll,
+  };
+
+  // 查询 / 替换文本变化或换文档重建后同步 search 状态：高亮与查找/替换读同一份查询
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    applySearchQuery(view, findQuery, replaceQuery);
+  }, [findQuery, replaceQuery, docSeq, applySearchQuery]);
+
+  // Mod-F / Mod-G / F3 在捕获阶段拦下，避免 CodeMirror 自带搜索面板被同时打开
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        e.stopPropagation();
+        findActionsRef.current.open();
+        return;
+      }
+      if (
+        (findOpen || replaceOpen) &&
+        ((mod && !e.altKey && e.key.toLowerCase() === 'g') || e.key === 'F3')
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        findActionsRef.current.next();
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [findOpen, replaceOpen]);
 
   // 文件管理器联动：挂载即消费待打开路径；已挂载时监听 DOM 事件
   useEffect(() => {
@@ -578,6 +819,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           { id: 'ed-m-save', title: 'Save', keyboardShortcut: '⌘S', onClickFunc: () => void saveRef.current() },
           { id: 'spacer' },
           { id: 'ed-m-restore', title: 'Restore Draft…', onClickFunc: openRecovery },
+          { id: 'spacer' },
+          { id: 'ed-m-prefs', title: 'Editor Settings…', onClickFunc: () => setSettingsOpen(true) },
         ],
       },
       {
@@ -588,7 +831,9 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           { id: 'ed-m-undo', title: 'Undo', keyboardShortcut: '⌘Z', onClickFunc: () => viewRef.current && undo(viewRef.current) },
           { id: 'ed-m-redo', title: 'Redo', keyboardShortcut: '⇧⌘Z', onClickFunc: () => viewRef.current && redo(viewRef.current) },
           { id: 'spacer' },
-          { id: 'ed-m-prefs', title: 'Editor Settings…', onClickFunc: () => setSettingsOpen(true) },
+          { id: 'ed-m-find', title: 'Find…', keyboardShortcut: '⌘F', onClickFunc: () => findActionsRef.current.open() },
+          { id: 'ed-m-find-next', title: 'Find Next', keyboardShortcut: '⌘G', onClickFunc: () => findActionsRef.current.next() },
+          { id: 'ed-m-replace', title: 'Replace…', onClickFunc: () => findActionsRef.current.openReplace() },
         ],
       },
       {
@@ -607,18 +852,23 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
     <CodeEditor
       key={docSeq}
       path={path}
+      language={language || undefined}
       value={content}
       onChange={(v) => setContent(v)}
       theme={prefs.theme}
       fontSize={prefs.fontSize}
       fontFamily={prefs.fontFamily}
       wordWrap={prefs.wordWrap}
+      findQuery={findQuery}
       onReady={(v) => (viewRef.current = v)}
       onStats={setStats}
-      className="wd-editor-code"
+      className="wd-editor-code pt-editor-code"
     />
   );
 
+  const effectiveLang = language || (path ? langKeyForPath(path) || 'text' : 'text');
+  const langLabel = LANG_LABELS[effectiveLang] || LANG_OPTIONS.find((o) => o.value === effectiveLang)?.label || effectiveLang;
+  const findCountText = !findQuery ? 'No search' : findMatchCount ? `${findMatchCount} ${findMatchCount === 1 ? 'match' : 'matches'}` : 'No match';
   const selectedDraft = draftList.find((d) => d.id === draftSel) ?? null;
 
   return (
@@ -667,50 +917,179 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
             </div>
           )}
 
-          {!path && !loading ? (
-            <div className="wd-editor-empty">
-              <span>{error ? <span className="wd-error wd-small">{error}</span> : 'No File Open'}</span>
-              <ClassicyButton
-                isDefault
-                onClickFunc={() => {
-                  setOpenInput('');
-                  setOpenDialog(true);
-                }}
-              >
-                Open File…
-              </ClassicyButton>
+          <div className="pt-editor-toolbar" role="toolbar" aria-label="Editor">
+            <div className="pt-editor-tools">
+              <ToolButton label="Open…" onClick={() => { setOpenInput(path); setOpenDialog(true); }} />
+              <ToolButton label="Save" disabled={!path} onClick={() => void save()} />
+              <span className="pt-editor-sep" aria-hidden="true" />
+              <ToolButton label="Undo" disabled={!path} onClick={() => viewRef.current && undo(viewRef.current)} />
+              <ToolButton label="Redo" disabled={!path} onClick={() => viewRef.current && redo(viewRef.current)} />
+              <span className="pt-editor-sep" aria-hidden="true" />
+              <ToolButton label="Find…" disabled={!path} onClick={openFind} />
             </div>
-          ) : prefs.showPreview ? (
-            <ClassicySplitView direction={splitDirection} defaultSizes={[55, 45]} minPaneSize={200} className="wd-editor-body">
-              {editorNode}
-              <div className="wd-editor-preview">
-                <ClassicyScrollArea className="wd-editor-preview-scroll">
-                  {isMd ? (
-                    <MarkdownPreview source={content} docPath={path || undefined} scope={`editor:${path || 'none'}`} />
-                  ) : (
-                    <pre className="wd-editor-plain">{content}</pre>
-                  )}
-                </ClassicyScrollArea>
+            <span className="pt-editor-spacer" />
+            <div className="pt-editor-fields">
+              <div className="pt-editor-field">
+                {/* <label className="pt-editor-bar-label" htmlFor="ed-tb-lang">Lang:</label> */}
+                <span className="pt-editor-popup pt-editor-popup-lang">
+                  <select
+                    id="ed-tb-lang"
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    aria-label="Language"
+                  >
+                    {LANG_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                  <span className="pt-editor-well" aria-hidden="true"><i /></span>
+                </span>
               </div>
-            </ClassicySplitView>
-          ) : (
-            <div className="wd-editor-body">{editorNode}</div>
+              <div className="pt-editor-field">
+                {/* <label className="pt-editor-bar-label" htmlFor="ed-tb-size">Size:</label> */}
+                <span className="pt-editor-popup pt-editor-popup-size">
+                  <select
+                    id="ed-tb-size"
+                    value={String(prefs.fontSize)}
+                    onChange={(e) => updatePrefs({ fontSize: parseInt(e.target.value, 10) })}
+                    aria-label="Font size"
+                  >
+                    {FONT_SIZES.map((n) => <option key={n} value={String(n)}>{n} px</option>)}
+                  </select>
+                  <span className="pt-editor-well" aria-hidden="true"><i /></span>
+                </span>
+              </div>
+              <div className="pt-editor-field">
+                <ToolCheckbox
+                  id="ed-tb-wrap"
+                  label="Wrap"
+                  checked={prefs.wordWrap}
+                  onChange={(v) => updatePrefs({ wordWrap: v })}
+                />
+              </div>
+              <div className="pt-editor-field">
+                <ToolCheckbox
+                  id="ed-tb-preview"
+                  label="Preview"
+                  checked={prefs.showPreview}
+                  onChange={(v) => updatePrefs({ showPreview: v })}
+                />
+              </div>
+            </div>
+          </div>
+
+          {findOpen && (
+            <div className="pt-editor-find">
+              <label className="pt-editor-find-label" htmlFor="ed-find-text">Find</label>
+              <input
+                id="ed-find-text"
+                ref={findInputRef}
+                className="pt-editor-find-input"
+                type="text"
+                value={findQuery}
+                placeholder="Search in document"
+                spellCheck={false}
+                onChange={(e) => setFindQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') { e.preventDefault(); doFindNext(); }
+                  if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
+                }}
+              />
+              <ClassicyButton onClickFunc={doFindNext}>Find Next</ClassicyButton>
+              <ClassicyButton onClickFunc={closeFind}>Close</ClassicyButton>
+              <span className="pt-editor-spacer" />
+              <span className="pt-editor-find-count">{findCountText}</span>
+            </div>
           )}
 
-          <div className="wd-editor-status">
-            <span title={path}>
-              {dirty ? '● ' : ''}
-              {path || 'No File Open'}
-            </span>
-            <span>
-              {loading
-                ? 'Loading…'
-                : path
-                  ? `${stats.line}:${stats.col} · ${fmtBytes(stats.size)}${savedAt ? ` · Saved ${fmtTime(savedAt)}` : ''}${
-                      draftError ? ' · Draft Not Cached' : ''
-                    }${error ? ` · ${error}` : ''}`
-                  : ''}
-            </span>
+          {replaceOpen && (
+            <div className="pt-editor-find pt-editor-replace" role="region" aria-label="Replace">
+              <div className="pt-editor-replace-row">
+                <label className="pt-editor-find-label" htmlFor="ed-replace-find">Find</label>
+                <input
+                  id="ed-replace-find"
+                  ref={replaceFindInputRef}
+                  className="pt-editor-find-input"
+                  type="text"
+                  value={findQuery}
+                  placeholder="Search in document"
+                  spellCheck={false}
+                  onChange={(e) => setFindQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') { e.preventDefault(); doFindNext(); }
+                    if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
+                  }}
+                />
+                <ClassicyButton onClickFunc={doFindNext}>Find Next</ClassicyButton>
+                <ClassicyButton onClickFunc={closeFind}>Close</ClassicyButton>
+                <span className="pt-editor-spacer" />
+                <span className="pt-editor-find-count">{findCountText}</span>
+              </div>
+              <div className="pt-editor-replace-row">
+                <label className="pt-editor-find-label" htmlFor="ed-replace-with">Replace</label>
+                <input
+                  id="ed-replace-with"
+                  ref={replaceWithInputRef}
+                  className="pt-editor-find-input"
+                  type="text"
+                  value={replaceQuery}
+                  placeholder="Replace with"
+                  spellCheck={false}
+                  onChange={(e) => setReplaceQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') { e.preventDefault(); doReplaceNext(); }
+                    if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
+                  }}
+                />
+                <ClassicyButton onClickFunc={doReplaceNext}>Replace</ClassicyButton>
+                <ClassicyButton onClickFunc={doReplaceAll}>Replace All</ClassicyButton>
+                <span className="pt-editor-spacer" />
+              </div>
+            </div>
+          )}
+
+          <div className="pt-editor-surface">
+            {!path && !loading ? (
+              <div className="wd-editor-empty">
+                <span>{error ? <span className="wd-error wd-small">{error}</span> : 'No File Open'}</span>
+                <ClassicyButton
+                  isDefault
+                  onClickFunc={() => {
+                    setOpenInput('');
+                    setOpenDialog(true);
+                  }}
+                >
+                  Open File…
+                </ClassicyButton>
+              </div>
+            ) : prefs.showPreview ? (
+              <ClassicySplitView direction={splitDirection} defaultSizes={[55, 45]} minPaneSize={200} className="wd-editor-body">
+                {editorNode}
+                <div className="wd-editor-preview">
+                  <ClassicyScrollArea className="wd-editor-preview-scroll">
+                    {isMd ? (
+                      <MarkdownPreview source={content} docPath={path || undefined} scope={`editor:${path || 'none'}`} />
+                    ) : (
+                      <pre className="wd-editor-plain">{content}</pre>
+                    )}
+                  </ClassicyScrollArea>
+                </div>
+              </ClassicySplitView>
+            ) : (
+              <div className="wd-editor-body">{editorNode}</div>
+            )}
+          </div>
+
+          <div className="pt-editor-status">
+            {dirty && <span className="pt-editor-mod" title="Unsaved changes" aria-label="Unsaved changes" />}
+            <span className="pt-editor-pos">{loading ? 'Loading…' : `Ln ${stats.line}, Col ${stats.col}`}</span>
+            <span className="pt-editor-subtle">{langLabel}</span>
+            <span className="pt-editor-spacer" />
+            {path && <span className="pt-editor-subtle" title={path}>{baseName(path)}</span>}
+            <span className="pt-editor-subtle pt-editor-optional">{fmtBytes(stats.size)}</span>
+            <span className="pt-editor-subtle pt-editor-optional">Spaces: 2</span>
+            <span className="pt-editor-subtle pt-editor-optional">UTF-8</span>
+            {savedAt && <span className="pt-editor-subtle">Saved {fmtTime(savedAt)}</span>}
+            {draftError && <span className="pt-editor-error" title="Draft could not be cached">Draft Not Cached</span>}
+            {error && <span className="pt-editor-error" title={error}>{error}</span>}
           </div>
         </div>
       </ClassicyWindow>
@@ -915,7 +1294,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           collapsable={false}
           resizable={false}
           scrollable={false}
-          initialSize={[380, 340]}
+          initialSize={[360, 276]}
           initialPosition={['center', 'center']}
           onCloseFunc={() => setSettingsOpen(false)}
         >
@@ -926,33 +1305,53 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
               setSettingsOpen(false);
             }}
           >
-            <ClassicyPopUpMenu
-              id="ed-set-theme"
-              label="Theme"
-              labelSize="small"
-              labelPosition="above"
-              options={EDITOR_THEMES.map((t) => ({ value: t.id, label: t.label }))}
-              selected={prefs.theme}
-              onChangeFunc={(e) => updatePrefs({ theme: e.target.value as EditorThemeId })}
-            />
-            <ClassicyPopUpMenu
-              id="ed-set-fsize"
-              label="Font Size"
-              labelSize="small"
-              labelPosition="above"
-              options={FONT_SIZES.map((n) => ({ value: String(n), label: `${n}px` }))}
-              selected={String(prefs.fontSize)}
-              onChangeFunc={(e) => updatePrefs({ fontSize: parseInt(e.target.value, 10) })}
-            />
-            <ClassicyPopUpMenu
-              id="ed-set-font"
-              label="Font"
-              labelSize="small"
-              labelPosition="above"
-              options={EDITOR_FONTS.map((f) => ({ value: f.value, label: f.label }))}
-              selected={prefs.fontFamily}
-              onChangeFunc={(e) => updatePrefs({ fontFamily: e.target.value })}
-            />
+            <ClassicyControlGroup label="Editor" layout="form">
+              <ClassicyPopUpMenu
+                id="ed-set-theme"
+                label="Theme"
+                labelPosition="left"
+                labelSize="small"
+                options={EDITOR_THEMES.map((t) => ({ value: t.id, label: t.label }))}
+                selected={prefs.theme}
+                onChangeFunc={(e) => updatePrefs({ theme: e.target.value as EditorThemeId })}
+              />
+              <ClassicyPopUpMenu
+                id="ed-set-fsize"
+                label="Font Size"
+                labelPosition="left"
+                labelSize="small"
+                options={FONT_SIZES.map((n) => ({ value: String(n), label: `${n}px` }))}
+                selected={String(prefs.fontSize)}
+                onChangeFunc={(e) => updatePrefs({ fontSize: parseInt(e.target.value, 10) })}
+              />
+              <ClassicyPopUpMenu
+                id="ed-set-font"
+                label="Font"
+                labelPosition="left"
+                labelSize="small"
+                options={EDITOR_FONTS.map((f) => ({ value: f.value, label: f.label }))}
+                selected={prefs.fontFamily}
+                onChangeFunc={(e) => updatePrefs({ fontFamily: e.target.value })}
+              />
+              <ClassicyControlGroupFormRow>
+                <ClassicyCheckbox
+                  id="ed-set-wrap"
+                  label="Word Wrap"
+                  labelSize="small"
+                  checked={prefs.wordWrap}
+                  onClickFunc={(checked) => updatePrefs({ wordWrap: checked })}
+                />
+              </ClassicyControlGroupFormRow>
+              <ClassicyControlGroupFormRow>
+                <ClassicyCheckbox
+                  id="ed-set-preview"
+                  label="Show Preview"
+                  labelSize="small"
+                  checked={prefs.showPreview}
+                  onClickFunc={(checked) => updatePrefs({ showPreview: checked })}
+                />
+              </ClassicyControlGroupFormRow>
+            </ClassicyControlGroup>
             <div className="wd-form-note">
               {prefsSync === 'error'
                 ? 'Preferences Could Not Be Saved. Changes Will Retry Automatically.'

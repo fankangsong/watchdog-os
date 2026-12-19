@@ -4,10 +4,10 @@ import { ICON } from '../lib';
 
 export function ConverterLanding({ onChoose }: { onChoose: () => void }) {
   return (
-    <div className="sp-conv-landing">
-      <img className="sp-conv-landing-icon" src={ICON} alt="" draggable={false} />
-      <div className="sp-conv-landing-title">Convert HEIC Pictures to JPEG</div>
-      <div className="sp-conv-landing-text">
+    <div className="pt-conv-landing">
+      <img className="pt-conv-landing-icon" src={ICON} alt="" draggable={false} />
+      <div className="pt-conv-landing-title">Convert HEIC Pictures to JPEG</div>
+      <div className="pt-conv-landing-text">
         Pick a .heic / .heif picture in Files.
         <br />
         Each JPEG is saved next to its original file.

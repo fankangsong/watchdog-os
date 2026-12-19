@@ -15,22 +15,22 @@ interface ConverterFileCardProps {
 export function ConverterFileCard({ file, canConvert, busy, onChoose, onConvert }: ConverterFileCardProps) {
   return (
     <>
-      <div className="sp-conv-file">
-        <img className="sp-conv-file-icon" src={iconFor(file)} alt="" draggable={false} />
-        <div className="sp-conv-file-meta">
-          <span className="sp-conv-file-name" title={file.name}>
+      <div className="pt-conv-file">
+        <img className="pt-conv-file-icon" src={iconFor(file)} alt="" draggable={false} />
+        <div className="pt-conv-file-meta">
+          <span className="pt-conv-file-name" title={file.name}>
             {file.name}
           </span>
-          <span className="sp-conv-file-path" title={file.path}>
+          <span className="pt-conv-file-path" title={file.path}>
             {file.path}
           </span>
-          <span className="sp-conv-file-sub">
+          <span className="pt-conv-file-sub">
             {file.type === 'dir'
               ? 'Folder'
               : `${fmtBytes(file.size)} · Modified ${file.mtime ? fmtDate(file.mtime) : '—'}`}
           </span>
         </div>
-        <div className="sp-conv-file-actions">
+        <div className="pt-conv-file-actions">
           <ClassicyButton disabled={busy} onClickFunc={onChoose}>
             Choose Another…
           </ClassicyButton>
@@ -40,7 +40,7 @@ export function ConverterFileCard({ file, canConvert, busy, onChoose, onConvert 
         </div>
       </div>
       {!canConvert && !busy && (
-        <div className="sp-conv-warn">
+        <div className="pt-conv-warn" role="status">
           Converter supports .heic / .heif pictures — choose another file.
         </div>
       )}

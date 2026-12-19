@@ -18,6 +18,7 @@
   web/assets/icons/editor.svg     同上（无外框，白纸文稿 + 右上折角 + 灰色占位文本行）
   web/assets/icons/watchdog.svg   同上（独立 8 齿钢灰齿轮 + 中心绿运行灯；登录页/手机首页复用）
   web/assets/icons/ledger.svg     同上（独立金币：厚度 + 16 齿滚花 + ¥ 压印；Ledger 账本）
+  web/assets/icons/shortcuts.svg  同上（白卡 + 灰脚本行 + 绿色命令提示符 + 绿色运行三角）
   web/assets/icons/fm-back.svg    16x16, viewBox="0 0 16 16"（窗口操作按钮带内嵌图标）
   web/assets/icons/fm-up.svg      同上
   web/assets/icons/fm-fav.svg     同上
@@ -627,6 +628,39 @@ def build_p_terminal():
     return g
 
 
+def build_p_shortcuts():
+    """Platinum 快捷指令：白卡 + 脚本行 + 绿色命令提示符 + 绿色运行三角。"""
+    g = blank()
+    # 快捷卡：白面 + 纯黑描边 + 左上白高光 + 右下暗面（与 terminal 的窗口壳同源观感）
+    card = psil(4, 4, 27, 27)
+    pshade(g, card, '7', hi='7', lo='5', hix=8, hiy=6)
+    # 两行脚本 + 一行输出：2px 高的灰线让白卡读成「脚本卡」，而不是空白方块
+    hline(g, 8, 8, 15, '2')
+    hline(g, 8, 11, 13, '2')
+    hline(g, 8, 24, 15, '2')
+    # 绿色 `>` 命令提示符：2px 笔画，16px 缩略仍成形
+    blit(g, [
+        'pp....',
+        '.pp...',
+        '..pp..',
+        '...pp.',
+        '..pp..',
+        '.pp...',
+        'pp....',
+    ], 8, 15)
+    # 绿色运行三角：指向右，与 `>` 对角呼应「选中即运行」
+    blit(g, [
+        'p.......',
+        'pp......',
+        'ppp.....',
+        'pppp....',
+        'ppp.....',
+        'pp......',
+        'p.......',
+    ], 18, 15)
+    return g
+
+
 PLATINUM_BUILDS = [
     (build_p_chat, 'chat'),
     (build_p_converter, 'converter'),
@@ -636,6 +670,7 @@ PLATINUM_BUILDS = [
     (build_p_watchdog, 'watchdog'),
     (build_p_printer, 'printer'),
     (build_p_terminal, 'terminal'),
+    (build_p_shortcuts, 'shortcuts'),
     (build_p_logo, 'watchdog-logo'),
 ]
 
@@ -1679,6 +1714,134 @@ def build_home(edge='N', tone='b', thickness=1):
     return face(g, edge=edge, fill=tone, thickness=thickness, core=(3, 8, 12, 12))
 
 
+# ---------------------------------------------------------------- 16 档：Editor 工具栏图标按钮
+# 五枚图标与 fm-* 同一支蓝（'N' 深蓝描边 + 'b' 蓝面），网格 1:1 渲染到 .pt-editor-tool 的 16×16 img。
+# 双色网格直接落盘（不走 face()，描边在网格里已画好），改图后重跑 `--editor-icons` 即可。
+def _editor_tool_grid(rows):
+    g = blank()
+    blit(g, rows, 0, 0)
+    return g
+
+
+def build_ed_open():
+    """Open…：打开的文件夹（蓝面 + 深蓝描边）。"""
+    return _editor_tool_grid([
+        '................',
+        '..NNNNN.........',
+        '.NbbbbbNN.......',
+        '.NbbbbbbbbNNNNN.',
+        '.NbbbbbbbbbbbN..',
+        '.NbbbbbbbbbbbN..',
+        '.NbbbbbbbbbbbN..',
+        '.NbbbbbbbbbbbN..',
+        '..NNNNNNNNNNNN..',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................',
+    ])
+
+
+def build_ed_save():
+    """Save：软盘（外框 + 顶部标签 + 底部写保护口）。"""
+    return _editor_tool_grid([
+        '................',
+        '..NNNNNNNNNN....',
+        '.NbbbbbbbbbbN...',
+        '.NbNNNNNNNNbN...',
+        '.NbNbbbbbbNbN...',
+        '.NbNbbbbbbNbN...',
+        '.NbNNNNNNNNbN...',
+        '.NbbbbbbbbbbN...',
+        '.NbbbNNNNbbbN...',
+        '.NbbbNNNNbbbN...',
+        '.NbbbbbbbbbbN...',
+        '..NNNNNNNNNN....',
+        '................',
+        '................',
+        '................',
+        '................',
+    ])
+
+
+def build_ed_undo():
+    """Undo：左向弯箭头（箭头在左，柄向右）。"""
+    return _editor_tool_grid([
+        '................',
+        '......NN........',
+        '.....NbbN.......',
+        '....NbbbbN......',
+        'NNNNNbbbbNNNNNN.',
+        'NNNNNbbbbNNNNNN.',
+        '....NbbbbN......',
+        '.....NbbN.......',
+        '......NN........',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................',
+    ])
+
+
+def build_ed_redo():
+    """Redo：右向弯箭头（Undo 的水平镜像）。"""
+    return _editor_tool_grid([
+        '................',
+        '........NN......',
+        '.......NbbN.....',
+        '......NbbbbN....',
+        '.NNNNNNbbbbNNNNN',
+        '.NNNNNNbbbbNNNNN',
+        '......NbbbbN....',
+        '.......NbbN.....',
+        '........NN......',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................',
+    ])
+
+
+def build_ed_find():
+    """Find…：放大镜（圆镜片 + 斜柄）。"""
+    return _editor_tool_grid([
+        '................',
+        '..NNNNNN........',
+        '.NbbbbbbN.......',
+        '.Nb....bN.......',
+        '.Nb....bN.......',
+        '.Nb....bN.......',
+        '.NbbbbbbN.......',
+        '..NNNNNN........',
+        '.....NNN........',
+        '......NNN.......',
+        '.......NNN......',
+        '........NNN.....',
+        '................',
+        '................',
+        '................',
+        '................',
+    ])
+
+
+EDITOR_TOOL_BUILDS = [
+    (build_ed_open, 'ed-open'),
+    (build_ed_save, 'ed-save'),
+    (build_ed_undo, 'ed-undo'),
+    (build_ed_redo, 'ed-redo'),
+    (build_ed_find, 'ed-find'),
+]
+
+
 # ---------------------------------------------------------------- SVG 输出
 def merge_rects(g):
     """贪心最大同色矩形合并，返回 [(x, y, w, h, ch)]。"""
@@ -2364,6 +2527,22 @@ if __name__ == '__main__':
             emit(builder(), name)
         print('platinum icons: %d generated' % len(PLATINUM_BUILDS))
         sys.exit(0)
+    # 只重生成 Editor 工具栏 5 枚图标，不动其它已验收图标
+    if '--editor-icons' in sys.argv:
+        set_size(16)
+        for builder, name in EDITOR_TOOL_BUILDS:
+            emit(builder(), name)
+        print('editor toolbar icons: %d generated' % len(EDITOR_TOOL_BUILDS))
+        sys.exit(0)
+    # 只重生成 Shortcuts 图标，不动其它已验收图标
+    if '--shortcuts' in sys.argv:
+        switch_palette('platinum')
+        emit(build_p_shortcuts(), 'shortcuts')
+        seen, problems = lint_imports()
+        print('imports: %s（扫描 %d 处）' % ('FAIL' if problems else 'PASS', seen))
+        for p in problems:
+            print('  - ' + p)
+        sys.exit(1 if problems else 0)
     # 只重生成 Ledger 及其三案设计稿，不动其它已验收图标（改设计稿时反复用）
     if '--ledger' in sys.argv:
         os.makedirs(PREVIEW_DIR, exist_ok=True)

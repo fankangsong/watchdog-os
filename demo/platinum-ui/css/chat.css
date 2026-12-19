@@ -19,21 +19,6 @@ body.chat-page {
 .app-window .win-frame { background: var(--g300); }
 [hidden] { display: none !important; }
 
-/* ---------- the app's menu strip ---------- */
-.app-menubar {
-  display: flex; align-items: stretch; flex: none; height: 20px;
-  padding-left: 2px; background: var(--g300);
-  border-bottom: 1px solid var(--black);
-  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 var(--g600);
-}
-.menu-title {
-  appearance: none; -webkit-appearance: none; flex: none;
-  padding: 0 10px; border: 0; background: transparent; color: var(--black);
-  font: bold 12px/18px var(--font); cursor: default;
-}
-.menu-title:active, .menu-title.open { background: var(--hl); color: #fff; }
-.menu-title:focus-visible { outline: 2px solid #9999fe; outline-offset: -2px; }
-
 /* ---------- connecting / disabled ---------- */
 .chat-disabled {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -46,7 +31,7 @@ body.chat-page {
 
 /* ---------- two panes ---------- */
 .wd-chat { display: flex; height: 480px; min-height: 320px; background: var(--g200); }
-.app-window.zoomed .wd-chat { height: calc(100vh - 162px); }
+.app-window.zoomed .wd-chat { height: calc(100vh - 142px); }
 
 .wd-chat-side {
   display: flex; flex-direction: column; flex: none; width: 160px; min-width: 160px;
@@ -120,11 +105,40 @@ body.chat-page {
 .wd-chat-scroll { height: 100%; overflow-y: auto; overflow-x: hidden; padding: 10px 12px; box-sizing: border-box; background: var(--g200); }
 .wd-chat-scroll:focus { outline: none; }
 .wd-selectable, .wd-selectable * { -webkit-user-select: text; user-select: text; }
-.wd-chat-row { margin: 0 0 14px; word-break: break-word; }
-.wd-chat-time { font-size: 10px; line-height: 14px; color: #777; margin-bottom: 2px; }
-.wd-chat-user-text {
-  background: #fff; border: 1px solid var(--g500); padding: 4px 7px;
-  box-shadow: inset 1px 1px 0 #fff, 1px 1px 0 #fff; white-space: pre-wrap;
+/* 行分两列：头像列 + 气泡列。时间只占气泡列（用户右对齐），头像与气泡顶边齐平。 */
+.wd-chat-row {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-areas: ". time" "avatar bubble";
+  column-gap: 8px; margin: 0 0 14px; word-break: break-word;
+}
+.wd-chat-row.user {
+  grid-template-columns: minmax(0, 1fr) 24px;
+  grid-template-areas: "time ." "bubble avatar";
+}
+.wd-chat-avatar {
+  grid-area: avatar; flex: none; box-sizing: border-box; width: 24px; height: 24px; padding: 3px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--lav); border: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 var(--g500);
+}
+.wd-chat-avatar svg { display: block; width: 16px; height: 16px; }
+.wd-chat-time { grid-area: time; font-size: 10px; line-height: 14px; color: #777; margin-bottom: 2px; }
+.wd-chat-row.user .wd-chat-time { text-align: right; }
+.wd-chat-bubble {
+  grid-area: bubble; justify-self: start;
+  box-sizing: border-box; min-width: 0; max-width: 100%; padding: 5px 8px;
+}
+.wd-chat-row.user .wd-chat-bubble { justify-self: end; }
+/* User messages stand out in the highlight; assistant replies keep the
+   white paper the user messages used to sit on. */
+.wd-chat-bubble.user {
+  background: var(--hl); color: #fff; border: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 #6666cc, inset -1px -1px 0 #20206b, 1px 1px 0 #fff;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.wd-chat-bubble.assistant {
+  background: #fff; color: var(--black); border: 1px solid var(--g500);
+  box-shadow: inset 1px 1px 0 #fff, 1px 1px 0 #fff;
 }
 /* A tool still running keeps a working lamp in front of its status line;
    green means live here, as it does in the session column. */
@@ -354,7 +368,7 @@ body.chat-page {
 /* ---------- narrow windows ---------- */
 @media (max-width: 720px) {
   .wd-chat { height: min(74vh, 520px); }
-  .app-window.zoomed .wd-chat { height: calc(100vh - 162px); }
+  .app-window.zoomed .wd-chat { height: calc(100vh - 142px); }
   .wd-chat-side { width: 132px; min-width: 132px; }
   .wd-chat-side-buttons { padding: 8px; gap: 8px; }
   .chat-popup-btn { padding-left: 8px; padding-right: 8px; }
@@ -397,13 +411,11 @@ html.night .app-window .win-frame { background: #3b3b3b; border-color: #000;
   box-shadow: -1px -1px 0 #1c1c1c, -1px 0 0 #1c1c1c, 0 -1px 0 #1c1c1c,
     1px 1px 0 #6c6c6c, 1px 0 0 #6c6c6c, 0 1px 0 #6c6c6c; }
 
-html.night .app-menubar, html.night .wd-chat-side, html.night .wd-chat-toolbar,
+html.night .wd-chat-side, html.night .wd-chat-toolbar,
 html.night .wd-chat-input, html.night .wd-chat-side-buttons, html.night .wd-usage-toolbar {
   background: #4a4a4a; border-color: #000; color: #e2e2e2;
   box-shadow: inset 1px 1px 0 rgba(255,255,255,.2), inset -1px -1px 0 #2a2a2a;
 }
-html.night .menu-title { color: #e2e2e2; }
-html.night .menu-title:active, html.night .menu-title.open { background: #3d3dad; color: #fff; }
 html.night .wd-chat-side-header { background: #4a4a4a; border-bottom-color: #000; color: #e2e2e2;
   box-shadow: inset 1px 1px 0 #6c6c6c, inset -1px -1px 0 #2a2a2a; }
 html.night .wd-chat-side-count { color: #b0b0b0; }
@@ -434,10 +446,15 @@ html.night .chat-icon-btn:active { background: #2f2f2f; color: #fff; }
 html.night .chat-icon-btn:disabled { background: #4a4a4a; color: #777; border-color: #2a2a2a; box-shadow: none; }
 
 html.night .wd-chat-body, html.night .wd-chat-scroll, html.night .wd-usage-scroll { background: #1c1c1c; }
-html.night .wd-chat-user-text, html.night .wd-chat-thinking, html.night .md pre,
+html.night .wd-chat-bubble.assistant, html.night .wd-chat-thinking, html.night .md pre,
 html.night .wd-chat-tools-list, html.night .wd-chat-tools-detail pre, html.night .wd-usage-card {
   background: #1c1c1c; border-color: #000;
   box-shadow: inset 1px 1px 0 #0c0c0c, inset -1px -1px 0 #4a4a4a;
+}
+html.night .wd-chat-bubble.assistant { color: #e2e2e2; }
+html.night .wd-chat-bubble.user {
+  background: #3d3dad; border-color: #000; color: #fff;
+  box-shadow: inset 1px 1px 0 #5f5fcf, inset -1px -1px 0 #20206b;
 }
 /* The barber pole and the draft paper follow the chrome, not the picture:
    graphite steps and the menu's grey for the reasoning rule. */
@@ -446,7 +463,6 @@ html.night .wd-chat-barber {
   border-bottom-color: #000;
 }
 html.night .wd-chat-reasoning-body { background: #2b2b2b; border-color: #000; border-left-color: #6c6c6c; }
-html.night .wd-chat-user-text { color: #e2e2e2; }
 html.night .wd-chat-time, html.night .wd-chat-tool, html.night .wd-chat-empty,
 html.night .wd-chat-thinking-tool, html.night .wd-chat-tools-step-state,
 html.night .wd-chat-disclosure > summary,

@@ -1,4 +1,3 @@
-import { ClassicyBevelButton, ClassicyButtonToolbar, ClassicyButtonToolbarGroup } from '@classicy/classicy';
 import type { PrinterInfo, PrinterState } from '../../../api';
 import {
   LINK_STATE_TEXT,
@@ -10,88 +9,108 @@ import {
   type TestPageResult,
 } from '../lib';
 
+type Tone = 'ok' | 'bad' | 'idle';
+
+/** 状态灯 + 文字：6px 圆点（ok 绿 / bad 红 / idle 灰） */
+function StateLine({ tone, text, details }: { tone: Tone; text: string; details?: string }) {
+  return (
+    <span className="ptp-row-value">
+      <i className={`ptp-lamp ${tone}`} aria-hidden="true" />
+      <span className={`ptp-state ${tone === 'idle' ? '' : tone}`}>{text}</span>
+      {details ? <span className="ptp-muted">· {details}</span> : null}
+    </span>
+  );
+}
+
 /** 链路：USB 由服务端 sysfs 探测；网络打印机由 CUPS 判定可达性 */
 function linkStatus(p: PrinterInfo) {
   if (p.transport !== 'usb') {
     const scheme = p.deviceUri.split('://')[0] || 'other';
     const disconnected = p.link?.state === 'disconnected';
     return (
-      <span>
-        <strong className={disconnected ? 'wd-error' : 'wd-muted'}>● Network ({scheme})</strong>
-        <span className="wd-muted"> · Reachability Determined By CUPS</span>
-      </span>
+      <StateLine
+        tone={disconnected ? 'bad' : 'ok'}
+        text={`Network (${scheme})`}
+        details="Reachability Determined By CUPS"
+      />
     );
   }
   const link = p.link;
-  if (!link) return <span className="wd-muted">○ {LINK_STATE_TEXT.unknown}</span>;
+  if (!link) return <StateLine tone="idle" text={LINK_STATE_TEXT.unknown} />;
   if (link.state === 'connected') {
     return (
-      <span>
-        <strong className="wd-ok">● {LINK_STATE_TEXT.connected}</strong>
-        <span className="wd-muted">
-          {` · USB ${link.devicePath}`}
-          {` · ${link.driverBound ? 'Driver Bound' : 'Driver Unbound'}`}
-          {` · Since ${fmtClock(link.since)}`}
-        </span>
-      </span>
+      <StateLine
+        tone="ok"
+        text={LINK_STATE_TEXT.connected}
+        details={`USB ${link.devicePath} · ${link.driverBound ? 'Driver Bound' : 'Driver Unbound'} · Since ${fmtClock(link.since)}`}
+      />
     );
   }
   if (link.state === 'disconnected') {
     return (
-      <span>
-        <strong className="wd-error">● {LINK_STATE_TEXT.disconnected}</strong>
-        {link.lastSeen ? <span className="wd-muted">{' · Last Seen '}{fmtAgo(link.lastSeen)}</span> : null}
-      </span>
+      <StateLine
+        tone="bad"
+        text={LINK_STATE_TEXT.disconnected}
+        details={link.lastSeen ? `Last Seen ${fmtAgo(link.lastSeen)}` : undefined}
+      />
     );
   }
-  return (
-    <span>
-      <strong className="wd-muted">○ {LINK_STATE_TEXT.unknown}</strong>
-      {link.detail ? <span className="wd-muted">{' · '}{link.detail}</span> : null}
-    </span>
-  );
+  return <StateLine tone="idle" text={LINK_STATE_TEXT.unknown} details={link.detail || undefined} />;
 }
 
-/** 打印能力：暂停/缺纸/离线/队列长度 */
+/** 打印能力：暂停 / 缺纸 / 离线 / 队列长度 */
 function readyStatus(p: PrinterInfo) {
   const ready = p.ready || { state: 'unknown', reasons: [], detail: '' };
   const text = p.state === 'processing' ? 'Printing' : READY_STATE_TEXT[ready.state] || ready.state;
-  const tone = ready.state === 'ready' ? 'wd-ok' : ready.state === 'unknown' ? 'wd-muted' : 'wd-error';
+  const tone: Tone = ready.state === 'ready' ? 'ok' : ready.state === 'unknown' ? 'idle' : 'bad';
   return (
-    <span>
-      <strong className={tone}>● {text}</strong>
-      {p.accepting ? '' : <span className="wd-error"> · Rejecting New Jobs</span>}
-      {ready.reasons.length ? <span className="wd-muted"> ({ready.reasons.join(', ')})</span> : null}
-      {ready.detail ? <span className="wd-muted">{' · '}{ready.detail}</span> : null}
-      <span className="wd-muted">{' · Queue '}{p.queuedJobCount ?? 0}</span>
+    <span className="ptp-row-value">
+      <i className={`ptp-lamp ${tone}`} aria-hidden="true" />
+      <span className={`ptp-state ${tone === 'idle' ? '' : tone}`}>{text}</span>
+      {p.accepting ? null : <span className="ptp-state bad">· Rejecting New Jobs</span>}
+      {ready.reasons.length ? <span className="ptp-muted">({ready.reasons.join(', ')})</span> : null}
+      {ready.detail ? <span className="ptp-muted">· {ready.detail}</span> : null}
+      <span className="ptp-muted">· Queue {p.queuedJobCount ?? 0}</span>
     </span>
   );
 }
 
-/** 顶部汇总：数量 / 链路 / 异常 / 采集方式与新鲜度（探测降级时标黄） */
-function PrinterSummary({ state }: { state: PrinterState }) {
-  const total = state.printers.length;
-  const linked = state.printers.filter((p) =>
+/** 顶部工具栏：总数 / 链路 / 异常汇总 + 立即刷新 */
+export function PrinterToolbar({
+  state,
+  onRefresh,
+}: {
+  state: PrinterState | null;
+  onRefresh: () => void;
+}) {
+  const printers = state?.printers ?? [];
+  const total = printers.length;
+  const linked = printers.filter((p) =>
     p.transport === 'usb' ? p.link?.state === 'connected' : p.link?.state !== 'disconnected'
   ).length;
-  const issues = state.printers.filter((p) => ['offline', 'error', 'paused'].includes(p.ready?.state || '')).length;
-  const probe = state.probe;
-  const age = state.collectedAt ? Math.max(0, Math.round((Date.now() - state.collectedAt) / 1000)) : null;
+  const issues = printers.filter((p) => ['offline', 'error', 'paused'].includes(p.ready?.state || '')).length;
   return (
-    <div className="wd-printer-summary">
-      <span>{total} Printers</span>
-      <span>· {linked} Connected</span>
-      <span className={issues ? 'wd-error' : 'wd-muted'}>· {issues} Issues</span>
-      {probe && probe.method !== 'none' ? <span>· Probe {probe.method} {probe.durationMs}ms</span> : null}
-      {age !== null ? <span>· {age} Sec Ago</span> : null}
-      {probe?.degraded ? (
-        <span className="wd-warn">· ⚠ Probe Degraded{probe.error ? `: ${probe.error}` : ''}</span>
-      ) : null}
+    <div className="ptp-toolbar">
+      <div className="ptp-stats">
+        <span className="ptp-stat">
+          <b>{total}</b>Printers
+        </span>
+        <span className="ptp-stat">
+          <b>{linked}</b>Connected
+        </span>
+        <span className={`ptp-stat${issues ? ' bad' : ''}`}>
+          <b>{issues}</b>Issues
+        </span>
+      </div>
+      <span className="ptp-spacer" />
+      <button type="button" className="ptp-btn" onClick={onRefresh}>
+        Refresh
+      </button>
     </div>
   );
 }
 
-/** 打印机状态区（单台或多台逐行展示），每台附「打印测试页」按钮，暂停时附「恢复打印」 */
+/** 打印机列表（左栏）：每台一张白纸卡片，附「Print Test Page」与暂停时的「Resume Printing」 */
 export function PrinterList({
   state,
   error,
@@ -113,12 +132,11 @@ export function PrinterList({
   activeKey: string | null;
   feedback: ActionFeedback | null;
 }) {
-  if (!state) return <p className="wd-empty">{error || 'Loading…'}</p>;
-  if (!state.available) return <p className="wd-empty">{state.error || 'CUPS Unavailable'}</p>;
-  if (state.printers.length === 0) return <p className="wd-empty">No Printers Found</p>;
+  if (!state) return <p className="ptp-empty">{error || 'Loading…'}</p>;
+  if (!state.available) return <p className="ptp-empty">{state.error || 'CUPS Unavailable'}</p>;
+  if (state.printers.length === 0) return <p className="ptp-empty">No Printers Found</p>;
   return (
-    <div className="wd-printer-list">
-      <PrinterSummary state={state} />
+    <div className="ptp-list">
       {state.printers.map((p) => {
         // 已停止（cupsdisable）或拒收新任务（cupsreject）都视为暂停，提供一键恢复
         const paused = p.state === 'stopped' || !p.accepting;
@@ -126,47 +144,47 @@ export function PrinterList({
         const linkDown = p.transport === 'usb' && p.link?.state === 'disconnected';
         const rk = resumeKey(p.name);
         return (
-          <div key={p.name} className="wd-printer-item">
-            <div className="wd-printer-item-head">
-              <strong>{p.name}</strong>
-              {p.model ? <span className="wd-muted">· {p.model}</span> : null}
+          <div key={p.name} className="ptp-card">
+            <div className="ptp-card-head">
+              <span className="ptp-card-name">{p.name}</span>
+              {p.model ? <span className="ptp-card-model">{p.model}</span> : null}
             </div>
-            <div>Link: {linkStatus(p)}</div>
-            <div>Ready: {readyStatus(p)}</div>
-            <div className="wd-printer-uri">{p.deviceUri}</div>
-            <div className="wd-printer-actions">
-              <ClassicyButtonToolbar size="small">
-                <ClassicyButtonToolbarGroup>
-                  <ClassicyBevelButton
-                    disabled={!!testingName || !p.accepting || linkDown}
-                    title={linkDown ? 'USB Disconnected; Cannot Print' : undefined}
-                    onClickFunc={() => onTestPage(p.name)}
-                  >
-                    {testingName === p.name ? 'Submitting…' : 'Print Test Page'}
-                  </ClassicyBevelButton>
-                </ClassicyButtonToolbarGroup>
-                {paused && (
-                  <ClassicyButtonToolbarGroup>
-                    <ClassicyBevelButton
-                      disabled={busy}
-                      title="Clear The Stopped State And Accept New Jobs Again"
-                      onClickFunc={() => onResume(p.name)}
-                    >
-                      {activeKey === rk ? 'Resuming…' : 'Resume Printing'}
-                    </ClassicyBevelButton>
-                  </ClassicyButtonToolbarGroup>
-                )}
-              </ClassicyButtonToolbar>
-              {testResult && testResult.printer === p.name && (
-                <span className={`wd-printer-feedback wd-break ${testResult.ok ? 'wd-ok' : 'wd-error'}`}>
-                  {testResult.text}
-                </span>
+            <div className="ptp-row">
+              <span className="ptp-row-label">Link</span>
+              {linkStatus(p)}
+            </div>
+            <div className="ptp-row">
+              <span className="ptp-row-label">Ready</span>
+              {readyStatus(p)}
+            </div>
+            <div className="ptp-uri">{p.deviceUri}</div>
+            <div className="ptp-actions">
+              <button
+                type="button"
+                className="ptp-btn"
+                disabled={!!testingName || !p.accepting || linkDown}
+                title={linkDown ? 'USB Disconnected; Cannot Print' : undefined}
+                onClick={() => onTestPage(p.name)}
+              >
+                {testingName === p.name ? 'Submitting…' : 'Print Test Page'}
+              </button>
+              {paused && (
+                <button
+                  type="button"
+                  className="ptp-btn"
+                  disabled={busy}
+                  title="Clear The Stopped State And Accept New Jobs Again"
+                  onClick={() => onResume(p.name)}
+                >
+                  {activeKey === rk ? 'Resuming…' : 'Resume Printing'}
+                </button>
               )}
             </div>
+            {testResult && testResult.printer === p.name && (
+              <div className={`ptp-feedback ${testResult.ok ? 'ok' : 'bad'}`}>{testResult.text}</div>
+            )}
             {feedback && feedback.key === rk && (
-              <div className={`wd-printer-feedback wd-break ${feedback.ok ? 'wd-ok' : 'wd-error'}`}>
-                {feedback.text}
-              </div>
+              <div className={`ptp-feedback ${feedback.ok ? 'ok' : 'bad'}`}>{feedback.text}</div>
             )}
           </div>
         );

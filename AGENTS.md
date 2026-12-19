@@ -40,6 +40,7 @@ node test/test-audit-log-api.js      # 登录审计埋点冒烟测试（临时 L
 node test/test-chat-api.js          # Hermes 聊天代理 API 冒烟测试（自起 mock 上游）
 node test/test-chat-sessions-api.js # Hermes 会话 API 冒烟测试
 node test/test-terminal-ws.js [port]# 终端链路验证（直连 ttyd 端口：/token、WS 握手、ttyd 帧协议、输入回显；零依赖，默认 7681）
+node test/test-shortcuts-api.js  # 快捷指令 API 冒烟测试（临时 SHORTCUTS_DIR + 脚本目录：CRUD/白名单/前台/后台/日志/删除）
 node test/test-favorites-store.mjs   # 收藏夹 store 竞态回归（esbuild 转译 TS + mock fetch；esbuild 缺失时 SKIP）
 node test/test-finder-prefs-store.mjs # Files 偏好 store 回归（侧栏显隐 + 隐藏文件显示：默认值/切换落盘去重/加载竞态；同上转译方式）
 node test/test-shared-poll.mjs       # 页面级共享轮询回归（同上；覆盖零订阅者续轮/暂停/401 重启/慢接口防叠加）
@@ -75,7 +76,7 @@ $env:PASSWORD='<访问密码>'; node test/test-basepath.js    # basePath 子路�
 | 网络挂载 | `MOUNTS_DIR`（留空 = `~/.watchdog-os/mounts`，自动并入 `FS_ROOTS`）/ `MOUNTS_AUTO_MOUNT` / `MOUNTS_TIMEOUT_MS`（仅 Linux；需 cifs-utils + davfs2 + sudoers，见 `docs/NETWORK_MOUNTS.md`） | 空 / `true` / `30000`                                                            |
 | 归档     | `ARCHIVE_TAR_PATH` / `ARCHIVE_UNZIP_PATH` / `ARCHIVE_ZIP_PATH`（留空 = 自动探测；非空 = 只用指定路径，不回落）                 | 空                                                                               |
 | 终端     | `TERMINAL_ENABLED` / `TTYD_BACKEND`(`auto`/`ttyd`/`native`) / `TTYD_PATH` / `TTYD_PORT` / `TTYD_ARGS`(JSON 数组) / `TTYD_CWD`（留空 = `~`）/ `TTYD_WSL` | `false` / `auto` / `ttyd` / `7681` / Windows `["powershell.exe","-NoLogo"]`、Linux `["bash","-l"]` / 空 / `false` |
-| Runner   | `RUNNER_ENABLED` / `RUNNER_SCRIPT`（必配绝对路径）/ `RUNNER_SHELL` / `RUNNER_MAX_LOG_BYTES`                                    | `false` / `''` / `bash` / `5242880`                                              |
+| 快捷指令 | `SHORTCUTS_ENABLED` / `SHORTCUTS_ROOTS`（`path.delimiter` 分隔，启用时必配）/ `SHORTCUTS_DIR` / `SHORTCUTS_HISTORY_LIMIT` / `SHORTCUTS_LOG_MAX_BYTES` / `SHORTCUTS_MAX_ACTIVE` / `SHORTCUTS_STOP_GRACE_MS` | `false` / 空（启用但无根目录时仍视为禁用）/ 空（= `~/.watchdog-os/shortcuts`）/ `20` / `1048576` / `8` / `2000` |
 | 打印机   | `PRINTER_ENABLED` / `PRINTER_INTERVAL` / `PRINTER_HISTORY_LIMIT`                                                               | `true` / `10000` / `200`                                                         |
 | Hermes   | `HERMES_ENABLED` / `HERMES_BASE_URL` / `HERMES_API_KEY` / `HERMES_API_SERVER_KEY` / `HERMES_MODEL` / `HERMES_TIMEOUT_MS`       | `false` / `http://127.0.0.1:8642` / `''` / `''` / `hermes-agent` / `300000` |
 | 用量     | `USAGE_ENABLED` / `DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL` / `ZAI_API_KEY` / `ZAI_BASE_URL` / `USAGE_ENV_FILE` / `USAGE_TIMEOUT_MS`  | `false` / `''`（留空读本机 hermes 配置）/ `''`（hermes 配置值优先，默认官方）/ `''` / `https://open.bigmodel.cn` / `/root/.hermes/.env` / `15000` |

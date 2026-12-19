@@ -30,6 +30,7 @@ import { startAudit, flushPending } from './api/audit';
 import { startDrafts } from './api/drafts';
 import { stopArchiveJob, cleanupSync as archiveCleanupSync } from './api/archive';
 import { startMounts } from './api/mounts';
+import { recoverRuns, stopForegroundShortcutsSync } from './lib/shortcutsRunner';
 import { route, handleUpgrade } from './router';
 import type { Req, Res } from './types';
 
@@ -96,6 +97,10 @@ setImmediate(() => {
   // 网络挂载恢复：仅恢复标记 autoMount 的连接；能力探测/挂载全部内部 try/catch，
   // 无 sudoers / 无 cifs-utils 时只 warn，服务照常启动（Windows 开发机同样安全跳过）
   void startMounts();
+  // 快捷指令恢复：前台遗留任务清理，后台任务继续跑；失败只 warn，不影响其他接口
+  recoverRuns().catch((e: unknown) => {
+    console.warn('[warn] 快捷指令运行恢复失败（不影响其他接口）:', errField(e, 'message'));
+  });
 });
 
 /* 进程级兜底：后台路径（采集定时器 / ttyd 子进程 / runner / 代理回调）的未捕获异常
@@ -128,6 +133,7 @@ function shutdown(): void {
   shuttingDown = true;
   stopTerminal();
   if (stopArchiveJob()) { /* 归档任务已终止 */ }
+  stopForegroundShortcutsSync();
   process.exit(0);
 }
 process.on('SIGINT', shutdown);
@@ -136,6 +142,8 @@ process.on('exit', () => {
   terminalCleanupSync();
   // 归档：同步杀子进程 + 清理 .wdpart-* 半成品（异步来不及）
   try { archiveCleanupSync(); } catch { /* 已退出忽略 */ }
+  // 快捷指令：同步杀前台子进程；后台任务按设计继续运行
+  try { stopForegroundShortcutsSync(); } catch { /* 已退出忽略 */ }
   // 审计日志：把 401 去重窗口里未落盘的计数同步写出（异步队列此时已来不及）
   try { flushPending(true); } catch { /* 落盘失败不影响退出 */ }
 });

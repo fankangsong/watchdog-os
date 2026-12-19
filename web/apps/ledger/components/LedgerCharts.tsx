@@ -248,7 +248,7 @@ export function LedgerBarChart({
 
   return (
     <div
-      className={`sp-ledger-chart${onSelect ? ' sp-ledger-chart-interactive' : ''}`}
+      className={`ptl-chart${onSelect ? ' ptl-chart-interactive' : ''}`}
       ref={wrapRef}
       onMouseMove={(e) => {
         const hit = locate(e.clientX, e.clientY);
@@ -267,12 +267,12 @@ export function LedgerBarChart({
     >
       <canvas ref={canvasRef} />
       {tip && tipPoint && (
-        <div className="sp-ledger-chart-tip" style={{ left: tipLeft, top: tipTop }}>
-          <div className="sp-ledger-chart-tip-title">{tipPoint.label}</div>
+        <div className="ptl-chart-tip" style={{ left: tipLeft, top: tipTop }}>
+          <div className="ptl-chart-tip-title">{tipPoint.label}</div>
           <div><i style={{ background: LEDGER_INCOME_COLOR }} />收入 <b>¥{formatCent(tipPoint.incomeCent)}</b></div>
           <div><i style={{ background: LEDGER_EXPENSE_COLOR }} />支出 <b>¥{formatCent(tipPoint.expenseCent)}</b></div>
           <div><i style={{ background: LEDGER_NET_COLOR }} />净额 <b>¥{formatCent(tipPoint.netCent)}</b></div>
-          {onSelect && <div className="sp-ledger-chart-tip-hint">点击查看该期间流水明细</div>}
+          {onSelect && <div className="ptl-chart-tip-hint">点击查看该期间流水明细</div>}
         </div>
       )}
     </div>
@@ -326,7 +326,7 @@ export function LedgerLineChart({ points }: { points: LedgerPeriodPoint[] }) {
   );
   const { canvasRef, wrapRef } = useLedgerCanvas(draw);
   return (
-    <div className="sp-ledger-chart sp-ledger-chart-line" ref={wrapRef}>
+    <div className="ptl-chart ptl-chart-line" ref={wrapRef}>
       <canvas ref={canvasRef} />
     </div>
   );
@@ -401,7 +401,7 @@ export function LedgerCategoryBars({ rows }: { rows: LedgerCategoryBar[] }) {
   const { canvasRef, wrapRef } = useLedgerCanvas(draw);
   const height = Math.max(120, rows.length * 26 + 26);
   return (
-    <div className="sp-ledger-chart" ref={wrapRef} style={{ height }}>
+    <div className="ptl-chart" ref={wrapRef} style={{ height }}>
       <canvas ref={canvasRef} />
     </div>
   );

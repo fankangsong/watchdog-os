@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
   ClassicyButton,
-  ClassicyControlGroup,
   ClassicyFileInput,
   ClassicyInput,
   ClassicyPopUpMenu,
@@ -19,17 +18,17 @@ import { LEDGER_EXPENSE_COLOR, LEDGER_INCOME_COLOR, formatCent } from '../../../
 /** 状态标签：新增（可勾选，默认选中）/ 已存在（置灰，默认不选）/ 冲突（禁选，标红） */
 function statusBadge(status: LedgerPreviewRow['status']) {
   const style: Record<LedgerPreviewRow['status'], { cls: string; label: string }> = {
-    new: { cls: 'sp-ledger-badge-new', label: '新增' },
-    exists: { cls: 'sp-ledger-badge-exists', label: '已存在' },
-    conflict: { cls: 'sp-ledger-badge-conflict', label: '冲突' },
+    new: { cls: 'new', label: '新增' },
+    exists: { cls: 'exists', label: '已存在' },
+    conflict: { cls: 'conflict', label: '冲突' },
   };
   const s = style[status];
-  return <span className={`sp-ledger-badge ${s.cls}`}>{s.label}</span>;
+  return <span className={`ptl-badge ${s.cls}`}>{s.label}</span>;
 }
 
 /**
  * CSV 导入：选文件 → FileReader(UTF-8) → previewImport → 前端筛选 / 勾选 → commitImport。
- * 错误一律保留上次预览数据，仅在状态栏红字提示并上报 onError（由 App 处理 Unauthorized 登出）。
+ * 错误一律保留上次预览数据，仅在底栏红字提示并上报 onError（由 App 处理 Unauthorized 登出）。
  */
 export function LedgerImportTab({
   onImported,
@@ -132,7 +131,7 @@ export function LedgerImportTab({
         width: 92,
         align: 'right',
         render: (r) => (
-          <span className="sp-ledger-num" style={{ color: r.incomeCent ? LEDGER_INCOME_COLOR : undefined }}>
+          <span className="ptl-num" style={{ color: r.incomeCent ? LEDGER_INCOME_COLOR : undefined }}>
             {r.incomeCent ? formatCent(r.incomeCent) : '—'}
           </span>
         ),
@@ -144,7 +143,7 @@ export function LedgerImportTab({
         width: 92,
         align: 'right',
         render: (r) => (
-          <span className="sp-ledger-num" style={{ color: r.expenseCent ? LEDGER_EXPENSE_COLOR : undefined }}>
+          <span className="ptl-num" style={{ color: r.expenseCent ? LEDGER_EXPENSE_COLOR : undefined }}>
             {r.expenseCent ? formatCent(r.expenseCent) : '—'}
           </span>
         ),
@@ -155,7 +154,7 @@ export function LedgerImportTab({
         accessor: (r) => r.balanceCent,
         width: 100,
         align: 'right',
-        render: (r) => <span className="sp-ledger-num">{formatCent(r.balanceCent)}</span>,
+        render: (r) => <span className="ptl-num">{formatCent(r.balanceCent)}</span>,
       },
       { id: 'type', title: '类型', accessor: (r) => r.txnType, width: 96 },
       { id: 'counterparty', title: '对方', accessor: (r) => r.counterparty ?? '' },
@@ -196,38 +195,44 @@ export function LedgerImportTab({
         : '选择银行导出的 .csv 文件开始预览';
 
   return (
-    <div className="sp-ledger-tab-body">
-      <div className="sp-toolbar sp-ledger-toolbar">
-        <ClassicyFileInput
-          id="ledger-import-file"
-          accept=".csv"
-          labelTitle="选择 CSV"
-          labelSize="small"
-          labelPosition="left"
-          onChangeFunc={onFile}
-        />
-        <ClassicyPopUpMenu
-          id="ledger-import-month"
-          label="月份"
-          labelPosition="left"
-          labelSize="small"
-          size="small"
-          options={months}
-          selected={monthFilter}
-          disabled={!preview}
-          onChangeFunc={(e) => setMonthFilter(e.target.value)}
-        />
-        <ClassicyInput
-          id="ledger-import-day"
-          labelTitle="日期"
-          labelSize="small"
-          labelPosition="left"
-          placeholder="YYYY-MM-DD"
-          prefillValue={dayDraft}
-          disabled={!preview}
-          onChangeFunc={(e) => setDayDraft(e.target.value)}
-          onEnterFunc={() => setDayFilter(dayDraft.trim())}
-        />
+    <div className="ptl-tab-body">
+      <div className="ptl-bar">
+        <span className="ptl-field ptl-field-file">
+          <ClassicyFileInput
+            id="ledger-import-file"
+            accept=".csv"
+            labelTitle="选择 CSV"
+            labelSize="small"
+            labelPosition="left"
+            onChangeFunc={onFile}
+          />
+        </span>
+        <span className="ptl-field ptl-field-month">
+          <ClassicyPopUpMenu
+            id="ledger-import-month"
+            label="月份"
+            labelPosition="left"
+            labelSize="small"
+            size="small"
+            options={months}
+            selected={monthFilter}
+            disabled={!preview}
+            onChangeFunc={(e) => setMonthFilter(e.target.value)}
+          />
+        </span>
+        <span className="ptl-field ptl-field-date">
+          <ClassicyInput
+            id="ledger-import-day"
+            labelTitle="日期"
+            labelSize="small"
+            labelPosition="left"
+            placeholder="YYYY-MM-DD"
+            prefillValue={dayDraft}
+            disabled={!preview}
+            onChangeFunc={(e) => setDayDraft(e.target.value)}
+            onEnterFunc={() => setDayFilter(dayDraft.trim())}
+          />
+        </span>
         <ClassicyButton buttonSize="small" disabled={!preview} onClickFunc={() => setDayFilter(dayDraft.trim())}>
           筛选
         </ClassicyButton>
@@ -246,95 +251,128 @@ export function LedgerImportTab({
             重置
           </ClassicyButton>
         )}
+        {preview ? <span className="ptl-note">文件：{filename}</span> : null}
       </div>
 
-      <div className="sp-ledger-tab-scroll">
-        {preview && (
-          <ClassicyControlGroup label="账户与合计核对" variant="primary">
-            <div className="sp-ledger-cards">
-              <div className="sp-ledger-card">
-                <span className="sp-ledger-card-value">{preview.account.accountNoMasked || '—'}</span>
-                <span className="sp-ledger-card-label">账户</span>
+      <div className="ptl-scroll">
+        {preview ? (
+          <>
+            <div className="ptl-section">
+              <div className="ptl-section-head">
+                <span>账户与合计核对</span>
+                <span className="ptl-count">{preview.rowCount} 行</span>
               </div>
-              <div className="sp-ledger-card">
-                <span className="sp-ledger-card-value">
-                  {preview.account.bankName || '—'} · {preview.account.currency}
-                </span>
-                <span className="sp-ledger-card-label">银行 / 币种</span>
-              </div>
-              <div className="sp-ledger-card">
-                <span className="sp-ledger-card-value">
-                  {preview.account.periodStart || '—'} ~ {preview.account.periodEnd || '—'}
-                </span>
-                <span className="sp-ledger-card-label">账期</span>
-              </div>
-              <div className="sp-ledger-card">
-                <span className={`sp-ledger-card-value ${preview.checked.declaredMatch ? 'sp-ledger-ok' : 'sp-ledger-bad'}`}>
-                  {preview.checked.declaredMatch ? '一致' : '不一致'}
-                </span>
-                <span className="sp-ledger-card-label">声明合计核对</span>
-              </div>
-              <div className="sp-ledger-card">
-                <span className={`sp-ledger-card-value ${preview.checked.balanceChainWithinFile ? 'sp-ledger-ok' : 'sp-ledger-bad'}`}>
-                  {preview.checked.balanceChainWithinFile ? '连续' : '断裂'}
-                </span>
-                <span className="sp-ledger-card-label">文件内余额链</span>
-              </div>
-              <div className="sp-ledger-card">
-                <span className="sp-ledger-card-value">{preview.rowCount}</span>
-                <span className="sp-ledger-card-label">解析行数</span>
+              <div className="ptl-section-body">
+                <div className="ptl-tiles">
+                  <div className="ptl-tile">
+                    <span className="ptl-tile-label">账户</span>
+                    <span className="ptl-tile-value text">{preview.account.accountNoMasked || '—'}</span>
+                    <span className="ptl-tile-desc">脱敏卡号</span>
+                  </div>
+                  <div className="ptl-tile">
+                    <span className="ptl-tile-label">银行 / 币种</span>
+                    <span className="ptl-tile-value text">
+                      {preview.account.bankName || '—'} · {preview.account.currency}
+                    </span>
+                    <span className="ptl-tile-desc">发卡行</span>
+                  </div>
+                  <div className="ptl-tile">
+                    <span className="ptl-tile-label">账期</span>
+                    <span className="ptl-tile-value text">
+                      {preview.account.periodStart || '—'} ~ {preview.account.periodEnd || '—'}
+                    </span>
+                    <span className="ptl-tile-desc">导出区间</span>
+                  </div>
+                  <div className="ptl-tile">
+                    <span className="ptl-tile-label">声明合计核对</span>
+                    <span className={`ptl-tile-value ${preview.checked.declaredMatch ? 'ptl-ok' : 'ptl-bad'}`}>
+                      {preview.checked.declaredMatch ? '一致' : '不一致'}
+                    </span>
+                    <span className="ptl-tile-desc">{preview.checked.declaredMatch ? '与明细吻合' : '需人工复核'}</span>
+                  </div>
+                  <div className="ptl-tile">
+                    <span className="ptl-tile-label">文件内余额链</span>
+                    <span className={`ptl-tile-value ${preview.checked.balanceChainWithinFile ? 'ptl-ok' : 'ptl-bad'}`}>
+                      {preview.checked.balanceChainWithinFile ? '连续' : '断裂'}
+                    </span>
+                    <span className="ptl-tile-desc">{preview.checked.chainErrors.length} 处异常</span>
+                  </div>
+                  <div className="ptl-tile">
+                    <span className="ptl-tile-label">解析行数</span>
+                    <span className="ptl-tile-value">{preview.rowCount}</span>
+                    <span className="ptl-tile-desc">
+                      新增 {preview.counts.new} · 已存 {preview.counts.exists} · 冲突 {preview.counts.conflict}
+                    </span>
+                  </div>
+                </div>
+
+                {Object.keys(preview.actual).length > 0 && (
+                  <div className="ptl-checks">
+                    {Object.entries(preview.actual).map(([k, v]) => (
+                      <span key={k} className="ptl-check">
+                        {k}：声明 {preview.declared[k] ?? '—'} / 实际 {v}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {preview.checked.chainErrors.length > 0 && (
+                  <div className="ptl-warnings">
+                    {preview.checked.chainErrors.map((c, i) => (
+                      <div key={i}>余额链：{c}</div>
+                    ))}
+                  </div>
+                )}
+                {preview.warnings.length > 0 && (
+                  <div className="ptl-warnings">
+                    {preview.warnings.map((w, i) => (
+                      <div key={i}>⚠ {w}</div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
-            {Object.keys(preview.actual).length > 0 && (
-              <div className="sp-ledger-checks">
-                {Object.entries(preview.actual).map(([k, v]) => (
-                  <span key={k} className="sp-ledger-check">
-                    {k}：声明 {preview.declared[k] ?? '—'} / 实际 {v}
-                  </span>
-                ))}
+            <div className="ptl-section">
+              <div className="ptl-section-head">
+                <span>预览明细</span>
+                <span className="ptl-count">当前显示 {filteredRows.length}</span>
               </div>
-            )}
-            {preview.checked.chainErrors.length > 0 && (
-              <div className="sp-ledger-warnings">
-                {preview.checked.chainErrors.map((c, i) => (
-                  <div key={i}>余额链：{c}</div>
-                ))}
-              </div>
-            )}
-            {preview.warnings.length > 0 && (
-              <div className="sp-ledger-warnings">
-                {preview.warnings.map((w, i) => (
-                  <div key={i}>⚠ {w}</div>
-                ))}
-              </div>
-            )}
-          </ClassicyControlGroup>
-        )}
-
-        <ClassicyControlGroup label={`预览明细（${filteredRows.length}）`} variant="primary">
-          <div className="sp-ledger-table">
-            {filteredRows.length === 0 ? (
-              <p className="sp-dim sp-ledger-pad">{preview ? '当前筛选无匹配行' : '尚未选择文件'}</p>
-            ) : (
-              <ClassicyTable
-                columns={columns}
-                rows={filteredRows}
-                getRowId={(r) => r.rowHash}
-                selectionMode="multi"
-                selected={selected}
-                onSelectionChange={onSelectionChange}
-                stickyHeader
-              />
-            )}
+              {filteredRows.length === 0 ? (
+                <p className="ptl-empty">当前筛选无匹配行</p>
+              ) : (
+                <div className="ptl-table">
+                  <ClassicyTable
+                    columns={columns}
+                    rows={filteredRows}
+                    getRowId={(r) => r.rowHash}
+                    selectionMode="multi"
+                    selected={selected}
+                    onSelectionChange={onSelectionChange}
+                    scrollable={false}
+                    stickyHeader
+                  />
+                </div>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="ptl-section">
+            <div className="ptl-section-head">
+              <span>预览明细</span>
+              <span className="ptl-count">0 行</span>
+            </div>
+            <p className="ptl-empty">
+              {busy ? '正在解析 CSV…' : '尚未选择文件：点击工具栏「选择 CSV」开始预览'}
+            </p>
           </div>
-        </ClassicyControlGroup>
+        )}
       </div>
 
-      <div className="sp-ledger-status">
-        <span className={error ? 'sp-ledger-status-err' : undefined}>{statusText}</span>
-        <span>
+      <div className="ptl-foot">
+        <span className={`ptl-foot-text${error ? ' ptl-foot-err' : ''}`}>{statusText}</span>
+        <span className="ptl-foot-actions">
           <ClassicyButton
+            isDefault
             disabled={!preview || selected.length === 0 || busy}
             onClickFunc={() => {
               void onCommit();

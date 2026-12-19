@@ -6,11 +6,11 @@
 
 ## Platinum 图标集（当前交付）
 
-8 个应用图标 + 1 个品牌 LOGO 已按 [`platinum-ui/platinum.md`](./platinum-ui/platinum.md) 的 **Icons** 章节重画，与本文旧版（深灰描边 + 蓝语义色）并存于同一生成器：
+8 个应用图标 + 1 个品牌 LOGO 已按 [`platinum-ui/platinum.md`](./platinum-ui/platinum.md) 的 **Icons** 章节重画，与本文旧版（深灰描边 + 蓝语义色）并存于同一生成器；Shortcuts 后补为第 9 个应用图标。
 
 - **权威色板**：`tools/pixel-icon.py` 的 `PLATINUM` 字典 —— 纯黑描边 `#000000`、纯白高光 `#ffffff`、灰阶 `#444/#777/#888/#aaa/#ccc/#eee`、米色 ramp、文件夹蓝紫 ramp，一语义一强调色（VM screen-green `#7fd67f` 保留）。图标自身不带投影，由桌面 filter 加。
-- **生成命令**：`python tools/pixel-icon.py --platinum` —— 切换调色板、输出 9 个图标（`PLATINUM_BUILDS`），每个都跑 `verify` + `roundtrip`。**不要**再用默认（无参）命令重生成这些图标：默认流程会把同名 SVG 覆盖回旧版（它是给 16 档工具栏图标用的）。
-- **交付物**：`chat` / `converter` / `editor` / `files` / `ledger` / `printer` / `terminal` / `watchdog` 八个应用图标，加 `watchdog-logo.svg`（狗头品牌 LOGO，只用于 PWA / favicon / 登录页，不是桌面图标）。`terminal` 是 Mac OS 9 窗口 + 条纹标题栏 + 深色屏幕 + 白色 `>` / 绿色块光标，2px 笔画保证缩到 16px 仍成形。
+- **生成命令**：`python tools/pixel-icon.py --platinum` —— 切换调色板、输出 10 个图标（`PLATINUM_BUILDS`），每个都跑 `verify` + `roundtrip`。**不要**再用默认（无参）命令重生成这些图标：默认流程会把同名 SVG 覆盖回旧版（它是给 16 档工具栏图标用的）。只重生成 Shortcuts 用 `--shortcuts`。
+- **交付物**：`chat` / `converter` / `editor` / `files` / `ledger` / `printer` / `terminal` / `shortcuts` / `watchdog` 九个应用图标，加 `watchdog-logo.svg`（狗头品牌 LOGO，只用于 PWA / favicon / 登录页，不是桌面图标）。`terminal` 是 Mac OS 9 窗口 + 条纹标题栏 + 深色屏幕 + 白色 `>` / 绿色块光标，2px 笔画保证缩到 16px 仍成形；`shortcuts` 是白卡 + 灰脚本行 + 绿色命令提示符 + 绿色运行三角。
 - **品牌位图**：`python tools/gen-pwa-icons.py` 回读 `watchdog-logo.svg` 铺满底色 `#6666cc`，产出 `pwa/icons/*` 与根目录 `favicon.png`。LOGO 与 PWA 位图同源，不另画一套。
 - **接入**：各应用 `lib.ts` 里 `import … from '../../assets/icons/<name>.svg?no-inline'` 并作为 `ClassicyApp` / `ClassicyWindow` 的 `icon`；`printer` 已由 `ClassicyIcons.system.printer` 改为自绘 `ICON`（见本文 §5）。
 - **预览**：`tools/preview/<name>-8x.png`（32px 主图）与 `<name>-16px-8x.png`（缩略观感）；改完必须看图确认主体可辨。
@@ -353,3 +353,4 @@ localStorage.removeItem('classicyDesktopState'); location.reload();
 | `tools/preview/*.png` | 预览（非交付物，可删） |
 | `tools/_prev-icons/*.svg` | 原图备份（`web/assets/` 曾未被 git 跟踪，覆盖前务必备份） |
 | `skills/pixelart/` | 通用像素画技能（MIT），本文档是**项目专用**约束层 |
+

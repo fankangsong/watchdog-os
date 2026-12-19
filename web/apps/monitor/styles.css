@@ -1,0 +1,626 @@
+/* ---------- System Monitor ----------
+   按 demo/platinum-ui/monitor.html + demo.css 的 DOM 与像素 1:1 移植到 ClassicyWindow 内容区。
+   颜色 / 字号 / 字体只取 Classicy 主题 token（局部变量在 .wd-mon-ui 上做语义别名）；
+   几何数值沿用 Platinum demo 实测值。全部规则限定在 .wd-mon-ui 内，不覆盖组件库内部视觉。
+   LCD #16162e 与仪表 ramp 是 canvas「画面」的固定色（Pictures keep the day），只用于画布。 */
+.wd-mon-ui {
+  --wd-mon-ink: var(--color-black);
+  --wd-mon-paper: var(--color-system-01);
+  --wd-mon-face: var(--color-system-02);
+  --wd-mon-chrome: var(--color-system-03);
+  --wd-mon-edge: var(--color-system-04);
+  --wd-mon-shade: var(--color-system-05);
+  --wd-mon-dark: var(--color-system-06);
+  --wd-mon-deep: var(--color-system-07);
+  --wd-mon-hl: var(--color-highlight);
+  --wd-mon-hl-ink: var(--color-highlight-text);
+  --wd-mon-green: var(--color-theme-06);
+  --wd-mon-red: var(--color-error);
+  --wd-mon-lcd: #16162e;
+  --wd-mon-secondary: calc(var(--ui-font-size) - 1px);
+  --wd-mon-tertiary: calc(var(--ui-font-size) - 2px);
+
+  container-type: inline-size;
+  container-name: wd-mon;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--wd-mon-face);
+  color: var(--wd-mon-ink);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.45;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.wd-mon-ui,
+.wd-mon-ui *,
+.wd-mon-ui *::before,
+.wd-mon-ui *::after { box-sizing: border-box; }
+.wd-mon-ui [hidden] { display: none !important; }
+.wd-mon-ui .wd-mon-sp { flex: 1 1 auto; }
+
+/* ---------- push buttons（demo .ghost / .on / .armed；无 hover 态）---------- */
+.wd-mon-ui button { font-family: inherit; font-size: inherit; cursor: default; }
+.wd-mon-ui button:focus { outline: none; }
+.wd-mon-ui button:focus-visible {
+  outline: 2px solid var(--color-outline, var(--color-theme-04));
+  outline-offset: 1px;
+}
+.wd-mon-ui .wd-mon-btn {
+  box-sizing: border-box;
+  flex: none;
+  height: var(--control-height);
+  padding: 2px 13px;
+  background: var(--wd-mon-face);
+  color: var(--wd-mon-ink);
+  border: 1px solid var(--wd-mon-ink);
+  border-radius: 3px;
+  font-size: var(--ui-font-size);
+  line-height: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: inset 1px 1px 0 var(--wd-mon-face), inset -1px -1px 0 var(--wd-mon-shade),
+    inset 2px 2px 0 var(--color-white), inset -2px -2px 0 var(--wd-mon-edge);
+}
+.wd-mon-ui .wd-mon-btn:active,
+.wd-mon-ui .wd-mon-btn.open {
+  background: var(--wd-mon-shade);
+  color: var(--color-white);
+  box-shadow: inset 1px 1px 0 var(--wd-mon-deep), inset -1px -1px 0 var(--wd-mon-edge),
+    inset 2px 2px 0 var(--wd-mon-shade), inset -2px -2px 0 var(--wd-mon-dark);
+}
+.wd-mon-ui .wd-mon-btn.on {
+  background: var(--wd-mon-shade);
+  color: var(--color-white);
+  box-shadow: inset 1px 1px 0 var(--wd-mon-dark), inset -1px -1px 0 var(--wd-mon-edge),
+    inset 2px 2px 0 var(--wd-mon-shade), inset -2px -2px 0 var(--wd-mon-edge);
+}
+.wd-mon-ui .wd-mon-btn.armed {
+  background: var(--wd-mon-red);
+  color: var(--color-white);
+  box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--wd-mon-red) 55%, var(--color-white)),
+    inset -1px -1px 0 color-mix(in srgb, var(--wd-mon-red) 55%, var(--color-black));
+}
+.wd-mon-ui .wd-mon-btn:disabled,
+.wd-mon-ui .wd-mon-btn.on:disabled,
+.wd-mon-ui .wd-mon-btn.armed:disabled {
+  background: var(--wd-mon-face);
+  color: var(--wd-mon-shade);
+  border-color: var(--wd-mon-shade);
+  box-shadow: none;
+}
+
+/* segmented control（Live / 5 Min / 1 Hour） */
+.wd-mon-ui .wd-mon-seg { display: inline-flex; gap: 0; flex: none; }
+.wd-mon-ui .wd-mon-seg .wd-mon-btn { border-radius: 0; border-right-width: 0; }
+.wd-mon-ui .wd-mon-seg .wd-mon-btn:first-child { border-radius: 3px 0 0 3px; }
+.wd-mon-ui .wd-mon-seg .wd-mon-btn:last-child { border-radius: 0 3px 3px 0; border-right-width: 1px; }
+.wd-mon-ui .wd-mon-seg .wd-mon-btn:focus-visible { position: relative; z-index: 1; }
+
+/* ---------- toolbar strip under the title bar ---------- */
+.wd-mon-ui .wd-mon-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  flex: none;
+  padding: 8px 10px;
+  background: var(--wd-mon-face);
+  border-bottom: 1px solid var(--wd-mon-ink);
+  box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent),
+    inset -1px -1px 0 var(--wd-mon-edge);
+}
+.wd-mon-ui .wd-mon-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--wd-mon-secondary);
+  color: var(--wd-mon-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wd-mon-ui .wd-mon-node img {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+}
+
+/* ---------- tabs over the pane ---------- */
+.wd-mon-ui .wd-mon-app-tabs {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px 8px 8px;
+  background: var(--wd-mon-face);
+}
+.wd-mon-ui .wd-mon-tabbar {
+  display: flex;
+  align-items: flex-start;
+  flex: none;
+  padding: 0 4px;
+  position: relative;
+  z-index: 2;
+}
+.wd-mon-ui .wd-mon-tab {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  color: var(--wd-mon-ink);
+  cursor: default;
+  height: 22px;
+  font-family: var(--ui-font);
+  font-size: var(--wd-mon-secondary);
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  padding: 0 2px;
+  position: relative;
+  white-space: nowrap;
+  border-style: solid;
+  border-width: 8px 14px 0 14px;
+  border-color: transparent;
+  border-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='44' height='22'><path d='M4.5 23 L11 5.5 Q11.8 1.5 14 1.5 L30 1.5 Q32.2 1.5 33 5.5 L39.5 23' fill='%23ccc' stroke='%23000'/><path d='M6.2 23 L12 5.8 Q12.6 2.5 14 2.5 L29.5 2.5' fill='none' stroke='%23ddd'/><path d='M30 2.5 Q31.6 2.5 32.2 5.8 L37.8 23' fill='none' stroke='%23aaa'/></svg>") 8 14 0 14 fill stretch;
+}
+.wd-mon-ui .wd-mon-tab + .wd-mon-tab { margin-left: -7px; }
+.wd-mon-ui .wd-mon-tab.active {
+  height: 25px;
+  margin-bottom: -3px;
+  z-index: 3;
+  border-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='44' height='25'><path d='M3.8 25 L11 5.5 Q11.8 1.5 14 1.5 L30 1.5 Q32.2 1.5 33 5.5 L40.2 25 Z' fill='%23eee'/><path d='M4.9 22 L11 5.5 Q11.8 1.5 14 1.5 L30 1.5 Q32.2 1.5 33 5.5 L39.1 22' fill='none' stroke='%23000'/><path d='M6.6 22 L12 5.8 Q12.6 2.5 14 2.5 L29.5 2.5' fill='none' stroke='%23fff'/><path d='M30 2.5 Q31.6 2.5 32.2 5.8 L37.4 22' fill='none' stroke='%23bbb'/></svg>") 8 14 0 14 fill stretch;
+}
+.wd-mon-ui .wd-mon-tab:focus-visible {
+  outline: 2px solid var(--color-outline, var(--color-theme-04));
+  outline-offset: -2px;
+}
+.wd-mon-ui .wd-mon-tabpanel {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 12px 14px;
+  background: var(--wd-mon-paper);
+  border: 1px solid var(--wd-mon-ink);
+  box-shadow: inset 1px 1px 0 var(--wd-mon-chrome), inset 2px 2px 0 var(--color-white),
+    inset -1px -1px 0 var(--wd-mon-edge);
+}
+
+/* ---------- headline tiles ---------- */
+.wd-mon-ui .wd-mon-tiles {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: 0 0 12px;
+  border: 1px solid var(--wd-mon-face);
+  background: var(--color-window-document);
+}
+.wd-mon-ui .wd-mon-tile {
+  min-width: 0;
+  padding: 7px 10px;
+  border-right: 1px solid var(--wd-mon-face);
+}
+.wd-mon-ui .wd-mon-tile:last-child { border-right: 0; }
+.wd-mon-ui .wd-mon-tl {
+  font-size: var(--wd-mon-secondary);
+  color: var(--wd-mon-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wd-mon-ui .wd-mon-tv {
+  font-size: calc(var(--ui-font-size) + 6px);
+  font-weight: 700;
+  line-height: 24px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.wd-mon-ui .wd-mon-td {
+  font-size: var(--wd-mon-secondary);
+  color: var(--wd-mon-dark);
+  height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- sections with LCD meters ---------- */
+.wd-mon-ui .wd-mon-sec { padding: 0 2px 2px; }
+.wd-mon-ui .wd-mon-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  height: 17px;
+  min-width: 0;
+}
+.wd-mon-ui .wd-mon-head .wd-mon-t { flex: none; font-weight: 700; }
+.wd-mon-ui .wd-mon-head .wd-mon-sub {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--wd-mon-dark);
+  font-size: var(--wd-mon-secondary);
+}
+.wd-mon-ui .wd-mon-head .wd-mon-big {
+  flex: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.wd-mon-ui .wd-mon-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 16px;
+  margin: 0;
+}
+.wd-mon-ui .wd-mon-art { flex: none; line-height: 0; }
+.wd-mon-ui .wd-mon-figs {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.wd-mon-ui .wd-mon-figs.multi {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: column;
+  column-gap: 16px;
+}
+.wd-mon-ui .wd-mon-fig {
+  display: grid;
+  grid-template-columns: 56px minmax(40px, 1fr) 42px;
+  align-items: center;
+  column-gap: 8px;
+  height: 18px;
+  font-size: var(--wd-mon-secondary);
+}
+.wd-mon-ui .wd-mon-fig .wd-mon-k {
+  color: var(--wd-mon-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wd-mon-ui .wd-mon-fig .wd-mon-v {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--wd-mon-ink);
+}
+
+/* LCD wells: dark screen sunk with the two Ls (#808080 top/left, white bottom/right) */
+.wd-mon-ui .wd-mon-lcd {
+  background: var(--wd-mon-lcd);
+  line-height: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--wd-mon-shade);
+  border-left: 1px solid var(--wd-mon-shade);
+  border-bottom: 1px solid var(--color-white);
+  border-right: 1px solid var(--color-white);
+}
+.wd-mon-ui .wd-mon-lcd canvas { display: block; image-rendering: pixelated; }
+.wd-mon-ui .wd-mon-lcd-big { display: inline-block; }
+.wd-mon-ui .wd-mon-meter { display: block; }
+.wd-mon-ui .wd-mon-lcd-hist { display: block; }
+.wd-mon-ui .wd-mon-cellm { display: block; width: 118px; }
+
+.wd-mon-ui .wd-mon-sep {
+  height: 2px;
+  margin: 10px 2px;
+  border-top: 1px solid var(--wd-mon-shade);
+  border-bottom: 1px solid var(--color-white);
+}
+.wd-mon-ui .wd-mon-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 3px;
+  font-size: var(--wd-mon-tertiary);
+  line-height: 12px;
+  color: var(--wd-mon-shade);
+}
+
+/* ---------- Processes / Storage panes ---------- */
+.wd-mon-ui .wd-mon-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--wd-mon-ink);
+  border-bottom: 0;
+  background: var(--wd-mon-face);
+  box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent),
+    inset -1px 0 0 var(--wd-mon-edge);
+}
+.wd-mon-ui .wd-mon-strip .wd-mon-st { font-weight: 700; white-space: nowrap; }
+.wd-mon-ui .wd-mon-strip .wd-mon-sum {
+  margin-left: auto;
+  font-size: var(--wd-mon-secondary);
+  color: var(--wd-mon-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wd-mon-ui .wd-mon-strip + .wd-mon-listbox { border-top: 0; }
+.wd-mon-ui .wd-mon-listbox {
+  background: var(--color-window-document);
+  border: 1px solid var(--wd-mon-ink);
+  overflow: auto;
+  outline: none;
+  box-shadow: -1px -1px 0 var(--wd-mon-shade), -1px 0 0 var(--wd-mon-shade), 0 -1px 0 var(--wd-mon-shade),
+    1px 1px 0 var(--color-white), 1px 0 0 var(--color-white), 0 1px 0 var(--color-white);
+}
+.wd-mon-ui .wd-mon-listbox:focus-visible {
+  outline: 2px solid var(--color-outline, var(--color-theme-04));
+  outline-offset: 1px;
+}
+.wd-mon-ui .wd-mon-proc-list { height: 244px; overflow-y: scroll; overflow-x: hidden; }
+.wd-mon-ui .wd-mon-store-list { overflow-x: auto; overflow-y: hidden; }
+.wd-mon-ui .wd-mon-proc-list .wd-mon-tbl td,
+.wd-mon-ui .wd-mon-store-list .wd-mon-tbl td { height: 19px; }
+
+.wd-mon-ui .wd-mon-tbl { border-collapse: collapse; width: 100%; }
+.wd-mon-ui .wd-mon-tbl th {
+  box-sizing: border-box;
+  height: 19px;
+  padding: 0 8px;
+  text-align: left;
+  font-weight: normal;
+  background: var(--wd-mon-face);
+  border: 0;
+  border-left: 1px solid var(--wd-mon-ink);
+  border-right: 1px solid var(--wd-mon-ink);
+  box-shadow: inset 1px 1px 0 var(--color-white), inset -1px -1px 0 var(--wd-mon-edge);
+  white-space: nowrap;
+}
+.wd-mon-ui .wd-mon-tbl th:first-child { border-left: 0; }
+.wd-mon-ui .wd-mon-tbl th:last-child { border-right: 0; }
+.wd-mon-ui .wd-mon-tbl td { height: 18px; padding: 0 6px; white-space: nowrap; }
+.wd-mon-ui .wd-mon-tbl tbody tr.sel td { background: var(--wd-mon-hl); color: var(--wd-mon-hl-ink); }
+.wd-mon-ui .wd-mon-tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
+.wd-mon-ui .wd-mon-empty-cell {
+  height: 36px !important;
+  padding: 0 12px !important;
+  color: var(--wd-mon-shade);
+  text-align: center;
+}
+
+.wd-mon-ui .wd-mon-proc-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+  min-width: 0;
+}
+.wd-mon-ui .wd-mon-readout {
+  margin-top: 0;
+  min-width: 0;
+  min-height: 15px;
+  line-height: 15px;
+  font-size: var(--wd-mon-secondary);
+  color: var(--wd-mon-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wd-mon-ui .wd-mon-readout.err { color: var(--wd-mon-red); }
+
+/* ---------- status line（15px；右侧 22px 留给窗口 grow box）---------- */
+.wd-mon-ui .wd-mon-statusbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 15px;
+  padding: 0 22px 0 8px;
+  border-top: 1px solid var(--wd-mon-ink);
+  background: var(--wd-mon-face);
+  box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent),
+    inset -1px -1px 0 var(--wd-mon-edge);
+  font-size: var(--wd-mon-secondary);
+  color: var(--wd-mon-dark);
+  overflow: clip;
+  white-space: nowrap;
+}
+.wd-mon-ui .wd-mon-statusbar > span:last-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wd-mon-ui .wd-mon-status-err { color: var(--wd-mon-red); }
+.wd-mon-ui .wd-mon-live-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wd-mon-green);
+  animation: wd-mon-breathe 3s ease-in-out infinite;
+}
+@keyframes wd-mon-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* ---------- narrow window（按内容区宽度，而非视口）---------- */
+@container wd-mon (max-width: 720px) {
+  .wd-mon-ui .wd-mon-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wd-mon-ui .wd-mon-tile:nth-child(3) { border-right: 0; }
+  .wd-mon-ui .wd-mon-tile:nth-child(-n + 3) { border-bottom: 1px solid var(--wd-mon-face); }
+  .wd-mon-ui .wd-mon-row { flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wd-mon-ui .wd-mon-live-dot { animation: none; }
+}
+
+/* ---------- Mini Monitor 次窗口（demo desktop.html #win-monitor / .mon-mini）----------
+   外壳由 ClassicyWindow(utility) 负责，这里只画内容区；外壳线条绝不重复。
+   LCD 与仪表 ramp 是「画面」固定色（Pictures keep the day），文字/边框走主题 token。 */
+.wd-mon-ui.wd-mon-mini {
+  gap: 0;
+  overflow: hidden;
+}
+.wd-mon-ui .wd-mon-mini-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+.wd-mon-ui .wd-mon-mini-h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: none;
+  min-width: 0;
+  font-size: var(--ui-font-size);
+}
+.wd-mon-ui .wd-mon-mini-h b { font-weight: 700; }
+.wd-mon-ui .wd-mon-mini-h span {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--wd-mon-secondary);
+  color: var(--wd-mon-dark);
+  font-variant-numeric: tabular-nums;
+}
+.wd-mon-ui .wd-mon-mini-fig {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 38px;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 18px;
+  flex: none;
+  font-size: var(--wd-mon-secondary);
+}
+.wd-mon-ui .wd-mon-mini-fig .wd-mon-mini-k {
+  color: var(--wd-mon-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wd-mon-ui .wd-mon-mini-fig .wd-mon-mini-v {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.wd-mon-ui .wd-mon-mini-meter { display: block; min-width: 0; }
+.wd-mon-ui .wd-mon-mini-hist { display: block; min-width: 0; }
+.wd-mon-ui .wd-mon-mini-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: -4px; /* 图与轴标贴紧，仍保持一条 1px 接缝 */
+  font-size: var(--wd-mon-tertiary);
+  line-height: 12px;
+  color: var(--wd-mon-shade);
+}
+.wd-mon-ui .wd-mon-mini-btnrow {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  flex: none;
+  padding: 0 12px 10px;
+}
+
+/* ---------- Control Strip 监控面板（内容区；外壳由 Classicy Control Strip 绘制）----------
+ * 复用 .wd-mon-ui 的 token 别名与按钮规则，只覆盖布局；不写 .classicy* 选择器。 */
+.wd-mon-ui.wd-cs-mon {
+  position: relative; /* 图标按钮绝对定位于右上角 */
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 168px;
+  padding: 6px;
+}
+/* 右上角的「打开 Mini Monitor」图标按钮：无文字，Platinum 方形浮雕按钮；
+   用右侧 padding 给文本让位，避免读数被图标压住。 */
+.wd-mon-ui.wd-cs-mon .wd-cs-mon-head,
+.wd-mon-ui.wd-cs-mon .wd-cs-mon-sub { padding-right: 20px; }
+.wd-mon-ui.wd-cs-mon .wd-cs-mon-open {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: block;
+  width: 20px;
+  height: 20px;
+  padding: 1px;
+  background: var(--wd-mon-face);
+  border: 1px solid var(--wd-mon-ink);
+  border-radius: 3px;
+  box-shadow: inset 1px 1px 0 var(--color-white), inset -1px -1px 0 var(--wd-mon-edge),
+    inset 2px 2px 0 var(--color-white), inset -2px -2px 0 var(--wd-mon-edge);
+  cursor: default;
+}
+.wd-mon-ui.wd-cs-mon .wd-cs-mon-open:active {
+  background: var(--wd-mon-shade);
+  box-shadow: inset 1px 1px 0 var(--wd-mon-deep), inset -1px -1px 0 var(--wd-mon-edge),
+    inset 2px 2px 0 var(--wd-mon-shade), inset -2px -2px 0 var(--wd-mon-dark);
+}
+.wd-mon-ui.wd-cs-mon .wd-cs-mon-open:focus { outline: none; }
+.wd-mon-ui.wd-cs-mon .wd-cs-mon-open:focus-visible {
+  outline: 2px solid var(--color-outline, var(--color-theme-04));
+  outline-offset: 1px;
+}
+.wd-mon-ui.wd-cs-mon .wd-cs-mon-open img {
+  display: block;
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+}
+.wd-mon-ui.wd-cs-mon .wd-cs-mon-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.wd-mon-ui.wd-cs-mon .wd-cs-mon-head b { font-weight: 700; }
+/* 次级读数独占一行：避免与图表/CPU% 挤在同一 flex 行而溢出面板右边界 */
+.wd-mon-ui.wd-cs-mon .wd-cs-mon-sub {
+  font-size: var(--wd-mon-secondary);
+  color: var(--wd-mon-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.wd-mon-ui.wd-cs-mon .wd-cs-mon-chart {
+  flex: none;
+  line-height: 0;
+  background: var(--color-white);
+  border-top: 1px solid var(--wd-mon-shade);
+  border-left: 1px solid var(--wd-mon-shade);
+  border-bottom: 1px solid var(--color-white);
+  border-right: 1px solid var(--color-white);
+}
+.wd-mon-ui.wd-cs-mon .wd-cs-mon-chart canvas { display: block; image-rendering: pixelated; }
+
+/* demo .ghost.default：一圈常驻默认按钮环（2px 深色 + 1px 面色间隔），按下时保留 */
+.wd-mon-ui .wd-mon-btn.default {
+  box-shadow: inset 1px 1px 0 var(--wd-mon-face), inset -1px -1px 0 var(--wd-mon-shade),
+    inset 2px 2px 0 var(--color-white), inset -2px -2px 0 var(--wd-mon-edge),
+    0 0 0 1px var(--wd-mon-face), 0 0 0 2px var(--wd-mon-ink);
+}
+.wd-mon-ui .wd-mon-btn.default:active {
+  background: var(--wd-mon-shade);
+  color: var(--color-white);
+  box-shadow: inset 1px 1px 0 var(--wd-mon-deep), inset -1px -1px 0 var(--wd-mon-edge),
+    inset 2px 2px 0 var(--wd-mon-shade), inset -2px -2px 0 var(--wd-mon-dark),
+    0 0 0 1px var(--wd-mon-face), 0 0 0 2px var(--wd-mon-ink);
+}
+
+@container wd-mon (max-width: 360px) {
+  .wd-mon-ui .wd-mon-mini-fig { grid-template-columns: 52px minmax(0, 1fr) 34px; column-gap: 6px; }
+}

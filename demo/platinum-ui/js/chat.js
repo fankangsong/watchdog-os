@@ -430,26 +430,40 @@
     });
     return disclosure(`Tool Calls · ${steps.length}${running && live ? " · Running" : ""}`, [list], "wd-chat-tools-block");
   }
+  /* Pixel avatars: a bust for the user, the app's chat bubble for Hermes. */
+  const AVATAR_SVG = {
+    user: '<svg viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" aria-hidden="true">' +
+      '<path fill="#333399" d="M6 2h4v1H6zM5 3h6v5H5zM7 8h2v1H7zM4 9h8v1H4zM3 10h10v1H3zM2 11h12v2H2zM1 13h14v2H1z"/>' +
+      '<path fill="#6666cc" d="M5 3h1v5H5zM4 9h1v1H4zM3 10h1v1H3z"/></svg>',
+    assistant: '<svg viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" aria-hidden="true">' +
+      '<path fill="#262626" d="M1 2h14v8H7l-3 3v-3H1z"/>' +
+      '<path fill="#fff" d="M2 3h12v6H6l-2 2V9H2z"/>' +
+      '<path fill="#ccf" d="M3 4h10v4H5l-1 1V8H3z"/>' +
+      '<path fill="#333399" d="M4 5h8v1H4zM4 6h6v1H4z"/></svg>'
+  };
   function bubbleNode(b) {
     const run = currentRun();
     const active = run && run.aiBubble.id === b.id;
     const row = el("div", `wd-chat-row ${b.role}`);
+    const avatar = el("div", "wd-chat-avatar");
+    setState(avatar, AVATAR_SVG[b.role] || AVATAR_SVG.assistant);
     if (b.at) row.append(el("div", "wd-chat-time", fmtChatTime(b.at)));
-    if (b.tool) row.append(el("div", "wd-chat-tool", b.tool));
+    const bubble = el("div", `wd-chat-bubble ${b.error ? "assistant" : b.role}`);
+    if (b.tool) bubble.append(el("div", "wd-chat-tool", b.tool));
     if (b.reasoning) {
-      row.append(disclosure("Reasoning", [el("div", "wd-chat-reasoning-body", b.reasoning)], "wd-chat-reasoning"));
+      bubble.append(disclosure("Reasoning", [el("div", "wd-chat-reasoning-body", b.reasoning)], "wd-chat-reasoning"));
     }
     if (b.tools && b.tools.length) {
-      row.append(toolTimeline(b.tools, !!(active && run && run.running)));
+      bubble.append(toolTimeline(b.tools, !!(active && run && run.running)));
     }
     if (b.error) {
-      row.append(el("div", "wd-chat-err", `Failed To Send: ${b.error}`));
+      bubble.append(el("div", "wd-chat-err", `Failed To Send: ${b.error}`));
     } else if (b.role === "user") {
-      row.append(el("div", "wd-chat-user-text", b.content));
+      bubble.append(document.createTextNode(b.content));
     } else if (b.content) {
       const body = el("div", "md");
       setState(body, markdown(b.content));
-      row.append(body);
+      bubble.append(body);
     } else if (active && run && run.thinkStart !== null) {
       // A barber pole says "at work, no progress to count": the well Apple's
       // Software Update draws, with a live lamp beside the elapsed seconds.
@@ -461,10 +475,11 @@
       line.append(el("span", "wd-chat-cursor"));
       think.append(line);
       if (run.thinkTool) think.append(el("div", "wd-chat-thinking-tool", run.thinkTool));
-      row.append(think);
+      bubble.append(think);
     } else if (active && run && run.running) {
-      row.append(el("span", "wd-chat-cursor"));
+      bubble.append(el("span", "wd-chat-cursor"));
     }
+    row.append(avatar, bubble);
     return row;
   }
   function renderMessages() {
@@ -991,59 +1006,6 @@
   function hideVeil(v) { v.classList.remove("on"); }
 
   /* ---------- menus ---------- */
-  function toggleNight() {
-    const on = document.documentElement.classList.toggle("night");
-    return on;
-  }
-  const menuDefs = {
-    chat: () => [
-      { label: "About Chat…", act: () => showVeil("#about-veil", "#about-ok") },
-      "-",
-      { label: "New Chat", act: newSession },
-      { label: "Close", act: () => { location.href = "index.html"; } }
-    ],
-    edit: () => [
-      { label: "Undo", act: () => { $("#chat-input").focus(); try { document.execCommand("undo"); } catch {} } },
-      { label: "Redo", act: () => { $("#chat-input").focus(); try { document.execCommand("redo"); } catch {} } },
-      "-",
-      { label: "Cut", act: () => { $("#chat-input").focus(); try { document.execCommand("cut"); } catch {} } },
-      { label: "Copy", title: "⌘C", act: editCopy },
-      "-",
-      { label: "Select All", act: () => { const ta = $("#chat-input"); ta.focus(); ta.select(); } }
-    ],
-    view: () => [
-      { label: "Dashboard…", act: openUsage },
-      { label: "Sessions Sidebar", check: S.sidebarOpen, act: toggleSidebar },
-      "-",
-      { label: "Night", check: document.documentElement.classList.contains("night"), act: toggleNight }
-    ],
-    demo: () => [
-      { label: "Connection Offline", check: demo.statusDown, act: () => { demo.statusDown = !demo.statusDown; void loadStatus(); } },
-      { label: "Fail Session Loads", check: demo.sessionsError, act: () => { demo.sessionsError = !demo.sessionsError; void loadSessions(); } },
-      { label: "Fail The Next Send", check: demo.forceError, act: () => { demo.forceError = !demo.forceError; } },
-      { label: "Refuse Deletes", check: demo.forceDeleteError, act: () => { demo.forceDeleteError = !demo.forceDeleteError; } },
-      "-",
-      { label: "Usage Not Configured", check: demo.usageDisabled, act: () => { demo.usageDisabled = !demo.usageDisabled; if (!$("#win-usage").hidden) void loadUsage(); } },
-      { label: "Usage Upstream Error", check: demo.usageError, act: () => { demo.usageError = !demo.usageError; if (!$("#win-usage").hidden) void loadUsage(); } },
-      "-",
-      { label: "Reset Sample Data", act: () => location.reload() }
-    ],
-    help: () => [
-      { label: "About Chat…", act: () => showVeil("#about-veil", "#about-ok") },
-      { label: "Platinum Demo Index", act: () => { location.href = "index.html"; } }
-    ]
-  };
-  for (const key of Object.keys(menuDefs)) {
-    const btn = $(`.menu-title[data-menu="${key}"]`);
-    const node = $(`#menu-${key}`);
-    platinumMenu(node, {
-      button: btn,
-      fill: () => node.replaceChildren(...menuDefs[key]().map(platinumMenu.row)),
-      opened: () => btn.classList.add("open"),
-      closed: () => btn.classList.remove("open")
-    });
-  }
-
   const modelMenu = platinumMenu($("#menu-model"), {
     button: $("#btn-model"),
     fill: () => {

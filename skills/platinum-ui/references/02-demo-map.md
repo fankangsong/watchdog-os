@@ -26,7 +26,7 @@
 | `terminal.html` | Terminal 内容区 | `css/terminal.css` | `js/terminal.js` |
 | `chat.html` | Chat 内容区（首个样板） | `css/chat.css` | `js/chat.js` |
 | `code-editor.html` | Editor 内容区 | `css/code-editor.css` | `js/code-editor.js` |
-| `controls.html` / `dialogs.html` | 控件验收基准 | `platinum/*` | `js/controls.js` / `dialogs.js` |
+| `controls.html` / `dialogs.html` / `window.html` | 控件与窗口四区布局验收基准（侧栏 / 顶部工具栏 / 底部状态栏 / 右侧扩展栏） | `platinum/*`、`css/window.css` | `js/controls.js` / `dialogs.js` / `window.js` |
 | `index.html` / `boot.html` | 启动与导航 | `css/demo.css` | `js/boot.js` |
 
 `img/` 是像素图标，`img/mac-os-default.png` 是桌面图案。需要位图时复用现有资源，避免重画。

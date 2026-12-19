@@ -103,6 +103,17 @@ export interface LedgerConfig {
   autoBackupOnImport: boolean;
 }
 
+/** 快捷指令配置：显式启用 + 脚本路径白名单 */
+export interface ShortcutsConfig {
+  enabled: boolean;
+  dir: string;
+  roots: string[];
+  historyLimit: number;
+  logMaxBytes: number;
+  maxActive: number;
+  stopGraceMs: number;
+}
+
 /** 顶层配置：所有可配置项集中于此，由下面的环境变量解析逐项构造 */
 export interface AppConfig {
   port: number;
@@ -124,6 +135,7 @@ export interface AppConfig {
   hermes: HermesConfig;
   usage: UsageConfig;
   ledger: LedgerConfig;
+  shortcuts: ShortcutsConfig;
 }
 
 /* 项目根目录：.env / dist / data / bank-ledger / scripts 均以根目录定位。
@@ -332,6 +344,20 @@ const cfg: AppConfig = {
     maxBackupBytes: envInt('LEDGER_MAX_BACKUP_BYTES', 50 * 1024 * 1024), // 上传 .db 上限
     autoBackupOnImport: envBool('LEDGER_AUTO_BACKUP_ON_IMPORT', true),
   },
+
+  /* 快捷指令：默认关闭；启用时必须显式给出脚本路径白名单，否则 API 仍报告 disabled */
+  shortcuts: {
+    enabled: envBool('SHORTCUTS_ENABLED', false),
+    dir: envStr('SHORTCUTS_DIR', ''), // 留空 = ~/.watchdog-os/shortcuts（支持 ~ 前缀）
+    roots: envStr('SHORTCUTS_ROOTS', '')
+      .split(path.delimiter)
+      .map((s) => s.trim())
+      .filter(Boolean),
+    historyLimit: envClampedInt('SHORTCUTS_HISTORY_LIMIT', 20, 1, 100),
+    logMaxBytes: envClampedInt('SHORTCUTS_LOG_MAX_BYTES', 1024 * 1024, 64 * 1024, 16 * 1024 * 1024),
+    maxActive: envClampedInt('SHORTCUTS_MAX_ACTIVE', 8, 1, 32),
+    stopGraceMs: envClampedInt('SHORTCUTS_STOP_GRACE_MS', 2000, 0, 10000),
+  },
 };
 
 /* 访问密码 fail-fast：无内置默认口令，必须显式配置。
@@ -454,6 +480,12 @@ const LEDGER_BACKUP_DIR: string = path.resolve(
    FS_ROOTS 白名单，故必须与用户数据同属服务进程可写位置；默认 ~/.watchdog-os/mounts。 */
 const MOUNTS_DIR: string = path.resolve(expandHome(cfg.mounts.dir) || path.join(os.homedir(), '.watchdog-os', 'mounts'));
 
+/* 快捷指令数据目录与脚本根白名单：均支持 ~ 前缀；roots 按 path.delimiter 拆分 */
+const SHORTCUTS_DIR: string = path.resolve(
+  expandHome(cfg.shortcuts.dir) || path.join(os.homedir(), '.watchdog-os', 'shortcuts')
+);
+const SHORTCUTS_ROOTS: string[] = cfg.shortcuts.roots.map((r) => path.resolve(expandHome(r))).filter(Boolean);
+
 /* Hermes skills 快照：只读路径，支持 ~ 前缀；相对路径按项目根解析 */
 const HERMES_SKILLS_SNAPSHOT_PATH: string = path.resolve(
   expandHome(cfg.hermes.skillsSnapshotPath) || path.join(os.homedir(), '.hermes', '.skills_prompt_snapshot.json')
@@ -463,6 +495,8 @@ export {
   ROOT_DIR,
   MOUNTS_DIR,
   HERMES_SKILLS_SNAPSHOT_PATH,
+  SHORTCUTS_DIR,
+  SHORTCUTS_ROOTS,
   cfg,
   BASE,
   COOKIE_NAME,

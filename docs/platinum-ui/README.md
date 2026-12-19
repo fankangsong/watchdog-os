@@ -55,9 +55,11 @@
 | `index.html` | Demo 索引 + 调色板 / 字体 / 控件尺寸速查 |
 | `desktop.html` | Mac OS 9 桌面：菜单栏与下拉菜单、桌面图案与图标、可拖拽/置顶/关闭/折叠/缩放窗口、Control Strip、时钟 |
 | `controls.html` | 控件标本：按钮各状态与二次确认、文本域、复选框、弹出菜单、组合按钮、Platinum 菜单（含图标/勾选/禁用）、标签页、列表、理发店进度条 |
+| `icons.html` | 图标与图标按钮标本：32×32 像素图标与 16×16 缩略图标画廊（可点选 4× 放大预览）、桌面/纸张/列表/菜单中的放置与选中态、22×20 斜面工具栏图标按钮与状态、带文字/纯图标按钮、12px currentColor 字形按钮、Software Update 52×50 大斜面按钮、Control Strip 模块磁贴 |
 | `login.html` | Platinum 登录窗口：用户名、密码与「记住密码」复选框，58px 按钮组与固定高度状态行（提示/错误/成功）；演示账号 `demo` / `watchdog`，记住的凭据只保存在本机浏览器，真实应用应使用系统钥匙串 |
 | `boot.html` | WatchDog OS 启动页：Logo + 字标（沿用产品启动页的衬线显示字，其余文字仍是 12px Platinum）、160 × 12 的「Starting Up…」进度条、逐个出现的扩展图标队列、等待鉴权探测的停顿；可重播、切换时长与全屏，遵守 `prefers-reduced-motion`，每个浏览器标签页只自动播放一次 |
 | `dialogs.html` | 可移动红色条纹警告框、遮罩对话框（Tab 锁定/Return/Escape）、OS 9 通知条（关闭/折叠）、Stickies 便签 |
 | `monitor.html` | 系统监控应用（watchdog-os 风格）：LCD 电平表、CPU 核心负载、历史柱状图、标签页（概览/进程/存储）、夜间模式切换 |
 | `chat.html` | ChatApp 行为复刻（仅功能，数据为页面内示例）：服务端会话列表与新建/删除确认、流式回复与推理/工具时间线、切换会话不中断的后台运行、思考计时与停止、`/` 技能补全、模型/思考级别菜单、token 统计、用量 Dashboard；Demo 菜单可切换离线、失败与夜间等静态页无法自然到达的状态 |
 | `terminal.html` | Platinum 终端窗口：12px 等宽屏幕与示例 shell、agent 会话栏、OSC 式窗口副标题、tmux 手指拖动转滚轮、手机按键行、断链时的暂存行、放置高亮环、超宽状态行 glide、grow box 与夜间桌面；Demo 菜单切换静态页无法自然到达的状态 |
+| `window.html` | 窗口布局标本（Field Notes）：左侧分组侧栏（Library / Notebooks / Tags，22px 行高与计数）、顶部工具栏（带文字按钮、List/Cards 分段、排序弹出菜单、搜索框、面板开关与夜间勾选）、中间列表/卡片画布、右侧 Inspector 扩展栏（可编辑标题/笔记本/标签/星标及 Details 凹槽）与底部 15px 状态栏；分栏可拖拽或双击复位，窄屏收缩为遮罩面板 |
