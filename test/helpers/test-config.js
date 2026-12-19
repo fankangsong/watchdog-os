@@ -68,7 +68,6 @@ function defaultConfig(overrides = {}) {
         wsl: false,
       },
       shortcuts: {
-        enabled: false,
         dir: '',
         roots: [],
         historyLimit: 20,

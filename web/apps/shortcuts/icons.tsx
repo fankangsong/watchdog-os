@@ -72,12 +72,12 @@ export function SidebarIcon({ size = 12, className }: PixelIconProps) {
   );
 }
 
-export function InspectorIcon({ size = 12, className }: PixelIconProps) {
+export function BottomPanelIcon({ size = 12, className }: PixelIconProps) {
   return (
     <PixelSvg size={size} className={className}>
       <path
         fill="currentColor"
-        d="M1 1h10v1H1zM1 2h1v8H1zM10 2h1v8h-1zM1 10h10v1H1zM7 2h3v8H7z"
+        d="M1 1h10v1H1zM1 2h1v8H1zM10 2h1v8h-1zM1 10h10v1H1zM2 7h8v3H2z"
       />
     </PixelSvg>
   );
@@ -190,18 +190,6 @@ export function ClockIcon({ size = 12, className }: PixelIconProps) {
         fill="currentColor"
         d="M3 2h6v1H3zM2 3h1v6H2zM9 3h1v6H9zM3 9h6v1H3zM5 4h1v3H5zM6 6h2v1H6z"
       />
-    </PixelSvg>
-  );
-}
-
-export function DisclosureIcon({ size = 12, open, className }: PixelIconProps & { open: boolean }) {
-  return (
-    <PixelSvg size={size} className={className}>
-      {open ? (
-        <path fill="currentColor" d="M2 5h8v1H2zM3 6h6v1H3zM4 7h4v1H4zM5 8h2v1H5z" />
-      ) : (
-        <path fill="currentColor" d="M3 2h1v8H3zM4 3h1v6H4zM5 4h1v4H5zM6 5h1v2H6z" />
-      )}
     </PixelSvg>
   );
 }

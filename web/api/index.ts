@@ -2100,7 +2100,6 @@ export interface TerminalAppConfig {
 }
 
 export interface ShortcutsAppConfig {
-  enabled: boolean;
   dir: string;
   roots: string[];
   historyLimit: number;

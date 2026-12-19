@@ -44,7 +44,7 @@ function startServer(shortcuts = {}) {
       auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
     },
     apps: {
-      shortcuts: { enabled: false, dir: STORE_DIR, ...shortcuts },
+      shortcuts: { dir: STORE_DIR, ...shortcuts },
       editor: { drafts: { dir: path.join(TMP, 'drafts') } },
       terminal: { enabled: false },
     },
@@ -126,22 +126,20 @@ async function waitForRunStatus(id, runId, statuses, headers = {}, timeoutMs = 8
   fs.mkdirSync(SCRIPT_ROOT, { recursive: true });
   fs.writeFileSync(OUTSIDE_FILE, "console.log('outside');\n", 'utf8');
 
-  let child = startServer({ enabled: false });
+  let child = startServer({});
   try {
-    ok('disabled server health', await waitHealth());
+    ok('default server health', await waitHealth());
     const lg0 = await login();
     const H0 = lg0.headers;
-    const disabled = await json('/api/shortcuts', { headers: H0 });
-    ok('disabled list returns 200', disabled.status === 200 && disabled.body.enabled === false, `status=${disabled.status}`);
-    const disabledCreate = await postJson('/api/shortcuts', { name: 'x', scriptPath: 'y' }, H0);
-    ok('disabled create 503', disabledCreate.status === 503, `status=${disabledCreate.status}`);
+    const fallback = await json('/api/shortcuts', { headers: H0 });
+    ok('empty roots fallback enabled', fallback.status === 200 && fallback.body.enabled === true &&
+      Array.isArray(fallback.body.roots) && fallback.body.roots.length > 0, JSON.stringify(fallback.body.roots));
     await stopServer(child);
   } finally {
     if (child.exitCode === null) await stopServer(child);
   }
 
   child = startServer({
-    enabled: true,
     roots: [SCRIPT_ROOT],
     historyLimit: 5,
     logMaxBytes: 65536,
@@ -218,7 +216,6 @@ async function waitForRunStatus(id, runId, statuses, headers = {}, timeoutMs = 8
 
     await stopServer(child);
     child = startServer({
-      enabled: true,
       roots: [SCRIPT_ROOT],
       dir: STORE_DIR,
       maxActive: 4,

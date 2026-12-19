@@ -1,6 +1,6 @@
 /* ---------- Shortcuts — Platinum 内容区 ----------
    以 docs/platinum-ui/platinum.md 与 demo/platinum-ui/window.* 为像素事实：
-   五区（工具栏 / Library / 卡片画布 / Run Log / 状态行）、20px 控件、
+   四区（工具栏 / Library + 画布与底部 Run Log 上下分屏 / 状态行）、20px 控件、
    1px 线归属、无 hover、2px 焦点环。颜色与字号只取 Classicy 主题 token，
    全部规则限定在 .pt-shortcuts / .pt-sc-form 内，
    不写 .classicy* 选择器，不引入 demo 全局 CSS。 */
@@ -177,7 +177,8 @@
   border-right-width: 1px;
 }
 
-.pt-sc-seg .pt-sc-btn[aria-pressed='true'] {
+.pt-sc-seg .pt-sc-btn[aria-pressed='true'],
+.pt-sc-seg .pt-sc-btn[aria-selected='true'] {
   background: var(--pt-sc-text2);
   color: var(--color-white);
   box-shadow:
@@ -428,13 +429,22 @@
   outline-offset: 0;
 }
 
-/* ---------- 主体：Library | 卡片画布 | Run Log ---------- */
+/* ---------- 主体：Library |（卡片画布 / 底部 Run Log 上下分屏） ---------- */
 .pt-sc-body {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   background: var(--pt-sc-canvas);
+}
+
+/* 右侧工作区：命令面板在上、Run Log 在下，纵向分屏 */
+.pt-sc-workspace {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 /* 面板头：20px、黑底线、白/灰斜面 */
@@ -538,6 +548,16 @@
   left: -4px;
 }
 
+.pt-sc-grip[data-side='bottom'] {
+  top: -4px;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 7px;
+  cursor: row-resize;
+}
+
 .pt-sc-grip::after {
   content: '';
   position: absolute;
@@ -548,6 +568,16 @@
   margin-top: -9px;
   background: var(--pt-sc-text2);
   box-shadow: inset 1px 0 0 var(--color-white);
+}
+
+.pt-sc-grip[data-side='bottom']::after {
+  top: 2px;
+  left: 50%;
+  width: 17px;
+  height: 3px;
+  margin-top: 0;
+  margin-left: -9px;
+  box-shadow: 0 1px 0 var(--color-white);
 }
 
 .pt-sc-grip:focus {
@@ -1046,20 +1076,21 @@
   color: var(--pt-sc-muted);
 }
 
-/* Run Log：白/灰画布、左边线归日志栏；8px 内边距独立滚动 */
+/* Run Log：底部面板、顶线归日志栏；高度可拖拽 */
 .pt-sc-log {
   position: relative;
   flex: none;
-  width: var(--pt-sc-log-w, 284px);
+  height: var(--pt-sc-log-h, 260px);
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   background: var(--pt-sc-canvas);
-  border-left: 1px solid var(--pt-sc-ink);
+  border-top: 1px solid var(--pt-sc-ink);
 }
 
-.pt-sc-log-actions {
+/* 标签栏：Run / Output / History 切换按钮 + 右侧动作 */
+.pt-sc-log-bar {
   flex: none;
   display: flex;
   align-items: center;
@@ -1073,14 +1104,32 @@
     inset -1px -1px 0 var(--pt-sc-shade);
 }
 
+.pt-sc-log-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .pt-sc-log-body {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: hidden;
   padding: 8px;
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+/* 标签面板：占据剩余高度，内部自行滚动 */
+.pt-sc-tab-panel {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .pt-sc-object {
@@ -1138,82 +1187,16 @@
   overflow-wrap: anywhere;
 }
 
-/* 分节：可折叠；1px 蚀刻线 + 白伴线；节标题 11px 粗体 */
-.pt-sc-section {
+.pt-sc-panel-foot {
   flex: none;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--pt-sc-text2);
-  box-shadow: 0 -1px 0 var(--color-white);
-}
-
-.pt-sc-section.open {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.pt-sc-section-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-
-.pt-sc-collapse-btn {
-  appearance: none;
-  -webkit-appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--pt-sc-text2);
-  cursor: default;
-}
-
-.pt-sc-collapse-btn svg {
-  display: block;
-  flex: none;
-}
-
-.pt-sc-collapse-btn:focus {
-  outline: none;
-}
-
-.pt-sc-collapse-btn:focus-visible {
-  outline: 2px solid var(--pt-sc-focus);
-  outline-offset: 1px;
-}
-
-.pt-sc-section-title {
-  margin: 0;
-  min-width: 0;
-  font-size: var(--ui-font-size);
-  line-height: 16px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pt-sc-section-body {
-  min-width: 0;
-  min-height: 0;
-}
-
-.pt-sc-section-foot {
   display: flex;
   justify-content: flex-end;
   margin-top: 6px;
 }
 
-/* 键值井：运行详情折叠展开后的紧凑信息 */
+/* 键值井：Run 标签内的紧凑运行信息 */
 .pt-sc-kv {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -1247,19 +1230,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Output 是主区域：占据剩余高度，日志用终端风格四向滚动 */
-.pt-sc-output-section {
-  flex: 1 1 auto;
-  min-height: 180px;
-}
-
-.pt-sc-output-section .pt-sc-section-body {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
+/* Output 终端：占据标签面板剩余高度，日志四向滚动 */
 .pt-sc-terminal {
   flex: 1 1 auto;
   min-height: 0;
@@ -1306,9 +1277,10 @@
 }
 
 .pt-sc-history {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  max-height: 180px;
   overflow: auto;
   background: var(--pt-sc-paper);
   border: 1px solid var(--pt-sc-ink);

@@ -51,7 +51,7 @@ export interface ShortcutView extends Shortcut {
 export const MAX_NAME_LENGTH = 64;
 export const MAX_PATH_LENGTH = 1024;
 export const SIDE_WIDTH = { min: 140, max: 280, initial: 184 } as const;
-export const LOG_WIDTH = { min: 220, max: 400, initial: 284 } as const;
+export const LOG_HEIGHT = { min: 140, max: 420, initial: 260 } as const;
 
 export const INTERPRETER_LABEL: Record<InterpreterId, string> = {
   bash: 'Bash',

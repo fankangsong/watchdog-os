@@ -101,7 +101,6 @@ export interface LedgerConfig {
 }
 
 export interface ShortcutsConfig {
-  enabled: boolean;
   dir: string;
   roots: string[];
   historyLimit: number;
@@ -209,7 +208,6 @@ export interface RawTerminalConfig {
 }
 
 export interface RawShortcutsConfig {
-  enabled: boolean;
   dir: string;
   roots: string[];
   historyLimit: number;
@@ -363,7 +361,6 @@ export function defaultRawConfig(): RawConfig {
         wsl: false,
       },
       shortcuts: {
-        enabled: false,
         dir: '',
         roots: [],
         historyLimit: 20,
@@ -684,11 +681,10 @@ export function normalizeRawConfig(input: unknown): RawConfig {
       const s = apps.shortcuts;
       warnUnknown(
         s,
-        ['enabled', 'dir', 'roots', 'historyLimit', 'logMaxBytes', 'maxActive', 'stopGraceMs', 'gitSafeDirectory'],
+        ['dir', 'roots', 'historyLimit', 'logMaxBytes', 'maxActive', 'stopGraceMs', 'gitSafeDirectory'],
         'apps.shortcuts.'
       );
       const d = def.apps.shortcuts;
-      d.enabled = asBool(s.enabled, d.enabled, 'apps.shortcuts.enabled');
       d.dir = asString(s.dir, '', 'apps.shortcuts.dir', { max: 1024 });
       d.roots = asStringList(s.roots, [], 'apps.shortcuts.roots', { max: 1024 });
       d.historyLimit = asInt(s.historyLimit, d.historyLimit, 1, 100, 'apps.shortcuts.historyLimit');
@@ -825,7 +821,8 @@ let setupInProgress: boolean = false;
 
 /* ---------- 运行时形态 cfg（兼容既有模块字段名） ---------- */
 
-function computeFsRoots(rawRoots: string[]): string[] {
+/** 通用根目录白名单：显式配置优先，空列表回退平台默认根（Windows 项目盘符 + C 盘 / 其它 /） */
+function computeAllowedRoots(rawRoots: string[]): string[] {
   const list = (rawRoots.length
     ? rawRoots
     : process.platform === 'win32'
@@ -918,7 +915,6 @@ function buildCfg(raw: RawConfig): AppConfig {
       autoBackupOnImport: raw.apps.ledger.autoBackupOnImport,
     },
     shortcuts: {
-      enabled: raw.apps.shortcuts.enabled,
       dir: raw.apps.shortcuts.dir,
       roots: [...raw.apps.shortcuts.roots],
       historyLimit: raw.apps.shortcuts.historyLimit,
@@ -972,9 +968,7 @@ const LEDGER_BACKUP_DIR: string = path.resolve(
 const SHORTCUTS_DIR: string = path.resolve(
   expandHome(cfg.shortcuts.dir) || path.join(os.homedir(), '.watchdog-os', 'shortcuts')
 );
-const SHORTCUTS_ROOTS: string[] = cfg.shortcuts.roots
-  .map((r) => path.resolve(expandHome(r)))
-  .filter(Boolean);
+const SHORTCUTS_ROOTS: string[] = computeAllowedRoots(cfg.shortcuts.roots);
 
 /* ---------- 写入配置（原子 + 串行） ---------- */
 
@@ -1100,7 +1094,7 @@ export async function completeInitialSetup(input: RawConfig): Promise<void> {
 /* ---------- 配置访问器 ---------- */
 
 export function getFsRoots(): string[] {
-  return computeFsRoots(currentRaw.apps.files.fsRoots);
+  return computeAllowedRoots(currentRaw.apps.files.fsRoots);
 }
 
 export function getHermesSkillsSnapshotPath(): string {

@@ -28,7 +28,7 @@ import {
   APP_NAME,
   FILTER_LABEL,
   ICON,
-  LOG_WIDTH,
+  LOG_HEIGHT,
   SORT_HINT,
   SIDE_WIDTH,
   type FilterKey,
@@ -65,7 +65,7 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
   const [sideOpen, setSideOpen] = useState(true);
   const [logOpen, setLogOpen] = useState(true);
   const [sideWidth, setSideWidth] = useState<number>(SIDE_WIDTH.initial);
-  const [logWidth, setLogWidth] = useState<number>(LOG_WIDTH.initial);
+  const [logHeight, setLogHeight] = useState<number>(LOG_HEIGHT.initial);
   const [form, setForm] = useState<FormState | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Shortcut | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -409,7 +409,7 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
           style={
             {
               '--pt-sc-side-w': `${sideWidth}px`,
-              '--pt-sc-log-w': `${logWidth}px`,
+              '--pt-sc-log-h': `${logHeight}px`,
               '--pt-sc-log-font': withCjkFallback('Consolas, var(--mono-font)'),
             } as CSSProperties
           }
@@ -447,7 +447,7 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
                     value={sideWidth}
                     min={SIDE_WIDTH.min}
                     max={SIDE_WIDTH.max}
-                    defaultWidth={SIDE_WIDTH.initial}
+                    defaultValue={SIDE_WIDTH.initial}
                     label="Resize library"
                     onChange={setSideWidth}
                   />
@@ -455,43 +455,45 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
               />
             )}
 
-            <ShortcutsCanvas
-              title={disabled ? 'Shortcuts Disabled' : FILTER_LABEL[filter]}
-              countText={countText}
-              hint={SORT_HINT[sort]}
-              shortcuts={disabled ? [] : visibleShortcuts}
-              totalShortcuts={disabled ? 0 : views.length}
-              view={view}
-              selectedId={selectedId}
-              onSelect={selectShortcut}
-            />
-
-            {logOpen && (
-              <RunLogPanel
-                shortcut={disabled ? null : selectedShortcut}
-                selectedRun={disabled ? null : selectedRun}
-                activeRun={disabled ? null : selectedShortcut?.activeRun ?? null}
-                logText={logText}
-                onSelectRun={setSelectedRunId}
-                onBackToActive={() => setSelectedRunId(selectedShortcut?.activeRun?.id ?? null)}
-                onRun={() => selectedShortcut && void startRun(selectedShortcut)}
-                onStop={() => selectedShortcut && void stopRun(selectedShortcut)}
-                onEdit={() => selectedShortcut && setForm({ mode: 'edit', shortcut: selectedShortcut })}
-                onDelete={() => selectedShortcut && setPendingDelete(selectedShortcut)}
-                onClose={closeLogPanel}
-                separator={
-                  <PaneSeparator
-                    side="right"
-                    value={logWidth}
-                    min={LOG_WIDTH.min}
-                    max={LOG_WIDTH.max}
-                    defaultWidth={LOG_WIDTH.initial}
-                    label="Resize run log"
-                    onChange={setLogWidth}
-                  />
-                }
+            <div className="pt-sc-workspace">
+              <ShortcutsCanvas
+                title={disabled ? 'Shortcuts Disabled' : FILTER_LABEL[filter]}
+                countText={countText}
+                hint={SORT_HINT[sort]}
+                shortcuts={disabled ? [] : visibleShortcuts}
+                totalShortcuts={disabled ? 0 : views.length}
+                view={view}
+                selectedId={selectedId}
+                onSelect={selectShortcut}
               />
-            )}
+
+              {logOpen && (
+                <RunLogPanel
+                  shortcut={disabled ? null : selectedShortcut}
+                  selectedRun={disabled ? null : selectedRun}
+                  activeRun={disabled ? null : selectedShortcut?.activeRun ?? null}
+                  logText={logText}
+                  onSelectRun={setSelectedRunId}
+                  onBackToActive={() => setSelectedRunId(selectedShortcut?.activeRun?.id ?? null)}
+                  onRun={() => selectedShortcut && void startRun(selectedShortcut)}
+                  onStop={() => selectedShortcut && void stopRun(selectedShortcut)}
+                  onEdit={() => selectedShortcut && setForm({ mode: 'edit', shortcut: selectedShortcut })}
+                  onDelete={() => selectedShortcut && setPendingDelete(selectedShortcut)}
+                  onClose={closeLogPanel}
+                  separator={
+                    <PaneSeparator
+                      side="bottom"
+                      value={logHeight}
+                      min={LOG_HEIGHT.min}
+                      max={LOG_HEIGHT.max}
+                      defaultValue={LOG_HEIGHT.initial}
+                      label="Resize run log"
+                      onChange={setLogHeight}
+                    />
+                  }
+                />
+              )}
+            </div>
           </div>
 
           <ShortcutsStatusBar

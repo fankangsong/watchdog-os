@@ -122,10 +122,9 @@ apps:
 
   # 快捷指令（Shortcuts）
   shortcuts:
-    enabled: false
     # 数据目录；留空 = ~/.watchdog-os/shortcuts
     dir: ""
-    # 允许执行脚本的根目录列表（支持 ~ 前缀）；为空时 API 报告 disabled
+    # 允许执行脚本的根目录列表（支持 ~ 前缀）；留空 = Windows 项目盘符 + C 盘 / 其它系统 /
     roots: []
     historyLimit: 20
     logMaxBytes: 1048576

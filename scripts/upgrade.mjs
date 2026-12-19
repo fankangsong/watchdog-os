@@ -304,7 +304,6 @@ function defaultConfig() {
         wsl: false,
       },
       shortcuts: {
-        enabled: false,
         dir: '',
         roots: [],
         historyLimit: 20,
@@ -376,7 +375,7 @@ const KNOWN_OLD_KEYS = new Set([
   'LEDGER_ENABLED', 'LEDGER_DB', 'LEDGER_MAX_IMPORT_BYTES', 'LEDGER_IMPORT_BUSY_TIMEOUT_MS',
   'LEDGER_BACKUP_DIR', 'LEDGER_BACKUP_KEEP', 'LEDGER_MAX_BACKUP_BYTES', 'LEDGER_AUTO_BACKUP_ON_IMPORT',
   'TERMINAL_ENABLED', 'TTYD_BACKEND', 'TTYD_PATH', 'TTYD_PORT', 'TTYD_ARGS', 'TTYD_CWD', 'TTYD_WSL',
-  'SHORTCUTS_ENABLED', 'SHORTCUTS_DIR', 'SHORTCUTS_ROOTS', 'SHORTCUTS_HISTORY_LIMIT',
+  'SHORTCUTS_DIR', 'SHORTCUTS_ROOTS', 'SHORTCUTS_HISTORY_LIMIT',
   'SHORTCUTS_LOG_MAX_BYTES', 'SHORTCUTS_MAX_ACTIVE', 'SHORTCUTS_STOP_GRACE_MS', 'SHORTCUTS_GIT_SAFE_DIRECTORY',
   'HERMES_ENABLED', 'HERMES_BASE_URL', 'HERMES_API_KEY', 'HERMES_API_SERVER_KEY', 'HERMES_MODEL',
   'HERMES_TIMEOUT_MS', 'HERMES_SKILLS_SNAPSHOT',
@@ -577,7 +576,6 @@ function buildPlan() {
 
     /* shortcuts */
     const shortcuts = cfg.apps.shortcuts;
-    mapBool('SHORTCUTS_ENABLED', (v) => { shortcuts.enabled = v; });
     mapStr('SHORTCUTS_DIR', (v) => { shortcuts.dir = v; });
     if (has('SHORTCUTS_ROOTS')) {
       shortcuts.roots = String(oldEnv.SHORTCUTS_ROOTS)

@@ -101,7 +101,6 @@ const SCHEMAS: Record<AppConfigKey, SchemaMap> = {
     wsl: { kind: 'bool' },
   },
   shortcuts: {
-    enabled: { kind: 'bool' },
     dir: { kind: 'string', allowEmpty: true, max: 1024 },
     roots: { kind: 'stringList', max: 1024 },
     historyLimit: { kind: 'int', min: 1, max: 100 },
@@ -140,7 +139,7 @@ export const RESTART_FIELDS: Record<AppConfigKey, string[]> = {
   printer: ['intervalMs', 'historyIntervalMs'],
   ledger: ['dbPath', 'backupDir', 'busyTimeoutMs'],
   terminal: ['enabled', 'backend', 'ttydPath', 'ttydPort', 'ttydArgs', 'cwd', 'wsl'],
-  shortcuts: ['enabled', 'roots', 'dir'],
+  shortcuts: ['roots', 'dir'],
   chat: [],
 };
 

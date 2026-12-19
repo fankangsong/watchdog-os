@@ -130,13 +130,12 @@ export function assertInterpreterAvailable(scriptPath: string): Interpreter {
   return interpreter;
 }
 
-/** 当前是否启用：默认关闭；启用时必须显式配置至少一个有效根目录 */
+/** 当前是否可用：配置至少一个有效脚本根目录即启用 */
 export function shortcutsEnabled(): boolean {
-  return cfg.shortcuts.enabled && SHORTCUTS_ROOTS.length > 0;
+  return SHORTCUTS_ROOTS.length > 0;
 }
 
 export function disabledReason(): string | null {
-  if (!cfg.shortcuts.enabled) return 'disabled';
   if (SHORTCUTS_ROOTS.length === 0) return 'no-roots';
   return null;
 }

@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   ClassicyButton,
-  ClassicyCheckbox,
   ClassicyControlGroup,
   ClassicyControlGroupFormRow,
   ClassicyControlGroupStack,
@@ -30,7 +29,6 @@ import { APP_ID, ICON } from '../lib';
 
 /** 本地草稿：数字字段保留原始输入串，roots 保留多行文本，保存时统一校验并拆分 */
 interface ShortcutsDraft {
-  enabled: boolean;
   rootsText: string;
   dir: string;
   historyLimit: string;
@@ -45,7 +43,6 @@ type FieldKey = keyof ShortcutsDraft;
 type FieldErrors = Partial<Record<FieldKey, string>>;
 
 const FIELD_KEYS: FieldKey[] = [
-  'enabled',
   'rootsText',
   'dir',
   'historyLimit',
@@ -76,7 +73,6 @@ function parseNumber(raw: string, min: number, max: number, fallback: number): n
 
 function toDraft(config: ShortcutsAppConfig): ShortcutsDraft {
   return {
-    enabled: config.enabled,
     rootsText: listToText(config.roots),
     dir: config.dir,
     historyLimit: String(config.historyLimit),
@@ -93,7 +89,7 @@ function errorText(e: unknown): string {
 
 /**
  * Shortcuts Settings 窗口：本地草稿 + 显式保存（PUT /api/config/apps/shortcuts）。
- * 启用开关、脚本根目录、数据目录需重启生效，保存后留在窗口内展示重启提示。
+ * 脚本根目录、数据目录需重启生效，保存后留在窗口内展示重启提示。
  */
 export function ShortcutsSettingsWindow({
   onClose,
@@ -196,7 +192,6 @@ export function ShortcutsSettingsWindow({
     void (async () => {
       try {
         const res = await saveAppConfig('shortcuts', {
-          enabled: draft.enabled,
           dir,
           roots,
           historyLimit,
@@ -278,17 +273,6 @@ export function ShortcutsSettingsWindow({
         ) : draft ? (
           <ClassicyControlGroupStack>
             <ClassicyControlGroup label="General" layout="form">
-              <ClassicyControlGroupFormRow>
-                <ClassicyCheckbox
-                  id="sc-set-enabled"
-                  label="Enable Shortcuts"
-                  labelSize="small"
-                  checked={draft.enabled}
-                  disabled={busy}
-                  onClickFunc={(checked) => patch({ enabled: checked })}
-                />
-              </ClassicyControlGroupFormRow>
-              {note('enabled', 'Enable the Shortcuts app and its API. Restart WatchDog OS after change.')}
               <ClassicyControlGroupFormRow style={{ display: 'block' }}>
                 <SettingsTextArea
                   id="sc-set-roots"
@@ -296,7 +280,7 @@ export function ShortcutsSettingsWindow({
                   rows={4}
                   value={draft.rootsText}
                   placeholder="One path per line"
-                  hint="One path per line. Empty = disabled (no script roots). Restart WatchDog OS after change."
+                  hint="One path per line. Empty = platform defaults (Windows: project drive + C:\\, others: /). Restart WatchDog OS after change."
                   error={fieldErrors.rootsText}
                   disabled={busy}
                   onChange={(next) => patch({ rootsText: next })}

@@ -2,6 +2,7 @@ import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
 
 /**
  * 内容区分栏把手：7px 命中区跨在 1px 接缝上，不新增边线。
+ * side=left/right 为左右分栏（横向拖动），side=bottom 为底部面板（纵向拖动）。
  * 行为照 demo window.js：pointer capture、Arrow ±16px、双击复位。
  */
 export function PaneSeparator({
@@ -9,21 +10,22 @@ export function PaneSeparator({
   value,
   min,
   max,
-  defaultWidth,
+  defaultValue,
   label,
   onChange,
 }: {
-  side: 'left' | 'right';
+  side: 'left' | 'right' | 'bottom';
   value: number;
   min: number;
   max: number;
-  defaultWidth: number;
+  defaultValue: number;
   label: string;
-  onChange: (width: number) => void;
+  onChange: (value: number) => void;
 }) {
-  const drag = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null);
+  const drag = useRef<{ pointerId: number; startPos: number; startValue: number } | null>(null);
+  const vertical = side === 'bottom';
 
-  const clamp = (width: number) => Math.min(max, Math.max(min, Math.round(width)));
+  const clamp = (next: number) => Math.min(max, Math.max(min, Math.round(next)));
 
   const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -31,8 +33,8 @@ export function PaneSeparator({
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = {
       pointerId: event.pointerId,
-      startX: event.clientX,
-      startWidth: value,
+      startPos: vertical ? event.clientY : event.clientX,
+      startValue: value,
     };
     event.currentTarget.focus({ preventScroll: true });
   };
@@ -40,8 +42,9 @@ export function PaneSeparator({
   const handlePointerMove = (event: PointerEvent<HTMLButtonElement>) => {
     const state = drag.current;
     if (!state || state.pointerId !== event.pointerId) return;
-    const dx = event.clientX - state.startX;
-    onChange(clamp(side === 'left' ? state.startWidth + dx : state.startWidth - dx));
+    const delta = (vertical ? event.clientY : event.clientX) - state.startPos;
+    if (vertical) onChange(clamp(state.startValue - delta));
+    else onChange(clamp(side === 'left' ? state.startValue + delta : state.startValue - delta));
   };
 
   const endDrag = (event: PointerEvent<HTMLButtonElement>) => {
@@ -51,11 +54,21 @@ export function PaneSeparator({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    // 右栏把手向右拖会变窄，因此方向键语义与左栏相反
-    const delta = event.key === 'ArrowLeft' ? -16 : event.key === 'ArrowRight' ? 16 : 0;
+    // 右栏/底栏把手向右/上拖会变大，方向键语义与左栏相反
+    const delta = vertical
+      ? event.key === 'ArrowUp'
+        ? 16
+        : event.key === 'ArrowDown'
+          ? -16
+          : 0
+      : event.key === 'ArrowLeft'
+        ? -16
+        : event.key === 'ArrowRight'
+          ? 16
+          : 0;
     if (!delta) return;
     event.preventDefault();
-    onChange(clamp(value + (side === 'left' ? delta : -delta)));
+    onChange(clamp(vertical || side === 'left' ? value + delta : value - delta));
   };
 
   return (
@@ -64,7 +77,7 @@ export function PaneSeparator({
       className="pt-sc-grip"
       data-side={side}
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={vertical ? 'horizontal' : 'vertical'}
       aria-label={label}
       aria-valuemin={min}
       aria-valuemax={max}
@@ -77,7 +90,7 @@ export function PaneSeparator({
       onLostPointerCapture={() => {
         drag.current = null;
       }}
-      onDoubleClick={() => onChange(defaultWidth)}
+      onDoubleClick={() => onChange(defaultValue)}
       onKeyDown={handleKeyDown}
     />
   );

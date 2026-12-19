@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import { SORT_LABEL, type ShortcutViewMode, type SortKey } from '../lib';
-import { CloseIcon, InspectorIcon, PlusIcon, SearchIcon, SidebarIcon } from '../icons';
+import { BottomPanelIcon, CloseIcon, PlusIcon, SearchIcon, SidebarIcon } from '../icons';
 
 /** 顶部工具栏：New Shortcut / 排序 popup / 搜索 / 两侧面板开关 */
 export function ShortcutsToolbar({
@@ -156,7 +156,7 @@ export function ShortcutsToolbar({
         title={logOpen ? 'Hide Run Log' : 'Show Run Log'}
         onClick={onToggleLog}
       >
-        <InspectorIcon size={12} />
+        <BottomPanelIcon size={12} />
       </button>
     </div>
   );

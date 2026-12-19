@@ -9,11 +9,18 @@ import {
   type ShortcutView,
 } from '../lib';
 import { DocumentIcon, EditIcon, RunIcon, ScriptIcon, StopIcon, TrashIcon } from '../icons';
-import { CollapsibleSection } from './CollapsibleSection';
 import { EmptyState } from './EmptyState';
 import { PanelHeader } from './PanelHeader';
 
-/** 右侧 Run Log：固定右栏；Run/History 默认折叠，Output 占据主区域并四向滚动 */
+type LogTab = 'run' | 'output' | 'history';
+
+const LOG_TABS: Array<{ key: LogTab; label: string }> = [
+  { key: 'run', label: 'Run' },
+  { key: 'output', label: 'Output' },
+  { key: 'history', label: 'History' },
+];
+
+/** 底部 Run Log：与命令面板上下分屏；Run / Output / History 按标签切换，Output 四向滚动 */
 export function RunLogPanel({
   shortcut,
   selectedRun,
@@ -44,26 +51,23 @@ export function RunLogPanel({
   const terminalRef = useRef<HTMLDivElement | null>(null);
   const followRef = useRef(true);
   const [following, setFollowing] = useState(true);
-  const [runOpen, setRunOpen] = useState(false);
-  const [outputOpen, setOutputOpen] = useState(true);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [tab, setTab] = useState<LogTab>('output');
   const runId = selectedRun?.id ?? null;
   const isActive = shortcut?.activeRun != null;
 
-  // 切换运行时回到底部；日志增量到达时仅在“贴底跟随”时滚动
+  // 切换运行时回到 Output 且贴底跟随
   useEffect(() => {
     followRef.current = true;
     setFollowing(true);
-    setOutputOpen(true);
-    const el = terminalRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [runId, logText]);
+    setTab('output');
+  }, [runId]);
 
+  // 标签在 Output 且处于贴底状态时才自动滚动
   useEffect(() => {
-    if (!followRef.current) return;
+    if (tab !== 'output' || !followRef.current) return;
     const el = terminalRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [logText]);
+  }, [tab, runId, logText]);
 
   const handleLogScroll = () => {
     const el = terminalRef.current;
@@ -76,9 +80,11 @@ export function RunLogPanel({
   const jumpToLatest = () => {
     followRef.current = true;
     setFollowing(true);
-    setOutputOpen(true);
-    const el = terminalRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    setTab('output');
+    requestAnimationFrame(() => {
+      const el = terminalRef.current;
+      if (el) el.scrollTop = el.scrollHeight;
+    });
   };
 
   const headerMeta: ReactNode = selectedRun ? (
@@ -90,64 +96,92 @@ export function RunLogPanel({
     'No Run'
   );
 
+  const tabs = LOG_TABS.filter((item) => item.key !== 'history' || (shortcut?.runs.length ?? 0) > 0);
+
   return (
     <aside className="pt-sc-log" aria-label="Run log">
       <PanelHeader title="Run Log" meta={headerMeta} closeLabel="Hide Run Log" onClose={onClose} />
-      <div className="pt-sc-log-actions" role="toolbar" aria-label="Shortcut actions">
-        {isActive ? (
-          <button
-            type="button"
-            className="pt-sc-btn pt-sc-glyph"
-            aria-label="Stop Shortcut"
-            title="Stop Shortcut"
-            onClick={onStop}
-          >
-            <StopIcon size={12} />
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="pt-sc-btn pt-sc-glyph"
-            aria-label="Run Shortcut"
-            title={shortcut ? 'Run Shortcut' : 'Select a shortcut to run'}
-            disabled={!shortcut}
-            onClick={onRun}
-          >
-            <RunIcon size={12} />
+      <div className="pt-sc-log-bar">
+        {selectedRun && (
+          <div className="pt-sc-seg pt-sc-tabs" role="tablist" aria-label="Run log views">
+            {tabs.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                id={`sc-log-tab-${item.key}`}
+                aria-selected={tab === item.key}
+                aria-controls={`sc-log-panel-${item.key}`}
+                className="pt-sc-btn"
+                onClick={() => setTab(item.key)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <span className="pt-sc-spacer" aria-hidden="true" />
+        {selectedRun && tab === 'output' && !following && (
+          <button type="button" className="pt-sc-btn pt-sc-btn-sm" onClick={jumpToLatest}>
+            Jump to Latest
           </button>
         )}
-        <button
-          type="button"
-          className="pt-sc-btn pt-sc-glyph"
-          aria-label="Edit Shortcut"
-          title={
-            !shortcut
-              ? 'No shortcut selected'
-              : isActive
-                ? `${RUN_STATUS_LABEL.running} — stop first`
-                : 'Edit Shortcut'
-          }
-          disabled={!shortcut || isActive}
-          onClick={onEdit}
-        >
-          <EditIcon size={12} />
-        </button>
-        <button
-          type="button"
-          className="pt-sc-btn pt-sc-glyph pt-sc-btn-danger"
-          aria-label="Delete Shortcut"
-          title={
-            !shortcut
-              ? 'No shortcut selected'
-              : isActive
-                ? `${RUN_STATUS_LABEL.running} — stop first`
-                : 'Delete Shortcut'
-          }
-          disabled={!shortcut || isActive}
-          onClick={onDelete}
-        >
-          <TrashIcon size={12} />
-        </button>
+        <div className="pt-sc-log-actions" role="toolbar" aria-label="Shortcut actions">
+          {isActive ? (
+            <button
+              type="button"
+              className="pt-sc-btn pt-sc-glyph"
+              aria-label="Stop Shortcut"
+              title="Stop Shortcut"
+              onClick={onStop}
+            >
+              <StopIcon size={12} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="pt-sc-btn pt-sc-glyph"
+              aria-label="Run Shortcut"
+              title={shortcut ? 'Run Shortcut' : 'Select a shortcut to run'}
+              disabled={!shortcut}
+              onClick={onRun}
+            >
+              <RunIcon size={12} />
+            </button>
+          )}
+          <button
+            type="button"
+            className="pt-sc-btn pt-sc-glyph"
+            aria-label="Edit Shortcut"
+            title={
+              !shortcut
+                ? 'No shortcut selected'
+                : isActive
+                  ? `${RUN_STATUS_LABEL.running} — stop first`
+                  : 'Edit Shortcut'
+            }
+            disabled={!shortcut || isActive}
+            onClick={onEdit}
+          >
+            <EditIcon size={12} />
+          </button>
+          <button
+            type="button"
+            className="pt-sc-btn pt-sc-glyph pt-sc-btn-danger"
+            aria-label="Delete Shortcut"
+            title={
+              !shortcut
+                ? 'No shortcut selected'
+                : isActive
+                  ? `${RUN_STATUS_LABEL.running} — stop first`
+                  : 'Delete Shortcut'
+            }
+            disabled={!shortcut || isActive}
+            onClick={onDelete}
+          >
+            <TrashIcon size={12} />
+          </button>
+        </div>
       </div>
       <div className="pt-sc-log-body">
         {!shortcut ? (
@@ -169,62 +203,58 @@ export function RunLogPanel({
           <>
             <SelectedShortcutHeader shortcut={shortcut} />
 
-            <CollapsibleSection
-              id="sc-run-info"
-              title="Run"
-              open={runOpen}
-              onToggle={() => setRunOpen((open) => !open)}
-            >
-              <div className="pt-sc-kv">
-                <KVRow k="Status" v={runStatusText(selectedRun)} />
-                <KVRow k="Mode" v={selectedRun.mode === 'background' ? 'Background' : 'Foreground'} />
-                <KVRow k="Started" v={formatStamp(selectedRun.startedAt)} />
-                <KVRow k="Duration" v={formatDuration(selectedRun.startedAt, selectedRun.endedAt)} />
-                <KVRow k="Exit Code" v={selectedRun.exitCode == null ? '—' : String(selectedRun.exitCode)} />
-              </div>
-              {activeRun && activeRun.id !== selectedRun.id && (
-                <div className="pt-sc-section-foot">
-                  <button type="button" className="pt-sc-btn pt-sc-btn-sm" onClick={onBackToActive}>
-                    Back to Active Run
-                  </button>
+            {tab === 'run' && (
+              <div
+                className="pt-sc-tab-panel"
+                role="tabpanel"
+                id="sc-log-panel-run"
+                aria-labelledby="sc-log-tab-run"
+              >
+                <div className="pt-sc-kv">
+                  <KVRow k="Status" v={runStatusText(selectedRun)} />
+                  <KVRow k="Mode" v={selectedRun.mode === 'background' ? 'Background' : 'Foreground'} />
+                  <KVRow k="Started" v={formatStamp(selectedRun.startedAt)} />
+                  <KVRow k="Duration" v={formatDuration(selectedRun.startedAt, selectedRun.endedAt)} />
+                  <KVRow k="Exit Code" v={selectedRun.exitCode == null ? '—' : String(selectedRun.exitCode)} />
                 </div>
-              )}
-            </CollapsibleSection>
-
-            <CollapsibleSection
-              id="sc-run-output"
-              title="Output"
-              open={outputOpen}
-              onToggle={() => setOutputOpen((open) => !open)}
-              className="pt-sc-output-section"
-              action={
-                !following && outputOpen ? (
-                  <button type="button" className="pt-sc-btn pt-sc-btn-sm" onClick={jumpToLatest}>
-                    Jump to Latest
-                  </button>
-                ) : null
-              }
-            >
-              <div className="pt-sc-terminal" ref={terminalRef} onScroll={handleLogScroll}>
-                {selectedRun.truncated && (
-                  <div className="pt-sc-terminal-note">Earlier output was truncated.</div>
-                )}
-                {logText ? (
-                  <pre className="pt-sc-terminal-text">{logText}</pre>
-                ) : selectedRun.status === 'running' ? (
-                  <div className="pt-sc-terminal-empty">Waiting for output…</div>
-                ) : (
-                  <div className="pt-sc-terminal-empty">This run produced no output.</div>
+                {activeRun && activeRun.id !== selectedRun.id && (
+                  <div className="pt-sc-panel-foot">
+                    <button type="button" className="pt-sc-btn pt-sc-btn-sm" onClick={onBackToActive}>
+                      Back to Active Run
+                    </button>
+                  </div>
                 )}
               </div>
-            </CollapsibleSection>
+            )}
 
-            {shortcut.runs.length > 0 && (
-              <CollapsibleSection
-                id="sc-run-history"
-                title="History"
-                open={historyOpen}
-                onToggle={() => setHistoryOpen((open) => !open)}
+            {tab === 'output' && (
+              <div
+                className="pt-sc-tab-panel"
+                role="tabpanel"
+                id="sc-log-panel-output"
+                aria-labelledby="sc-log-tab-output"
+              >
+                <div className="pt-sc-terminal" ref={terminalRef} onScroll={handleLogScroll}>
+                  {selectedRun.truncated && (
+                    <div className="pt-sc-terminal-note">Earlier output was truncated.</div>
+                  )}
+                  {logText ? (
+                    <pre className="pt-sc-terminal-text">{logText}</pre>
+                  ) : selectedRun.status === 'running' ? (
+                    <div className="pt-sc-terminal-empty">Waiting for output…</div>
+                  ) : (
+                    <div className="pt-sc-terminal-empty">This run produced no output.</div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {tab === 'history' && shortcut.runs.length > 0 && (
+              <div
+                className="pt-sc-tab-panel"
+                role="tabpanel"
+                id="sc-log-panel-history"
+                aria-labelledby="sc-log-tab-history"
               >
                 <div className="pt-sc-history" role="listbox" aria-label="Run history">
                   {shortcut.runs.map((run) => (
@@ -242,7 +272,7 @@ export function RunLogPanel({
                     </button>
                   ))}
                 </div>
-              </CollapsibleSection>
+              </div>
             )}
           </>
         )}
