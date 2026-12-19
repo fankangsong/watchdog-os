@@ -26,15 +26,11 @@ export interface TerminalConfig {
   wsl: boolean;
 }
 
-/** Runner：远程触发脚本任务配置 */
 /** 登录审计日志配置 */
 export interface AuditConfig {
   enabled: boolean;
   dir: string;
   retentionDays: number;
-  maxEntries: number;
-  bruteThreshold: number;
-  bruteWindowMinutes: number;
   dedupeSec: number;
 }
 
@@ -265,9 +261,6 @@ const cfg: AppConfig = {
     enabled: envBool('LOGIN_LOG_ENABLED', true),
     dir: envStr('LOGIN_LOG_DIR', ''), // 留空 = ~/.watchdog-os/login-log（与 data.json 同目录）
     retentionDays: envClampedInt('LOGIN_LOG_RETENTION_DAYS', 30, 1, 3650),
-    maxEntries: envClampedInt('LOGIN_LOG_MAX_ENTRIES', 20000, 100, 200000), // 单次读取解析上限
-    bruteThreshold: envClampedInt('LOGIN_LOG_BRUTE_THRESHOLD', 5, 2, 100), // 窗口内失败次数 → 疑似暴力破解
-    bruteWindowMinutes: envClampedInt('LOGIN_LOG_BRUTE_WINDOW_MIN', 10, 1, 1440),
     dedupeSec: envClampedInt('LOGIN_LOG_401_DEDUPE_SEC', 60, 0, 3600), // 同 IP + 同路径 401 合并窗口，0 = 关闭去重
   },
 

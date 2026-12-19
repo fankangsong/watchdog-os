@@ -1842,6 +1842,36 @@ EDITOR_TOOL_BUILDS = [
 ]
 
 
+# ---------------------------------------------------------------- 16 档：系统菜单项图标
+# Apple 菜单的 Sign Out：门框 + 向右伸出的箭头（离开会话）。与工具栏字形同一支蓝，
+# 1:1 渲染到 Classicy 的 15px 菜单图标槽位（--menu-item-icon-size = controlSize × 1.25）。
+def build_sign_out():
+    """Sign Out：门框里向右伸出的箭头，读作「走出 / 登出」。"""
+    return _editor_tool_grid([
+        '................',
+        '..NNNNN.........',
+        '..NbbbN.........',
+        '..NbbbN.........',
+        '..NbbbN..NN.....',
+        '..NbbbN..NbbN...',
+        '..NbbbN..NbbbbN.',
+        '..NbbbNbbbbbbbN.',
+        '..NbbbNbbbbbbbN.',
+        '..NbbbN..NbbbbN.',
+        '..NbbbN..NbbN...',
+        '..NbbbN..NN.....',
+        '..NbbbN.........',
+        '..NNNNN.........',
+        '................',
+        '................',
+    ])
+
+
+MENU_ITEM_BUILDS = [
+    (build_sign_out, 'sign-out'),
+]
+
+
 # ---------------------------------------------------------------- SVG 输出
 def merge_rects(g):
     """贪心最大同色矩形合并，返回 [(x, y, w, h, ch)]。"""
@@ -2533,6 +2563,14 @@ if __name__ == '__main__':
         for builder, name in EDITOR_TOOL_BUILDS:
             emit(builder(), name)
         print('editor toolbar icons: %d generated' % len(EDITOR_TOOL_BUILDS))
+        sys.exit(0)
+    # 只重生成系统菜单项图标，不动其它已验收图标
+    if '--menu-icons' in sys.argv:
+        set_size(16)
+        for builder, name in MENU_ITEM_BUILDS:
+            emit(builder(), name)
+            preview(builder(), name)
+        print('menu item icons: %d generated' % len(MENU_ITEM_BUILDS))
         sys.exit(0)
     # 只重生成 Shortcuts 图标，不动其它已验收图标
     if '--shortcuts' in sys.argv:

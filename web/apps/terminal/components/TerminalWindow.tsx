@@ -125,7 +125,8 @@ export function TerminalWindow({
   const nextMatch = useCallback(() => screenRef.current?.findNext(), []);
   const prevMatch = useCallback(() => screenRef.current?.findPrevious(), []);
 
-  // ⌘F / ⌘G / ⇧⌘G 与 Escape；keyboardShortcut 只负责展示，绑定在聚焦窗口上。
+  // ⌘F / ⌘G / ⇧⌘G 与 Escape；菜单项由 Classicy 分发器处理，这里在捕获阶段先一步接管，
+  // 保证只作用于当前聚焦的终端窗口。
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
@@ -162,7 +163,10 @@ export function TerminalWindow({
       {
         id: 'tm-file',
         title: 'File',
-        menuChildren: [newWindowItem],
+        menuChildren: [
+          newWindowItem,
+          { id: 'tm-m-close-window', title: 'Close Window', keyboardShortcut: '⌘W', onClickFunc: () => onCloseWindow(windowId) },
+        ],
       },
       editMenuItem,
       {
@@ -175,7 +179,7 @@ export function TerminalWindow({
         ],
       },
     ],
-    [aboutMenuItem, settingsItem, newWindowItem, editMenuItem, toggleFind, nextMatch, prevMatch, query]
+    [aboutMenuItem, settingsItem, newWindowItem, editMenuItem, toggleFind, nextMatch, prevMatch, query, onCloseWindow, windowId]
   );
 
   const shownLink = backendLink ?? link;

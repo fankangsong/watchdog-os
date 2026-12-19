@@ -770,14 +770,23 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         title: APP_NAME,
         menuChildren: [aboutMenuItem],
       },
+      {
+        id: 'chat-file',
+        title: 'File',
+        menuChildren: [
+          { id: 'chat-m-new', title: 'New Session', keyboardShortcut: '⌘N', onClickFunc: newSession },
+        ],
+      },
       editMenu,
       {
         id: 'chat-view',
         title: 'View',
-        menuChildren: [{ id: 'chat-m-usage', title: 'Dashboard…', onClickFunc: openUsage }],
+        menuChildren: [
+          { id: 'chat-m-usage', title: 'Dashboard…', keyboardShortcut: '⌘D', onClickFunc: openUsage },
+        ],
       },
     ],
-    [aboutMenuItem, editMenu, openUsage]
+    [aboutMenuItem, editMenu, newSession, openUsage]
   );
 
   const sessionOptions = useMemo(

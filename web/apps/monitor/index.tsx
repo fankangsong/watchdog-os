@@ -181,11 +181,19 @@ export function MonitorApp({ onLogout }: { onLogout?: () => void }) {
         menuChildren: [aboutMenuItem, { id: 'spacer' }, quitMenuItem(APP_ID, APP_NAME, ICON)],
       },
       {
+        id: 'monitor-file',
+        title: 'File',
+        menuChildren: [
+          { id: 'monitor-m-refresh', title: 'Refresh', keyboardShortcut: '⌘R', onClickFunc: () => monitorPoll.reload() },
+        ],
+      },
+      {
         id: 'monitor-range',
         title: 'Range',
-        menuChildren: RANGE_DEFS.map((r) => ({
+        menuChildren: RANGE_DEFS.map((r, i) => ({
           id: `monitor-m-range-${r.key}`,
           title: r.label,
+          keyboardShortcut: `⌥${i + 1}`,
           checked: range === r.key,
           onClickFunc: () => setRange(r.key),
         })),
@@ -194,9 +202,10 @@ export function MonitorApp({ onLogout }: { onLogout?: () => void }) {
         id: 'monitor-view',
         title: 'View',
         menuChildren: [
-          ...TABS.map((t) => ({
+          ...TABS.map((t, i) => ({
             id: `monitor-m-tab-${t.key}`,
             title: t.title,
+            keyboardShortcut: `⌘${i + 1}`,
             checked: tab === t.key,
             onClickFunc: () => setTab(t.key),
           })),
@@ -204,6 +213,7 @@ export function MonitorApp({ onLogout }: { onLogout?: () => void }) {
           {
             id: 'monitor-m-mini',
             title: 'Mini Monitor',
+            keyboardShortcut: '⌥⌘M',
             checked: miniOpen,
             onClickFunc: toggleMini,
           },

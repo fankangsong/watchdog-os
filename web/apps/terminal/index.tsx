@@ -163,7 +163,8 @@ export function TerminalApp() {
     [dispatch]
   );
 
-  // ⌘N 新开窗口：仅在 Terminal 位于前台时响应，对任意终端/查找/设置窗生效。
+  // ⌘N 新开窗口：菜单声明由 Classicy 分发器处理；这里在捕获阶段先一步接管，
+  // 仅在 Terminal 位于前台时响应，对任意终端/查找/设置窗生效。
   const appFocused = useAppManager((s) => {
     const apps = s.System.Manager.Applications;
     return apps.focusedAppId === APP_ID || Boolean(apps.apps[APP_ID]?.focused);
@@ -208,7 +209,7 @@ export function TerminalApp() {
   const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
   const editMenuItem = useClassicyEditMenu('tm');
   const settingsItem = useMemo<ClassicyMenuItem>(
-    () => ({ id: 'tm-m-settings', title: 'Settings…', onClickFunc: openSettings }),
+    () => ({ id: 'tm-m-settings', title: 'Settings…', keyboardShortcut: '⌘,', onClickFunc: openSettings }),
     [openSettings]
   );
   const newWindowItem = useMemo<ClassicyMenuItem>(

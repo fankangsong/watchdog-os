@@ -8,6 +8,7 @@ import './ArchiveDialog.css';
 import {
   ClassicyAlert,
   ClassicyButton,
+  ClassicyControlGroup,
   ClassicyForm,
   ClassicyFormButtonRow,
   ClassicyInput,
@@ -252,16 +253,14 @@ export function ArchiveDialog({
         <div className="wd-arch">
           <div className="wd-arch-head">
             <img src={subjectIcon || icon} alt="" className="wd-arch-icon" />
-            <div className="wd-arch-head-text">
-              <div className="wd-arch-title" title={subject}>
-                {subject}
-              </div>
-              <div className="wd-arch-meta">
-                {mode === 'extract'
-                  ? `${fmtBytes(entry?.size || 0)} · ${extractFormat === 'tar.gz' ? 'TAR.GZ archive' : 'ZIP archive'}`
-                  : `Create a ${format === 'zip' ? 'ZIP' : 'TAR.GZ'} archive`}
-              </div>
-            </div>
+            <span className="wd-arch-title" title={subject}>
+              {subject}
+            </span>
+            <span className="wd-arch-meta">
+              {mode === 'extract'
+                ? `${fmtBytes(entry?.size || 0)} · ${extractFormat === 'tar.gz' ? 'TAR.GZ archive' : 'ZIP archive'}`
+                : `Create a ${format === 'zip' ? 'ZIP' : 'TAR.GZ'} archive`}
+            </span>
           </div>
 
           {view === 'form' && mode === 'extract' && (
@@ -272,13 +271,15 @@ export function ArchiveDialog({
                 void submit(false);
               }}
             >
-              <ClassicyInput
-                id={`${winId}-arch-dest`}
-                labelTitle="Extract To"
-                labelPosition="left"
-                prefillValue={dest}
-                onChangeFunc={(e) => setDest(e.target.value)}
-              />
+              <ClassicyControlGroup layout="form" variant="secondary">
+                <ClassicyInput
+                  id={`${winId}-arch-dest`}
+                  labelTitle="Extract To"
+                  labelPosition="left"
+                  prefillValue={dest}
+                  onChangeFunc={(e) => setDest(e.target.value)}
+                />
+              </ClassicyControlGroup>
               <p className="wd-arch-note">
                 A new folder is created next to the archive; if the name is taken, a number is appended.
               </p>
@@ -309,29 +310,31 @@ export function ArchiveDialog({
                 void submit(false);
               }}
             >
-              <ClassicyInput
-                id={`${winId}-arch-name`}
-                labelTitle="Save As"
-                labelPosition="left"
-                prefillValue={name}
-                onChangeFunc={(e) => setName(e.target.value)}
-              />
-              <ClassicyPopUpMenu
-                id={`${winId}-arch-format`}
-                label="Format"
-                labelPosition="left"
-                options={formatOptions}
-                selected={format}
-                disabled={formatOptions.length <= 1}
-                onChangeFunc={(e) => setFormat(e.target.value as ArchiveFormat)}
-              />
-              <ClassicyInput
-                id={`${winId}-arch-destdir`}
-                labelTitle="Where"
-                labelPosition="left"
-                prefillValue={destDir}
-                onChangeFunc={(e) => setDestDir(e.target.value)}
-              />
+              <ClassicyControlGroup layout="form" variant="secondary">
+                <ClassicyInput
+                  id={`${winId}-arch-name`}
+                  labelTitle="Save As"
+                  labelPosition="left"
+                  prefillValue={name}
+                  onChangeFunc={(e) => setName(e.target.value)}
+                />
+                <ClassicyPopUpMenu
+                  id={`${winId}-arch-format`}
+                  label="Format"
+                  labelPosition="left"
+                  options={formatOptions}
+                  selected={format}
+                  disabled={formatOptions.length <= 1}
+                  onChangeFunc={(e) => setFormat(e.target.value as ArchiveFormat)}
+                />
+                <ClassicyInput
+                  id={`${winId}-arch-destdir`}
+                  labelTitle="Where"
+                  labelPosition="left"
+                  prefillValue={destDir}
+                  onChangeFunc={(e) => setDestDir(e.target.value)}
+                />
+              </ClassicyControlGroup>
               <p className="wd-arch-note">
                 Saved as <code>{`${archiveStemOf(name.trim() || 'Archive')}${ext}`}</code> — an existing file is
                 never overwritten (a number is appended instead).

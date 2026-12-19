@@ -385,6 +385,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   // Ctrl/Cmd+S 保存
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // 相同的 ⌘S 已由菜单声明，Classicy 分发器先处理时这里不再重复保存。
+      if (e.defaultPrevented) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void save();
@@ -820,7 +822,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           { id: 'spacer' },
           { id: 'ed-m-restore', title: 'Restore Draft…', onClickFunc: openRecovery },
           { id: 'spacer' },
-          { id: 'ed-m-prefs', title: 'Editor Settings…', onClickFunc: () => setSettingsOpen(true) },
+          { id: 'ed-m-prefs', title: 'Editor Settings…', keyboardShortcut: '⌘,', onClickFunc: () => setSettingsOpen(true) },
         ],
       },
       {
@@ -833,15 +835,15 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           { id: 'spacer' },
           { id: 'ed-m-find', title: 'Find…', keyboardShortcut: '⌘F', onClickFunc: () => findActionsRef.current.open() },
           { id: 'ed-m-find-next', title: 'Find Next', keyboardShortcut: '⌘G', onClickFunc: () => findActionsRef.current.next() },
-          { id: 'ed-m-replace', title: 'Replace…', onClickFunc: () => findActionsRef.current.openReplace() },
+          { id: 'ed-m-replace', title: 'Replace…', keyboardShortcut: '⇧⌘H', onClickFunc: () => findActionsRef.current.openReplace() },
         ],
       },
       {
         id: 'ed-view',
         title: 'View',
         menuChildren: [
-          { id: 'ed-m-wrap', title: 'Word Wrap', checked: prefs.wordWrap, onClickFunc: () => updatePrefs({ wordWrap: !prefs.wordWrap }) },
-          { id: 'ed-m-preview', title: 'Show Preview', checked: prefs.showPreview, onClickFunc: () => updatePrefs({ showPreview: !prefs.showPreview }) },
+          { id: 'ed-m-wrap', title: 'Word Wrap', keyboardShortcut: '⌥⌘W', checked: prefs.wordWrap, onClickFunc: () => updatePrefs({ wordWrap: !prefs.wordWrap }) },
+          { id: 'ed-m-preview', title: 'Show Preview', keyboardShortcut: '⌥⌘P', checked: prefs.showPreview, onClickFunc: () => updatePrefs({ showPreview: !prefs.showPreview }) },
         ],
       },
     ],

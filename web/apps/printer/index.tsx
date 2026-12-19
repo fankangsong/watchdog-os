@@ -137,6 +137,7 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
           {
             id: 'printer-m-refresh',
             title: 'Refresh',
+            keyboardShortcut: '⌘R',
             onClickFunc: refresh,
           },
         ],

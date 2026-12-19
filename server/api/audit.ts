@@ -1,17 +1,14 @@
 /**
  * 登录审计日志：记录与登录相关的操作（登录成功 / 失败、登出、
- * 受保护接口 401 未授权访问），按本地日期分文件落盘为 JSONL，并支持按范围读取、
- * 聚合统计与 CSV 导出。
+ * 受保护接口 401 未授权访问），按本地日期分文件落盘为 JSONL。
  *
  * 设计要点（为什么这么写）：
  *  - 写入与认证解耦：所有 log* 调用都是 fire-and-forget，落盘失败只 [warn] 一次，
  *    绝不能因为「日志写不了」把登录流程搞挂（与 ttyd 后台模块同一条原则）。
  *  - 401 去重：前端页面级共享轮询（monitorPoll / printerPoll）在会话失效后
  *    会每 5s 持续 401，逐条落盘会瞬间打爆磁盘、淹没真实撞库信号。策略：同 IP + 同路径
- *    在 LOGIN_LOG_401_DEDUPE_SEC 窗口内合并为一条（count 记次数），窗口结束 / 读取前 /
+ *    在 LOGIN_LOG_401_DEDUPE_SEC 窗口内合并为一条（count 记次数），窗口结束 /
  *    进程退出前落盘。登录失败**不合并**——每次尝试都是独立事实。
- *  - 读取守卫：单日文件只读尾部 8MB、总解析条数上限 LOGIN_LOG_MAX_ENTRIES，
- *    防异常大日志撑爆内存；命中上限返回 truncated。
  *  - 脱敏：只记录请求元信息，绝不记录密码、Cookie、Authorization 等凭据。
  */
 'use strict';
@@ -20,14 +17,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cfg } from '../config';
-import { send } from '../lib/http';
 import { DATA_DIR } from '../lib/userdata';
-import type { Req, Res, JsonObject } from '../types';
+import type { Req } from '../types';
 
 /** 事件类型 */
 export type AuditEventType = 'login' | 'logout' | 'unauthorized';
 
-/** 落盘 / 读取后的单条审计事件 */
+/** 落盘的单条审计事件 */
 export interface AuditEntry {
   t: number;
   type: AuditEventType;
@@ -52,21 +48,6 @@ export interface LoginAuditInput {
   durationMs?: number;
 }
 
-/** logUnauthorized 入参（当前不使用额外字段；保留形状便于扩展） */
-export interface UnauthorizedAuditInput {
-  reason?: string;
-  status?: number;
-}
-
-/** 解析后的查询参数 */
-export interface AuditQuery {
-  days: number;
-  limit: number;
-  type: string;
-  ok: string;
-  ip: string;
-}
-
 /** 401 合并槽 */
 interface Pending401 {
   entry: AuditEntry;
@@ -75,18 +56,7 @@ interface Pending401 {
   timer: NodeJS.Timeout | null;
 }
 
-/** 聚合统计中的来源项 */
-interface SourceStat {
-  ip: string;
-  total: number;
-  failures: number;
-  firstSeen: number;
-  lastSeen: number;
-}
-
 const FILE_RE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
-const TAIL_BYTES = 8 * 1024 * 1024; // 单日文件读取上限（只取尾部）
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /* ---------------- 路径与日期 ---------------- */
 
@@ -121,15 +91,17 @@ function shiftDay(offset: number): string {
 
 let writeChain: Promise<unknown> = Promise.resolve(); // 串行队列：并发 append 不交叉
 let writeWarned = false; // 只在首次失败时打印，避免刷屏
-let writeError = ''; // 最近一次写入失败原因（GET 时回传，面板可展示）
 let lastCleanupDay = ''; // 每天最多清理一次过期文件
 
 /** 记录写入失败：不抛错（调用方是鉴权路径，绝不能因此中断登录） */
 function warnWrite(err: unknown): void {
-  writeError = String((err as Error | null)?.message || err || 'unknown');
   if (writeWarned) return;
   writeWarned = true;
-  console.warn('[warn] 登录审计日志写入失败（不影响登录流程）:', writeError, `dir=${auditDir()}`);
+  console.warn(
+    '[warn] 登录审计日志写入失败（不影响登录流程）:',
+    String((err as Error | null)?.message || err || 'unknown'),
+    `dir=${auditDir()}`
+  );
 }
 
 /** 删除超过保留期的日文件；任何失败都只影响清理本身 */
@@ -172,9 +144,6 @@ function append(entry: AuditEntry): Promise<unknown> {
   const line = JSON.stringify(entry) + '\n';
   writeChain = writeChain
     .then(() => fs.promises.appendFile(file, line, { mode: 0o600 }))
-    .then(() => {
-      writeError = '';
-    })
     .catch(warnWrite);
   maybeCleanup(dayKey(Date.now()));
   return writeChain;
@@ -199,7 +168,7 @@ function cleanText(v: unknown, max: number): string {
     .slice(0, max);
 }
 
-/** 去掉 IPv4-mapped IPv6 前缀，保证同一客户端在分析里归并为同一来源 */
+/** 去掉 IPv4-mapped IPv6 前缀，排障时同一客户端记为同一来源 */
 function normalizeIp(v: unknown): string {
   const s = String(v || '').trim();
   return s.startsWith('::ffff:') ? s.slice(7) : s;
@@ -207,7 +176,7 @@ function normalizeIp(v: unknown): string {
 
 /**
  * 客户端来源：反代部署下真实客户端在 X-Forwarded-For 首段，直连地址另存 remoteIp。
- * 两条都保留，分析口径以 ip（首段优先）为准，排障时可回溯。
+ * 两条都保留，以 ip（首段优先）为客户端地址，排障时可回溯。
  */
 function clientInfo(req: Req): { ip: string; remoteIp: string; xff: string } {
   const rawXff = req.headers && req.headers['x-forwarded-for'];
@@ -300,7 +269,7 @@ function logUnauthorized(req: Req): void {
 
 /**
  * 落盘所有待合并的 401 计数。
- * sync=true 用于进程退出（异步队列来不及跑完）；读取前也应调用，避免面板看不到最新探测。
+ * sync=true 用于进程退出（异步队列来不及跑完）。
  */
 function flushPending(sync?: boolean): void {
   for (const key of [...pending401.keys()]) flushKey(key, !!sync);
@@ -317,334 +286,6 @@ function startAudit(): void {
   }
   cleanupRetention();
   console.log(`[audit] 登录审计日志已启用：${auditDir()}（保留 ${cfg.audit.retentionDays} 天）`);
-}
-
-/* ---------------- 读取 ---------------- */
-
-/** 目录下的日文件名（升序；不存在/不可读返回空） */
-function listLogFiles(dir: string): string[] {
-  let names: string[] = [];
-  try {
-    names = fs.readdirSync(dir);
-  } catch {
-    return [];
-  }
-  return names
-    .map((n) => {
-      const m = FILE_RE.exec(n);
-      return m ? m[1] : null;
-    })
-    .filter((v): v is string => !!v)
-    .sort();
-}
-
-/** 读文件：超过上限时只取尾部，并丢弃被截断的首行 */
-function readFileTail(file: string): string {
-  let st: fs.Stats | null = null;
-  try {
-    st = fs.statSync(file);
-  } catch {
-    return '';
-  }
-  if (st.size <= TAIL_BYTES) {
-    try {
-      return fs.readFileSync(file, 'utf8');
-    } catch {
-      return '';
-    }
-  }
-  let fd: number | null = null;
-  try {
-    fd = fs.openSync(file, 'r');
-    const buf = Buffer.alloc(TAIL_BYTES);
-    fs.readSync(fd, buf, 0, TAIL_BYTES, st.size - TAIL_BYTES);
-    const txt = buf.toString('utf8');
-    const nl = txt.indexOf('\n');
-    return nl >= 0 ? txt.slice(nl + 1) : txt;
-  } catch {
-    return '';
-  } finally {
-    if (fd != null) {
-      try {
-        fs.closeSync(fd);
-      } catch {
-        /* 已关闭 */
-      }
-    }
-  }
-}
-
-/** 单行 → 事件对象（宽松容错：坏行 / 缺字段一律丢弃或取默认值，不抛错） */
-function parseLine(line: string): AuditEntry | null {
-  if (!line) return null;
-  let o: JsonObject | null = null;
-  try {
-    o = JSON.parse(line) as JsonObject;
-  } catch {
-    return null;
-  }
-  if (!o || typeof o !== 'object') return null;
-  const t = Number(o.t);
-  if (!Number.isFinite(t) || t <= 0) return null;
-  const count = Number(o.count);
-  const status = Number(o.status);
-  const durationMs = Number(o.durationMs);
-  return {
-    t,
-    type: o.type === 'logout' || o.type === 'unauthorized' ? o.type : 'login',
-    ok: o.ok === true,
-    reason: typeof o.reason === 'string' ? o.reason : '',
-    ip: typeof o.ip === 'string' ? o.ip : '',
-    remoteIp: typeof o.remoteIp === 'string' ? o.remoteIp : '',
-    ua: typeof o.ua === 'string' ? o.ua : '',
-    path: typeof o.path === 'string' ? o.path : '',
-    status: Number.isFinite(status) ? status : 0,
-    durationMs: Number.isFinite(durationMs) ? durationMs : undefined,
-    count: Number.isFinite(count) && count > 0 ? count : 1,
-    lastSeen: Number.isFinite(Number(o.lastSeen)) ? Number(o.lastSeen) : t,
-  };
-}
-
-/**
- * 按天范围读取原始事件（结果按时间倒序）。
- * days<=0 表示「全部保留期」；从最新文件往前读，命中条数上限时保留的必然是最新数据。
- */
-function readEntries(days: number, maxEntries: number): { entries: AuditEntry[]; truncated: boolean } {
-  const dir = auditDir();
-  const cutoff = days > 0 ? shiftDay(-(days - 1)) : '';
-  const files = listLogFiles(dir)
-    .filter((d) => !cutoff || d >= cutoff)
-    .reverse();
-  const entries: AuditEntry[] = [];
-  let truncated = false;
-  for (const day of files) {
-    const txt = readFileTail(path.join(dir, day + '.jsonl'));
-    if (!txt) continue;
-    for (const line of txt.split('\n')) {
-      const e = parseLine(line);
-      if (!e) continue;
-      entries.push(e);
-      if (entries.length >= maxEntries) {
-        truncated = true;
-        break;
-      }
-    }
-    if (truncated) break;
-  }
-  entries.sort((a, b) => b.t - a.t);
-  return { entries, truncated };
-}
-
-/* ---------------- 过滤与统计 ---------------- */
-
-function filterEntries(entries: AuditEntry[], { type, ok, ip }: AuditQuery): AuditEntry[] {
-  const ipq = String(ip || '').trim().toLowerCase();
-  return entries.filter((e) => {
-    if (type && type !== 'all' && e.type !== type) return false;
-    if (ok === 'success' && !e.ok) return false;
-    if (ok === 'failure' && e.ok) return false;
-    if (ipq && !e.ip.toLowerCase().includes(ipq) && !e.remoteIp.toLowerCase().includes(ipq)) return false;
-    return true;
-  });
-}
-
-/**
- * 疑似暴力破解：同一 IP 的登录失败在滑动窗口内达到 threshold 次。
- * 取该 IP 命中次数最多的那个窗口作为代表（比「最近一个窗口」更能说明攻击强度）。
- */
-function detectBruteForce(entries: AuditEntry[], threshold: number, windowMs: number): Array<{ ip: string; count: number; firstSeen: number; lastSeen: number }> {
-  const byIp = new Map<string, number[]>();
-  for (const e of entries) {
-    if (e.type !== 'login' || e.ok || !e.ip) continue;
-    const arr = byIp.get(e.ip) || [];
-    arr.push(e.t);
-    byIp.set(e.ip, arr);
-  }
-  const out: Array<{ ip: string; count: number; firstSeen: number; lastSeen: number }> = [];
-  for (const [ip, arr] of byIp) {
-    arr.sort((a, b) => a - b);
-    let best = 0;
-    let bestStart = 0;
-    let bestEnd = 0;
-    let i = 0;
-    for (let j = 0; j < arr.length; j += 1) {
-      while (arr[j] - arr[i] > windowMs) i += 1;
-      const n = j - i + 1;
-      if (n > best) {
-        best = n;
-        bestStart = arr[i];
-        bestEnd = arr[j];
-      }
-    }
-    if (best >= threshold) out.push({ ip, count: best, firstSeen: bestStart, lastSeen: bestEnd });
-  }
-  return out.sort((a, b) => b.count - a.count).slice(0, 10);
-}
-
-/** 聚合统计（一次遍历；count 为 401 合并次数，登录事件恒为 1） */
-function buildStats(entries: AuditEntry[], { threshold, windowMs }: { threshold: number; windowMs: number }) {
-  const byDay = new Map<string, { success: number; failures: number }>();
-  const byHour = Array.from({ length: 24 }, () => ({ success: 0, failures: 0 }));
-  const sources = new Map<string, SourceStat>();
-  let success = 0;
-  let failures = 0;
-  let unauthorized = 0;
-
-  for (const e of entries) {
-    const n = e.count || 1;
-    const field = e.ok ? 'success' : 'failures';
-    if (e.type === 'unauthorized') unauthorized += n;
-    if (e.ok) success += n;
-    else failures += n;
-
-    const day = dayKey(e.t);
-    const d = byDay.get(day) || { success: 0, failures: 0 };
-    d[field] += n;
-    byDay.set(day, d);
-
-    byHour[new Date(e.t).getHours()][field] += n;
-
-    const key = e.ip || 'unknown';
-    const s = sources.get(key) || { ip: key, total: 0, failures: 0, firstSeen: e.t, lastSeen: e.t };
-    s.total += n;
-    if (!e.ok) s.failures += n;
-    s.firstSeen = Math.min(s.firstSeen, e.t);
-    s.lastSeen = Math.max(s.lastSeen, e.lastSeen || e.t);
-    sources.set(key, s);
-  }
-
-  const total = success + failures;
-  const sourceList = [...sources.values()].sort((a, b) => b.total - a.total);
-  const now = Date.now();
-
-  return {
-    total,
-    success,
-    failures,
-    failureRate: total ? Math.round((failures / total) * 1000) / 10 : 0,
-    unauthorized,
-    sources: sourceList.length,
-    byDay: [...byDay.entries()]
-      .sort((a, b) => (a[0] < b[0] ? -1 : 1))
-      .map(([day, v]) => ({ day, success: v.success, failures: v.failures })),
-    byHour: byHour.map((v, hour) => ({ hour, success: v.success, failures: v.failures })),
-    topSources: sourceList.slice(0, 10),
-    recentFailures: entries.filter((e) => !e.ok).slice(0, 20),
-    anomalies: {
-      bruteForce: detectBruteForce(entries, threshold, windowMs),
-      // 陌生来源：在所选范围内首次出现于最近 24 小时（范围外的历史不参与，口径见文档）
-      newSources: sourceList
-        .filter((s) => s.firstSeen >= now - DAY_MS)
-        .sort((a, b) => b.firstSeen - a.firstSeen)
-        .slice(0, 10)
-        .map((s) => ({ ip: s.ip, firstSeen: s.firstSeen })),
-    },
-  };
-}
-
-/* ---------------- 路由 ---------------- */
-
-const TYPES = ['all', 'login', 'logout', 'unauthorized'];
-const RESULTS = ['all', 'success', 'failure'];
-
-/** 解析查询参数（客户端输入一律收敛，不参与任何文件路径拼接） */
-function parseQuery(url: URL): AuditQuery {
-  const q = url.searchParams;
-  const daysRaw = q.get('days');
-  let days: number;
-  if (daysRaw == null || daysRaw === '') days = 7;
-  else {
-    const n = parseInt(daysRaw, 10);
-    days = Number.isFinite(n) && n > 0 ? Math.min(n, cfg.audit.retentionDays) : 0;
-  }
-  let limit = parseInt(q.get('limit') || '200', 10);
-  if (!Number.isFinite(limit) || limit < 1) limit = 200;
-  limit = Math.min(limit, 2000);
-  const type = TYPES.includes(q.get('type') || '') ? q.get('type') : 'all';
-  const ok = RESULTS.includes(q.get('ok') || '') ? q.get('ok') : 'all';
-  return { days, limit, type: type as string, ok: ok as string, ip: cleanText(q.get('ip') || '', 64) };
-}
-
-/** 读取 + 过滤（读取前先 flush 未合并的 401 计数） */
-function collect(params: AuditQuery): { entries: AuditEntry[]; truncated: boolean } {
-  flushPending(false);
-  const { entries, truncated } = readEntries(params.days, cfg.audit.maxEntries);
-  return { entries: filterEntries(entries, params), truncated };
-}
-
-function buildPayload(params: AuditQuery) {
-  const { entries, truncated } = collect(params);
-  const stats = buildStats(entries, {
-    threshold: cfg.audit.bruteThreshold,
-    windowMs: cfg.audit.bruteWindowMinutes * 60000,
-  });
-  return {
-    enabled: true,
-    error: writeError || undefined,
-    entries: entries.slice(0, params.limit),
-    stats,
-    meta: {
-      retentionDays: cfg.audit.retentionDays,
-      days: params.days,
-      limit: params.limit,
-      truncated,
-      dir: auditDir(),
-      generatedAt: Date.now(),
-      // 判定参数随响应下发：前端异常条目文案要写清「多少次 / 多长时间内」，避免文案与配置脱节
-      bruteWindowMinutes: cfg.audit.bruteWindowMinutes,
-      bruteThreshold: cfg.audit.bruteThreshold,
-    },
-  };
-}
-
-/** CSV 单元格：转义逗号/引号/换行，并对 = + - @ 开头加 ' 前缀（防 Excel 公式注入） */
-function csvCell(v: unknown): string {
-  let s = v == null ? '' : String(v);
-  s = s.replace(/\r?\n/g, ' ');
-  if (/^[=+\-@\t]/.test(s)) s = `'${s}`;
-  if (/[",]/.test(s)) s = `"${s.replace(/"/g, '""')}"`;
-  return s;
-}
-
-function fmtTime(ms: number): string {
-  const d = new Date(ms);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return (
-    `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +
-    `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-  );
-}
-
-/** 导出当前筛选的全部结果（不受 limit 影响），带 BOM 便于 Excel 正确识别中文 */
-function buildCsv(params: AuditQuery): string {
-  const { entries } = collect(params);
-  const head = [
-    'Time',
-    'Event',
-    'Result',
-    'Reason',
-    'Source IP',
-    'Remote IP',
-    'Path',
-    'Status',
-    'Duration (ms)',
-    'Count',
-    'Client',
-  ];
-  const rows = entries.map((e) => [
-    fmtTime(e.t),
-    e.type,
-    e.ok ? 'success' : 'failure',
-    e.reason,
-    e.ip,
-    e.remoteIp,
-    e.path,
-    e.status,
-    e.durationMs == null ? '' : e.durationMs,
-    e.count || 1,
-    e.ua,
-  ]);
-  return `\uFEFF${[head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
 export { startAudit, flushPending, logLogin, logLogout, logUnauthorized, auditDir };

@@ -70,7 +70,7 @@ $env:PASSWORD='<访问密码>'; node test/test-basepath.js    # basePath 子路�
 | 采样     | `DISK_MOUNTS`(JSON 数组) / `COLLECT_INTERVAL` / `DOCKER_INTERVAL` / `PROCESS_INTERVAL` / `PROCESS_TOP_N`                       | `[]` / `2000` / `5000` / `10000` / `50`                                          |
 | 会话     | `JWT_EXPIRES_IN`（收敛到 `300~2592000`）/ `REMEMBER_EXPIRES_IN`（同上范围，勾选记住密码时生效）/ `COOKIE_SECURE`（`auto`/`always`/`never`）/ `PUBLIC_ORIGIN`（逗号分隔，留空=仅同源） | `86400` / `604800`（7 天）/ `auto` / 空                  |
 | 登录名   | `LOGIN_USERNAME`（可选；**代码无内置默认用户名**，留空 = 不启用用户名校验、只凭密码登录；配置后登录名必须精确匹配）                                                                  | 空（纯密码模式）                                                                |
-| 登录审计 | `LOGIN_LOG_ENABLED` / `LOGIN_LOG_DIR` / `LOGIN_LOG_RETENTION_DAYS` / `LOGIN_LOG_MAX_ENTRIES` / `LOGIN_LOG_BRUTE_THRESHOLD` / `LOGIN_LOG_BRUTE_WINDOW_MIN` / `LOGIN_LOG_401_DEDUPE_SEC` | `true` / 空（= `~/.watchdog-os/login-log`）/ `30` / `20000` / `5` / `10` / `60` |
+| 登录审计 | `LOGIN_LOG_ENABLED` / `LOGIN_LOG_DIR` / `LOGIN_LOG_RETENTION_DAYS` / `LOGIN_LOG_401_DEDUPE_SEC` | `true` / 空（= `~/.watchdog-os/login-log`）/ `30` / `60` |
 | 草稿     | `DRAFT_DIR` / `DRAFT_MAX_ENTRIES`（收敛到 1~500）/ `DRAFT_RETENTION_DAYS`（收敛到 1~3650）                                      | 空（= `~/.watchdog-os/drafts`）/ `50` / `30`                                     |
 | 文件管理 | `FS_ROOTS`（`path.delimiter` 分隔；**与 `DISK_MOUNTS` 语义不同**：前者是文件管理器权限白名单，后者是监控采样目标）             | 按平台默认                                                                       |
 | 网络挂载 | `MOUNTS_DIR`（留空 = `~/.watchdog-os/mounts`，自动并入 `FS_ROOTS`）/ `MOUNTS_AUTO_MOUNT` / `MOUNTS_TIMEOUT_MS`（仅 Linux；需 cifs-utils + davfs2 + sudoers，见 `docs/NETWORK_MOUNTS.md`） | 空 / `true` / `30000`                                                            |
@@ -91,7 +91,7 @@ $env:PASSWORD='<访问密码>'; node test/test-basepath.js    # basePath 子路�
 
 
 
-登录审计日志：`server/api/audit.ts` 把登录成功/失败、登出、受保护接口 401 按**本地日期**分文件写 `~/.watchdog-os/login-log/YYYY-MM-DD.jsonl`，保留 `LOGIN_LOG_RETENTION_DAYS` 天（启动时 + 跨天首次写入时清理）。三条硬约束：① 只记请求元信息，**绝不记录密码 / 哈希 / Cookie / Authorization**；② 写入 fire-and-forget，落盘失败只 `[warn]`，不得影响登录结果；③ 同 IP + 同路径 401 在 `LOGIN_LOG_401_DEDUPE_SEC` 窗口内合并为一条（登录失败不合并），否则前端页面级轮询在会话失效后会把日志刷爆并淹没真实撞墙信号。前端审计查看应用已移除；审计写入与清理仍在，读取接口 `/api/audit/*` 已移除。完整字段、统计口径与异常判定见 `docs/login-audit-log.md`。
+登录审计日志：`server/api/audit.ts` 把登录成功/失败、登出、受保护接口 401 按**本地日期**分文件写 `~/.watchdog-os/login-log/YYYY-MM-DD.jsonl`，保留 `LOGIN_LOG_RETENTION_DAYS` 天（启动时 + 跨天首次写入时清理）。三条硬约束：① 只记请求元信息，**绝不记录密码 / 哈希 / Cookie / Authorization**；② 写入 fire-and-forget，落盘失败只 `[warn]`，不得影响登录结果；③ 同 IP + 同路径 401 在 `LOGIN_LOG_401_DEDUPE_SEC` 窗口内合并为一条（登录失败不合并），否则前端页面级轮询在会话失效后会把日志刷爆并淹没真实撞墙信号。前端审计查看应用已移除；审计写入与清理仍在，读取接口 `/api/audit/*` 已移除。完整字段与写入约定见 `docs/login-audit-log.md`。
 
 
 ## 会话鉴权安全约定

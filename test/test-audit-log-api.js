@@ -49,7 +49,6 @@ function startServer() {
       LOGIN_LOG_DIR: LOG_DIR,
       LOGIN_LOG_RETENTION_DAYS: '3',
       LOGIN_LOG_401_DEDUPE_SEC: String(DEDUPE_SEC),
-      LOGIN_LOG_BRUTE_WINDOW_MIN: '10',
     },
     stdio: ['ignore', 'ignore', 'inherit'],
   });

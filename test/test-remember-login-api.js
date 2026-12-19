@@ -47,7 +47,6 @@ function startServer() {
       LOGIN_LOG_ENABLED: 'true',
       LOGIN_LOG_DIR: LOG_DIR,
       LOGIN_LOG_401_DEDUPE_SEC: '0',
-      LOGIN_LOG_BRUTE_THRESHOLD: '100',
     },
     stdio: ['ignore', 'ignore', 'inherit'],
   });

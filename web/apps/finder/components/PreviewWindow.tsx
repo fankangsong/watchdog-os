@@ -219,8 +219,8 @@ export function PreviewWindow({
   }, []);
 
   // 缩放快捷键：与 View 菜单声明一致（⌘+ / ⌘− / ⌘0 / ⌘9）。
-  // classicy 的 keyboardShortcut 仅作展示，这里在「焦点在图片预览区」时补齐真实绑定，
-  // 避免多个预览窗口同时响应
+  // 菜单项由 Classicy 分发器处理；这里在「焦点在图片预览区」时先一步接管并 preventDefault，
+  // 使分发器跳过，避免多个预览窗口同时响应。
   const onImageKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLDivElement>) => {
       if (!isImage) return; // 文本 / Markdown / PDF 预览不接管缩放键
@@ -260,14 +260,15 @@ export function PreviewWindow({
           {
             id: 'fm-pv-m-edit',
             title: 'Open with Editor',
+            keyboardShortcut: '⌘E',
             // 仅文本/Markdown 可编辑：不可用时保留菜单项置灰而非隐藏
             disabled: !canEdit,
             onClickFunc: () => onEdit(entry),
           },
-          { id: 'fm-pv-m-download', title: 'Download', onClickFunc: onDownload },
+          { id: 'fm-pv-m-download', title: 'Download', keyboardShortcut: '⌘D', onClickFunc: onDownload },
           { id: 'spacer' },
-          { id: 'fm-pv-m-print', title: 'Print…', onClickFunc: () => onPrint(entry) },
-          { id: 'fm-pv-m-close', title: 'Close Window', onClickFunc: onClose },
+          { id: 'fm-pv-m-print', title: 'Print…', keyboardShortcut: '⌘P', onClickFunc: () => onPrint(entry) },
+          { id: 'fm-pv-m-close', title: 'Close Window', keyboardShortcut: '⌘W', onClickFunc: onClose },
         ],
       },
       {

@@ -8,6 +8,7 @@ import {
 } from '@classicy/classicy';
 import type { ClassicyStore } from '@classicy/classicy';
 import watchdogLogo from '../assets/icons/watchdog-logo.svg?no-inline';
+import signOutIcon from '../assets/icons/sign-out.svg?no-inline';
 import { logout } from '../api';
 import { HostFsLazyLoader } from '../common/bridges/hostFsAdapter';
 import { MonitorApp } from '../apps/monitor';
@@ -45,6 +46,9 @@ type AppleMenuStoreApi = {
 // 函数无法序列化；刷新后残留的空壳项点击没有任何处理函数（表现为「点 Sign Out 没反应」）。
 function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
   const setAppleMenuState = useAppManager as unknown as AppleMenuStoreApi;
+  // Classicy 的 ClassicyDesktopAppMenuAdd 用 push 追加应用项，晚于本组件注册的应用
+  // 会把 Sign Out 挤离末位；订阅菜单本身，变化后重新把 Sign Out 收口到最后。
+  const systemMenu = useAppManager((s) => s.System.Manager.Desktop.systemMenu);
 
   const handleLogout = useCallback(async () => {
     try {
@@ -62,9 +66,27 @@ function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
       // ⚠️ 这里**不能**写成「已存在同 id 项就跳过」：classicy 会把 systemMenu 持久化进
       // localStorage（classicyDesktopState），而函数无法被 JSON 序列化——刷新后残留项只剩
       // { id, title }，点击没有任何处理函数（表现为「点 Sign Out 没反应」）。
-      // 因此每次挂载都先剔除旧项（连同尾部的分隔线），再用带 onClickFunc 的新项重建。
+      // 因此每次挂载都先剔除旧项（连同尾部的分隔线），再用带 onClickFunc 的新项重建，
+      // 并始终追加在末尾（分隔线之后）；菜单被应用追加项改动后会再次收口。
       const cleaned = menu.filter((i) => i.id !== APPLE_MENU_LOGOUT_ID);
       while (cleaned.length > 0 && cleaned[cleaned.length - 1].id === 'spacer') cleaned.pop();
+      const next = [
+        ...cleaned,
+        { id: 'spacer' },
+        {
+          id: APPLE_MENU_LOGOUT_ID,
+          title: 'Sign Out',
+          icon: signOutIcon,
+          keyboardShortcut: '⇧⌘Q',
+          onClickFunc: handleLogout,
+        },
+      ];
+      const unchanged =
+        menu.length === next.length &&
+        menu.every((item, i) => item.id === next[i].id) &&
+        menu[menu.length - 1]?.onClickFunc === handleLogout &&
+        menu[menu.length - 1]?.keyboardShortcut === '⇧⌘Q';
+      if (unchanged) return s;
       return {
         System: {
           ...s.System,
@@ -72,17 +94,13 @@ function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
             ...s.System.Manager,
             Desktop: {
               ...s.System.Manager.Desktop,
-              systemMenu: [
-                ...cleaned,
-                { id: 'spacer' },
-                { id: APPLE_MENU_LOGOUT_ID, title: 'Sign Out', onClickFunc: handleLogout },
-              ],
+              systemMenu: next,
             },
           },
         },
       };
     });
-  }, [setAppleMenuState, handleLogout]);
+  }, [setAppleMenuState, handleLogout, systemMenu]);
 
   return null;
 }

@@ -6,6 +6,7 @@ export function quitMenuItem(appId: string, appName: string, icon: string): Clas
   return {
     id: `${appId}-m-quit`,
     title: 'Quit',
+    keyboardShortcut: '⌥Q',
     event: 'ClassicyAppClose',
     eventData: { app: { id: appId, title: appName, icon } },
   };

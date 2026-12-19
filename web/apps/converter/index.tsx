@@ -184,10 +184,13 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
 
   const canConvert = !!picked && picked.type === 'file' && isHeicName(picked.name);
 
-  // 快捷键真实绑定：classicy 的 keyboardShortcut 仅作展示、不自动生效。
-  // ⌘O 选文件 / ⌘E 转换；焦点在输入框时放行，不劫持打字。
+  // ⌘O 选文件 / ⌘E 转换的兜底绑定：菜单声明由 Classicy 分发器处理，
+  // 这里仅在分发器未接管时补位；焦点在输入框时放行，不劫持打字。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // 菜单里已声明同名快捷键时，Classicy 的 document 分发器先处理并 preventDefault，
+      // 这里跳过，避免一次按键触发两次动作。
+      if (e.defaultPrevented) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
       const mod = e.metaKey || e.ctrlKey;
@@ -237,7 +240,7 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
             onClickFunc: () => runConvertRef.current?.(false),
           },
           { id: 'spacer' },
-          { id: 'cv-m-close', title: 'Close Window', onClickFunc: closeWindow },
+          { id: 'cv-m-close', title: 'Close Window', keyboardShortcut: '⌘W', onClickFunc: closeWindow },
         ],
       },
     ],

@@ -304,16 +304,18 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
         id: 'shortcuts-file',
         title: 'File',
         menuChildren: [
-          { id: 'sc-m-new', title: 'New Shortcut…', onClickFunc: () => setForm({ mode: 'create' }) },
+          { id: 'sc-m-new', title: 'New Shortcut…', keyboardShortcut: '⌘N', onClickFunc: () => setForm({ mode: 'create' }) },
           {
             id: 'sc-m-edit',
             title: 'Edit Shortcut…',
+            keyboardShortcut: '⌘E',
             disabled: !selectedShortcut || selectedShortcut.activeRun != null,
             onClickFunc: () => selectedShortcut && setForm({ mode: 'edit', shortcut: selectedShortcut }),
           },
           {
             id: 'sc-m-delete',
             title: 'Delete Shortcut…',
+            keyboardShortcut: '⌘⌫',
             disabled: !selectedShortcut || selectedShortcut.activeRun != null,
             onClickFunc: () => selectedShortcut && setPendingDelete(selectedShortcut),
           },
@@ -321,12 +323,14 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
           {
             id: 'sc-m-run',
             title: 'Run Shortcut',
+            keyboardShortcut: '⌘R',
             disabled: !selectedShortcut || selectedShortcut.activeRun != null,
             onClickFunc: () => selectedShortcut && void startRun(selectedShortcut),
           },
           {
             id: 'sc-m-stop',
             title: 'Stop Shortcut',
+            keyboardShortcut: '⌘.',
             disabled: !selectedShortcut?.activeRun,
             onClickFunc: () => selectedShortcut && void stopRun(selectedShortcut),
           },
@@ -337,10 +341,10 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
         id: 'shortcuts-view',
         title: 'View',
         menuChildren: [
-          { id: 'sc-m-refresh', title: 'Refresh', checked: false, onClickFunc: () => { void refresh(); refreshNotice(); } },
+          { id: 'sc-m-refresh', title: 'Refresh', keyboardShortcut: '⇧⌘R', checked: false, onClickFunc: () => { void refresh(); refreshNotice(); } },
           { id: 'spacer' },
-          { id: 'sc-m-side', title: 'Show Library', checked: sideOpen, onClickFunc: toggleSide },
-          { id: 'sc-m-log', title: 'Show Run Log', checked: logOpen, onClickFunc: toggleLog },
+          { id: 'sc-m-side', title: 'Show Library', keyboardShortcut: '⌘L', checked: sideOpen, onClickFunc: toggleSide },
+          { id: 'sc-m-log', title: 'Show Run Log', keyboardShortcut: '⌥⌘L', checked: logOpen, onClickFunc: toggleLog },
         ],
       },
     ],

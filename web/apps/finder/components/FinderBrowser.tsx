@@ -714,10 +714,11 @@ export function FinderBrowser({
     navigate(parentPath(current), false);
   }, [navigate, current]);
 
-  // Go 菜单快捷键真实绑定：classicy 的 keyboardShortcut 仅作展示、不自动生效，
-  // 这里按菜单声明补齐行为（⌘[ 后退 / ⌘↑ 上一级）。焦点在输入框/编辑器时放行，不劫持打字。
+  // Go 菜单快捷键兜底：菜单已声明 ⌘[ / ⌘↑，由 Classicy 分发器优先触发；
+  // 这里仅在分发器未处理时兜底（如焦点不在任何 app 的菜单作用域）。输入框内放行。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
@@ -733,12 +734,13 @@ export function FinderBrowser({
     return () => window.removeEventListener('keydown', onKey);
   }, [goBack, goUp]);
 
-  // 文件编辑类快捷键真实绑定：classicy 的 keyboardShortcut 仅作展示、不自动生效，
-  // 这里按菜单声明补齐行为（⌘C 复制 / ⌘X 剪切 / ⌘V 粘贴 / ⌘A 全选 / ⌘⌫ 或 Delete 删除）。
+  // 文件编辑类快捷键兜底：菜单已声明 ⌘C/⌘X/⌘V/⌘A/⌘⌫，由 Classicy 分发器优先触发；
+  // 这里处理未声明的 Delete 键，并在分发器未处理时兜底。
   // 普通 Backspace 不绑定（Windows 用户预期它是“向上”，macOS Finder 亦不用它删除）。
   // 焦点在输入框/编辑器（对话框、CodeMirror）时放行，不劫持打字。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
@@ -1223,6 +1225,7 @@ export function FinderBrowser({
       {
         id: 'fm-m-fav-open',
         title: showFavs ? 'Hide Favorites Sidebar' : 'Show Favorites Sidebar',
+        keyboardShortcut: '⌥⌘S',
         // 侧栏仅在主窗口渲染；次窗口保留菜单项置灰（保留项不隐藏）
         disabled: !isMain,
         onClickFunc: () => setShowFavoritesSidebar(!showFavs),
@@ -1268,14 +1271,16 @@ export function FinderBrowser({
           {
             id: 'fm-m-newdir',
             title: 'New Folder…',
+            keyboardShortcut: '⇧⌘N',
             // 无当前目录时不可执行（对齐右键菜单语义）：保留菜单项置灰而非隐藏
             disabled: !current,
             onClickFunc: openNewFolderDialog,
           },
-          { id: 'fm-m-newfile', title: 'New Text File…', disabled: !current, onClickFunc: openNewFileDialog },
+          { id: 'fm-m-newfile', title: 'New Text File…', keyboardShortcut: '⌘N', disabled: !current, onClickFunc: openNewFileDialog },
           {
             id: 'fm-m-upload',
             title: 'Upload File…',
+            keyboardShortcut: '⌥⌘U',
             disabled: !current,
             onClickFunc: () => fileInputRef.current?.click(),
           },
@@ -1283,6 +1288,7 @@ export function FinderBrowser({
           {
             id: 'fm-m-info',
             title: 'Get Info…',
+            keyboardShortcut: '⌘I',
             // 选中条目或当前目录均可查看属性；根列表且无选中时置灰（保留项不隐藏）
             disabled: selectedEntries.length === 0 && !current,
             onClickFunc: () => {
@@ -1304,6 +1310,7 @@ export function FinderBrowser({
           {
             id: 'fm-m-print',
             title: 'Print…',
+            keyboardShortcut: '⌘P',
             // 打印作用于单个文件；多选/目录/无选中时保留菜单项置灰（不隐藏）
             disabled: selectedEntries.length !== 1 || selectedEntries[0].type !== 'file',
             onClickFunc: () => setPrintEntry(selectedEntries[0]),
@@ -1311,6 +1318,7 @@ export function FinderBrowser({
           {
             id: 'fm-m-extract',
             title: 'Extract…',
+            keyboardShortcut: '⌥⌘E',
             // 仅单个 .zip / .tar.gz / .tgz 可解压；工具缺失也置灰（保留项，不隐藏）
             disabled:
               selectedEntries.length !== 1 ||
@@ -1321,6 +1329,7 @@ export function FinderBrowser({
           {
             id: 'fm-m-compress',
             title: 'Compress…',
+            keyboardShortcut: '⌥⌘C',
             disabled:
               selectedEntries.length === 0 ||
               !!compressBlockedHint ||
@@ -1341,12 +1350,14 @@ export function FinderBrowser({
           {
             id: 'fm-m-icons',
             title: 'View as Icons',
+            keyboardShortcut: '⌘1',
             checked: viewMode === 'icons',
             onClickFunc: () => setViewMode('icons'),
           },
           {
             id: 'fm-m-list',
             title: 'View as List',
+            keyboardShortcut: '⌘2',
             checked: viewMode === 'list',
             onClickFunc: () => setViewMode('list'),
           },
@@ -1354,12 +1365,13 @@ export function FinderBrowser({
           {
             id: 'fm-m-hidden',
             title: 'Show Hidden Files',
+            keyboardShortcut: '⇧⌘.',
             checked: showHidden,
             onClickFunc: () => setShowHiddenFiles(!showHidden),
           },
           // checked:false 必须显式声明：classicy 仅对 checked!==undefined 的项渲染勾选列，
           // 同菜单混用会导致标题左起点不齐（无勾选列的项左移 21px）
-          { id: 'fm-m-refresh', title: 'Refresh', checked: false, onClickFunc: () => void fetchDir(current) },
+          { id: 'fm-m-refresh', title: 'Refresh', keyboardShortcut: '⌘R', checked: false, onClickFunc: () => void fetchDir(current) },
         ],
       },
       {

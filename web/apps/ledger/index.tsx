@@ -144,6 +144,7 @@ export function LedgerApp({ onLogout }: { onLogout?: () => void }) {
           {
             id: 'ledger-m-backup',
             title: 'Backup Database…',
+            keyboardShortcut: '⌘B',
             disabled: backupBusy,
             onClickFunc: () => {
               void doBackupNow();
@@ -156,11 +157,12 @@ export function LedgerApp({ onLogout }: { onLogout?: () => void }) {
         id: 'ledger-view',
         title: 'View',
         menuChildren: [
-          { id: 'ledger-m-refresh', title: 'Refresh', checked: false, onClickFunc: bumpRefresh },
+          { id: 'ledger-m-refresh', title: 'Refresh', keyboardShortcut: '⌘R', checked: false, onClickFunc: bumpRefresh },
           { id: 'spacer' },
-          ...TAB_DEFS.map((d) => ({
+          ...TAB_DEFS.map((d, i) => ({
             id: `ledger-m-tab-${d.key}`,
             title: d.title,
+            keyboardShortcut: `⌘${i + 1}`,
             checked: activeTab === d.key,
             onClickFunc: () => selectTab(d.key),
           })),

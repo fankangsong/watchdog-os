@@ -12,20 +12,20 @@
   align-items: center;
   gap: var(--control-padding);
   min-width: 0;
+  padding-bottom: var(--control-padding-tight);
+  border-bottom: 1px solid var(--color-system-04);
 }
 
 .wd-arch-icon {
-  width: 32px;
-  height: 32px;
+  width: 20px;
+  height: 20px;
   flex: 0 0 auto;
   image-rendering: pixelated;
 }
 
-.wd-arch-head-text {
-  min-width: 0;
-}
-
 .wd-arch-title {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -34,7 +34,7 @@
 }
 
 .wd-arch-meta {
-  margin-top: 2px;
+  flex: 0 0 auto;
   font-size: var(--ui-font-size-caption);
   color: var(--color-system-05);
 }
