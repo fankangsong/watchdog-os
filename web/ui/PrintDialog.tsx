@@ -83,7 +83,8 @@ export function PrintDialog({
         const list = s.available ? s.printers : [];
         setPrinters(list);
         setPrinter(list[0]?.name || '');
-        if (!s.available) setPrintersError(s.error || 'Printer service is unavailable.');
+        if (!s.available) setPrintersError('Connect to CUPS in Printer first.');
+        else if (list.length === 0) setPrintersError('No printers on the CUPS server. Check the connection in Printer.');
       } catch (e) {
         if (!alive) return;
         if (e instanceof Unauthorized) return onLogout();

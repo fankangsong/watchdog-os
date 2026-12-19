@@ -18,6 +18,7 @@ import { send, redirect, safeEqual, readBody, parseCookies } from './lib/http';
 import { signJwt, checkAuth, deviceDigest } from './lib/auth';
 import { state, snapshotForClient, endProcess, ProcessEndError } from './api/metrics';
 import { printTestPage, printFile, resumePrinter, controlPrinterJob, getPrinterHistory } from './api/printer';
+import { setCupsPassword, clearCupsPassword, hasCupsPassword } from './api/cupsSession';
 import { serveFile, serveIndex, servePwaFile } from './static';
 import { terminalStatus, ttydReady, ttydError, proxyTerminalToken, proxyTerminalWs } from './api/terminal';
 import { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOptions } from './api/chat';
@@ -91,13 +92,18 @@ const PRINTER_ERROR_STATUS: PrinterErrorStatus = {
   'Path is outside the allowed roots': 403,
   'File not found': 404,
   'Printer not found': 404,
+  'CUPS authentication failed': 502,
+  'IPP error': 502,
+  'Bad CUPS response': 502,
   'CUPS unavailable': 503,
 };
 
-/** Printer API 路径白名单（统一 JWT 鉴权；GET 状态 / 历史 / POST 各写接口） */
+/** Printer API 路径白名单（统一 JWT 鉴权；GET 状态 / 历史 / 连接状态，POST 密码与各写接口） */
 const PRINTER_PATHS = [
   '/api/printer',
   '/api/printer/history',
+  '/api/printer/connection',
+  '/api/printer/password',
   '/api/printer/test-page',
   '/api/printer/print',
   '/api/printer/resume',
@@ -206,6 +212,33 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
       if (!cfg.printer.enabled) return send(res, 503, { error: 'Printer disabled' });
       return send(res, 200, getPrinterHistory());
     }
+    // 连接状态：只读返回地址/用户名/是否已输入密码（永不返回密码）
+    if (p === '/api/printer/connection') {
+      if (req.method !== 'GET') return send(res, 404, { error: 'not found' });
+      if (!cfg.printer.enabled) return send(res, 503, { error: 'Printer disabled' });
+      return send(res, 200, {
+        url: cfg.printer.cupsUrl,
+        user: cfg.printer.cupsUser,
+        hasPassword: hasCupsPassword(),
+      });
+    }
+    // CUPS 密码：只在服务进程内存中保存，不落盘、不回显；空串 = 清空
+    if (p === '/api/printer/password') {
+      if (req.method !== 'POST') return send(res, 404, { error: 'not found' });
+      if (!cfg.printer.enabled) return send(res, 503, { error: 'Printer disabled' });
+      let body: { password?: unknown };
+      try {
+        body = JSON.parse((await readBody(req)) || '{}') as { password?: unknown };
+      } catch {
+        return send(res, 400, { error: 'Invalid request body' });
+      }
+      if (!body || typeof body.password !== 'string') {
+        return send(res, 400, { error: 'Invalid request body' });
+      }
+      if (body.password === '') clearCupsPassword();
+      else setCupsPassword(body.password);
+      return send(res, 200, { ok: true, hasPassword: hasCupsPassword() });
+    }
     // 以下均为 POST 写接口：
     //  test-page：{ printer }                             提交 CUPS 测试页
     //  print：    { path, printer, paperSize, colorMode, pageRange } 打印指定文件
@@ -234,6 +267,8 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
      过期 / 伪造 / 缺失的会话也返回 200 并清 Cookie：否则浏览器会一直带着失效 Cookie，
      前端每次轮询都 401、用户只能在「登录页 ↔ 401」之间打转（退出登录必须能兜住这种状态）。 */
   if (p === '/api/logout') {
+    // 登出幂等：单用户模型下无条件清空进程内存中的 CUPS 密码
+    clearCupsPassword();
     const attrs = [`${COOKIE_NAME}=`, `Path=${BASE}`, 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
     if (cookieSecureFor(req)) attrs.push('Secure');
     return send(res, 200, { ok: true }, { 'Set-Cookie': attrs.join('; ') });

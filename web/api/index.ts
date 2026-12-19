@@ -634,17 +634,15 @@ export function fsCompress(
 
 /* ---------- Printer（CUPS 打印机与任务监控）---------- */
 
-/** 物理链路：unknown 表示探测手段不可用，不等于未连接 */
+/** 链路信息：现由 CUPS 上报的 device-uri 推导（不再读本机 sysfs） */
 export interface PrinterLink {
   state: 'connected' | 'disconnected' | 'unknown';
-  /** sysfs / lpinfo / cups / none */
+  /** cups / none */
   source: string;
-  /** USB 设备在 sysfs 中的路径，如 1-1.2 */
+  /** 保留字段（远程 CUPS 模式不再填充） */
   devicePath: string;
-  /** 内核 usblp 是否已绑定（打印中 CUPS 会临时占用，可能为 false） */
   driverBound: boolean;
   serial: string;
-  /** 同型号多台且 device-uri 无序列号时无法唯一确定 */
   ambiguous: boolean;
   detail: string;
   /** 本次状态开始时间 / 最近一次确认在位时间（ms） */
@@ -702,6 +700,10 @@ export interface PrinterJob {
   sizeKB: number;
   createdMs: number;
   completedMs: number | null;
+  /** CUPS job-state-message（如 "Printing page 1, 64%"；无则空串） */
+  stateMessage?: string;
+  /** CUPS job-media-sheets-completed（已完成张数） */
+  pagesCompleted?: number;
 }
 
 export interface PrinterState {
@@ -821,6 +823,24 @@ export const controlPrinterJob = (printer: string, jobId: string, action: Printe
     './api/printer/job',
     { printer, jobId, action }
   );
+
+/* ---------- Printer 连接配置（CUPS 地址/用户名只读；密码仅进程内存）---------- */
+
+export interface PrinterConnection {
+  url: string;
+  user: string;
+  hasPassword: boolean;
+}
+
+export const fetchPrinterConnection = () => request<PrinterConnection>('./api/printer/connection');
+
+/** 提交 CUPS 密码（仅保存在服务进程内存，不落盘、不回显） */
+export const setPrinterPassword = (password: string) =>
+  printerPost<{ ok: true; hasPassword: boolean }>('./api/printer/password', { password });
+
+/** 断开 CUPS 连接：清空服务进程内存中的密码 */
+export const clearPrinterPassword = () =>
+  printerPost<{ ok: true; hasPassword: boolean }>('./api/printer/password', { password: '' });
 
 /* ---------- Chat（Hermes 聊天代理，/api/chat/*）---------- */
 

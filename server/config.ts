@@ -40,14 +40,20 @@ export interface ArchiveConfig {
   zipPath: string;
 }
 
-/** Printer：CUPS 打印机与任务监控配置 */
+/** Printer：远程 CUPS（HTTP/IPP）打印机与任务监控配置 */
 export interface PrinterConfig {
   enabled: boolean;
   interval: number;
   historyLimit: number;
   historyInterval: number;
-  probe: string;
-  usbIds: string[];
+  /** CUPS 服务地址（HTTP/IPP），默认本机 http://127.0.0.1:631 */
+  cupsUrl: string;
+  /** CUPS Basic 认证用户名（lpadmin 组成员；留空则匿名只读） */
+  cupsUser: string;
+  /** 单次 IPP 请求超时（毫秒） */
+  cupsTimeoutMs: number;
+  /** CUPS 为自签 HTTPS 证书时跳过证书校验 */
+  cupsInsecureTls: boolean;
 }
 
 /** Hermes 聊天代理配置 */
@@ -256,18 +262,16 @@ const cfg: AppConfig = {
     zipPath: envStr('ARCHIVE_ZIP_PATH', ''), // Info-ZIP zip
   },
 
-  /* Printer：CUPS 打印机与任务监控（依赖 ipptool / lpinfo，命令缺失时 available=false） */
+  /* Printer：远程 CUPS（零依赖 IPP over HTTP 客户端；地址/用户名来自 .env，密码仅进程内存） */
   printer: {
     enabled: envBool('PRINTER_ENABLED', true),
     interval: envInt('PRINTER_INTERVAL', 10000), // 采集间隔 ms
     historyLimit: envInt('PRINTER_HISTORY_LIMIT', 200), // 历史条数上限（CUPS Get-Jobs 单次最多 500）
     historyInterval: envInt('PRINTER_HISTORY_INTERVAL', 60000), // 历史采集间隔 ms（变化慢，与状态轮询解耦）
-    /* USB 链路探测方式：auto=sysfs 优先、不可读才回退 lpinfo；sysfs=只读 sysfs；lpinfo=旧行为。
-     * sysfs 读的是 /sys/bus/usb/devices，毫秒级且不会 detach 内核 usblp 驱动；
-     * lpinfo -v 会拉起全部 backend 枚举（本机实测 2.8s）并让 usb 后端卸载/重挂 usblp。 */
-    probe: envStr('PRINTER_PROBE', 'auto'),
-    /* 可选：限定 VID:PID（JSON 数组，如 ["04b8:007c"]）。留空 = 自动识别打印机类接口（bInterfaceClass=07）。 */
-    usbIds: envJsonArray('PRINTER_USB_IDS', []),
+    cupsUrl: envStr('PRINTER_CUPS_URL', 'http://127.0.0.1:631'), // CUPS HTTP/IPP 服务地址
+    cupsUser: envStr('PRINTER_CUPS_USER', ''), // Basic 认证用户名（lpadmin 组成员；留空 = 匿名只读）
+    cupsTimeoutMs: envInt('PRINTER_CUPS_TIMEOUT_MS', 15000), // 单次 IPP 请求超时 ms
+    cupsInsecureTls: envBool('PRINTER_CUPS_INSECURE_TLS', false), // 自签证书跳过校验
   },
 
   /* Hermes 聊天代理：转发到 OpenAI 兼容上游。apiKey 等仅服务端持有，不回传任何响应 */

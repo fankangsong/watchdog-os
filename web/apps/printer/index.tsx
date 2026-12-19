@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import './styles.css';
 import { ClassicyAlert, ClassicyApp, ClassicyWindow, useClassicyAboutMenu } from '@classicy/classicy';
 import {
+  clearPrinterPassword,
   controlPrinterJob,
+  fetchPrinterConnection,
   printTestPage,
   resumePrinter,
   Unauthorized,
+  type PrinterConnection,
   type PrinterJob,
   type PrinterJobAction,
 } from '../../api';
@@ -27,6 +30,7 @@ import {
 } from './lib';
 import { PrinterList, PrinterToolbar } from './components/PrinterList';
 import { JobTable } from './components/JobTable';
+import { CupsPasswordDialog } from './components/CupsPasswordDialog';
 
 /** 应用：CUPS 打印机状态 / 打印队列 / 打印历史 */
 export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
@@ -46,11 +50,36 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
   /** 正在提交测试页的打印机名（空串 = 空闲）；结果就地展示在对应打印机卡片 */
   const [testingName, setTestingName] = useState('');
   const [testResult, setTestResult] = useState<TestPageResult | null>(null);
+  /** 已提交但尚未结束的测试页作业（按打印机跟踪，任务结束前按钮保持置灰） */
+  const [testPending, setTestPending] = useState<
+    Record<string, { jobId: string; seen: boolean; since: number }>
+  >({});
 
   /** 恢复打印机 / 队列任务操作的通用状态：busyKey 锁住全部按钮，feedback 就地展示结果 */
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PrinterJob | null>(null);
+
+  /** CUPS 连接：地址/用户名只读 + 是否已在服务进程内存中设置密码 */
+  const [connection, setConnection] = useState<PrinterConnection | null>(null);
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [disconnectOpen, setDisconnectOpen] = useState(false);
+  const [connError, setConnError] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    fetchPrinterConnection()
+      .then((c) => {
+        if (alive) setConnection(c);
+      })
+      .catch((e) => {
+        if (e instanceof Unauthorized) onLogout?.();
+        else if (alive) setConnError(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [onLogout]);
 
   const refresh = useCallback(() => {
     printerPoll.reload();
@@ -95,6 +124,10 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
     setTestResult(null);
     try {
       const r = await printTestPage(name);
+      setTestPending((prev) => ({
+        ...prev,
+        [name]: { jobId: r.jobId || '', seen: false, since: Date.now() },
+      }));
       setTestResult({
         printer: name,
         ok: true,
@@ -108,26 +141,92 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
     }
   };
 
+  const clearTransient = useCallback(() => {
+    setSelectedJobId(null);
+    setTestResult(null);
+    setTestPending({});
+    setFeedback(null);
+  }, []);
+
+  const onCupsConnected = useCallback(
+    (hasPassword: boolean) => {
+      setConnection((cur) => (cur ? { ...cur, hasPassword } : { url: '', user: '', hasPassword }));
+      setConnectOpen(false);
+      setConnError('');
+      clearTransient();
+      refresh();
+    },
+    [clearTransient, refresh]
+  );
+
+  const onCupsDisconnect = useCallback(() => {
+    setDisconnectOpen(false);
+    void (async () => {
+      try {
+        const r = await clearPrinterPassword();
+        setConnection((cur) => (cur ? { ...cur, hasPassword: r.hasPassword } : cur));
+        setConnError('');
+        clearTransient();
+        refresh();
+      } catch (e) {
+        if (e instanceof Unauthorized) {
+          onLogout?.();
+          return;
+        }
+        setConnError(e instanceof Error ? e.message : String(e));
+      }
+    })();
+  }, [clearTransient, onLogout, refresh]);
+
   const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
 
   useEffect(() => {
     if (poll.error instanceof Unauthorized) onLogout?.();
   }, [poll.error, onLogout]);
 
-  // 测试页任务不在 Queue 展示；打印完成后仍留在 History 归档
-  const activeJobs = (state?.activeJobs ?? []).filter((j) => !isTestPageJob(j));
+  // 活动队列展示全部活动任务（含测试页作业），打印中可在 Queue 直接看到并操作
+  const activeJobs = state?.activeJobs ?? [];
   const selectedJob = selectedJobId ? activeJobs.find((j) => rowId(j) === selectedJobId) ?? null : null;
 
-  // 轮询刷新后选中行已不在展示队列里（作业完成 / 被删除）时松开选择
+  // 轮询刷新后选中行已不在活动队列里（作业完成 / 被删除）时松开选择
   useEffect(() => {
-    if (
-      selectedJobId &&
-      state &&
-      !state.activeJobs.some((j) => !isTestPageJob(j) && rowId(j) === selectedJobId)
-    ) {
+    if (selectedJobId && state && !state.activeJobs.some((j) => rowId(j) === selectedJobId)) {
       setSelectedJobId(null);
     }
   }, [selectedJobId, state]);
+
+  // 跟踪测试页作业：在活动队列里出现后，待其从队列消失才解除按钮置灰；
+  // 极短作业若在两次轮询间就完成（从未被看到），超时兜底解除。
+  useEffect(() => {
+    if (!state) return;
+    setTestPending((prev) => {
+      const entries = Object.entries(prev);
+      if (entries.length === 0) return prev;
+      let changed = false;
+      const next = { ...prev };
+      for (const [name, info] of entries) {
+        const active = (state.activeJobs || []).filter(
+          (j) => j.printer === name && isTestPageJob(j)
+        );
+        const hit = info.jobId ? active.some((j) => j.id === info.jobId) : active.length > 0;
+        if (hit) {
+          if (!info.seen) {
+            next[name] = { ...info, seen: true };
+            changed = true;
+          }
+        } else if (info.seen) {
+          delete next[name];
+          changed = true;
+        } else if (Date.now() - info.since > 12000) {
+          delete next[name];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [state]);
+
+  const pendingTestPrinters = useMemo(() => Object.keys(testPending), [testPending]);
 
   const appMenu = useMemo(
     () => [
@@ -144,12 +243,27 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
             id: 'printer-m-refresh',
             title: 'Refresh',
             keyboardShortcut: '⌘R',
+            checked: false,
             onClickFunc: refresh,
+          },
+          { id: 'spacer' },
+          {
+            id: 'printer-m-connect',
+            title: 'Connect to CUPS…',
+            checked: !!connection?.hasPassword,
+            onClickFunc: () => setConnectOpen(true),
+          },
+          {
+            id: 'printer-m-disconnect',
+            title: 'Disconnect From CUPS',
+            checked: false,
+            disabled: !connection?.hasPassword,
+            onClickFunc: () => setDisconnectOpen(true),
           },
         ],
       },
     ],
-    [aboutMenuItem, refresh]
+    [aboutMenuItem, connection?.hasPassword, refresh]
   );
 
   const busy = busyKey !== null || testingName !== '';
@@ -164,6 +278,7 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
     : state && !state.available
       ? state.error || 'CUPS Unavailable'
       : '';
+  const statusError = errorText || connError;
   const degraded = !!probe?.degraded;
 
   return (
@@ -195,6 +310,7 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
                 state={state}
                 error={poll.error ? (poll.error instanceof Error ? poll.error.message : String(poll.error)) : ''}
                 testingName={testingName}
+                pendingTestPrinters={pendingTestPrinters}
                 testResult={testResult}
                 onTestPage={onTestPage}
                 onResume={onResume}
@@ -305,8 +421,8 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
             </div>
           </div>
           <div className="ptp-statusbar" role="status">
-            <span className={`ptp-status-text${errorText ? ' ptp-status-bad' : ''}`}>
-              {errorText || (state ? 'CUPS Ready' : 'Loading…')}
+            <span className={`ptp-status-text${statusError ? ' ptp-status-bad' : ''}`}>
+              {statusError || (state ? 'CUPS Ready' : 'Loading…')}
             </span>
             <span className="ptp-status-right">
               {probe && probe.method !== 'none' ? (
@@ -324,6 +440,39 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
           </div>
         </div>
       </ClassicyWindow>
+      {connectOpen && (
+        <CupsPasswordDialog
+          connection={connection}
+          onConnected={onCupsConnected}
+          onClose={() => setConnectOpen(false)}
+          onLogout={onLogout}
+        />
+      )}
+      {disconnectOpen && (
+        <ClassicyAlert
+          id="printer-disconnect-alert"
+          appId={APP_ID}
+          alertType="caution"
+          label="Disconnect From CUPS?"
+          message="The CUPS password will be cleared from server memory. Read-only status stays available; printing and admin actions will need a password again."
+          defaultButtonId="printer-disconnect-cancel"
+          buttons={[
+            {
+              id: 'printer-disconnect-cancel',
+              label: 'Cancel',
+              role: 'cancel',
+              onClick: () => setDisconnectOpen(false),
+            },
+            {
+              id: 'printer-disconnect-confirm',
+              label: 'Disconnect',
+              role: 'normal',
+              onClick: onCupsDisconnect,
+            },
+          ]}
+          onClose={() => setDisconnectOpen(false)}
+        />
+      )}
       {pendingDelete && (
         <ClassicyAlert
           id="printer-delete-alert"

@@ -20,6 +20,7 @@ import { ConverterApp } from '../apps/converter';
 import { LedgerApp } from '../apps/ledger';
 import { TerminalApp } from '../apps/terminal';
 import { ShortcutsApp } from '../apps/shortcuts';
+import { IconsApp } from '../apps/icons';
 
 const APPLE_MENU_LOGOUT_ID = 'sp-menu-logout';
 
@@ -105,7 +106,7 @@ function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
   return null;
 }
 
-// 桌面：系统监控 / Finder（文件管理器）/ 文本编辑器 / 打印机 / 聊天 / HEIC 转换器 / 财务账本 / 终端
+// 桌面：系统监控 / Finder（文件管理器）/ 文本编辑器 / 打印机 / 聊天 / HEIC 转换器 / 财务账本 / 终端 / 快捷指令 / 图标库
 export function Desktop({ onLogout }: { onLogout: () => void }) {
   return (
     <ClassicyAppManagerProvider
@@ -128,6 +129,7 @@ export function Desktop({ onLogout }: { onLogout: () => void }) {
         <LedgerApp onLogout={onLogout} />
         <TerminalApp />
         <ShortcutsApp onLogout={onLogout} />
+        <IconsApp />
       </ClassicyDesktop>
       <SystemMenuExtras onLogout={onLogout} />
     </ClassicyAppManagerProvider>

@@ -6,11 +6,19 @@
 
 已确认的范围与决策：
 
-- **全面改为 IPP**：删除本机 CLI 路径，只保留一条 IPP over HTTP 数据路径；本机 CUPS 用默认 `http://127.0.0.1:631` 访问。
+- **全面改为 IPP**：删除本机 CLI 路径，只保留一条 IPP over HTTP 数据路径；本机 CUPS 用默认 `http://127.0.0.1:631` 访问，部署时用 `.env` 指向远程 CUPS（当前目标 `http://192.168.100.10:631`）。
 - **CUPS 地址/用户名写入 `.env`**（`PRINTER_CUPS_URL` / `PRINTER_CUPS_USER`），**密码只在连接次窗输入并保存在服务进程内存**，登出或重启失效；不写 `.env`、不落盘、不进日志。
 - **第一版只支持 HTTP Basic**；遇到 Digest challenge 返回明确错误，不静默失败。
 - **不包含**在 CUPS 上添加/删除打印机队列；只展示 CUPS 已配置的打印机。
 - 自有 API 继续只用 HttpOnly Cookie 鉴权；Basic 头仅用于**出站**到 CUPS，挂在 `BASE` 下的自有接口不引入 Header 鉴权。
+
+目标 CUPS 环境（2026-12-19 实测）：
+
+- 服务地址：`http://192.168.100.10:631`（`ssh tkp`，主机 `fankangsong-ThinkPad-X201`；`192.168.100.1` 是 iStoreOS 路由，631 未监听）。本机 `curl http://192.168.100.10:631/` 返回 200，`cupsd` 监听 `0.0.0.0:631`。
+- 已配置队列：`L130`（EPSON L130 Series，USB 直连，Gutenprint 驱动，默认打印机）。
+- 鉴权配置：`/etc/cups/cupsd.conf` 为 `DefaultAuthType Basic`、`DefaultEncryption Never`，`<Location />` `Allow @LOCAL`（局域网匿名可读，写/管理操作需 Basic 认证）；`/etc/cups/cups-files.conf` 为 `SystemGroup lpadmin root`，`lpadmin` 组含 `fankangsong`。与“仅 Basic”方案兼容。
+- 部署 `.env` 目标值：`PRINTER_CUPS_URL=http://192.168.100.10:631`、`PRINTER_CUPS_USER=fankangsong`（`lpadmin` 成员，可执行管理操作；`root` 同样在 `SystemGroup` 中）。
+- CUPS 密码即该 Linux 账号的登录密码（可用 `ssh tkp` 核对服务器账号）：**不写入文档、`.env`、代码或日志**，仍由连接次窗运行时输入并仅存进程内存。
 
 目标结果：前端现有 Printer 面板与 Files 打印对话框基本保持原样，后端数据全部来自远程 CUPS；未配置密码时只读功能可用，写操作由 CUPS 策略决定是否要求密码。
 
@@ -32,7 +40,7 @@
 - `server/config.ts`
 - `PrinterConfig`（`:43-51`）移除 `probe` / `usbIds`，新增 `cupsUrl`（默认 `http://127.0.0.1:631`）、`cupsUser`（默认空）、`cupsTimeoutMs`（默认 15000）、`cupsInsecureTls`（默认 false）。
 - 解析放在 `cfg.printer`（`:257-269`），使用 `envStr` / `envInt` / `envBool`，禁止裸写 `process.env.X`。
-- `.env.example`（`:104-107`）：补齐 `PRINTER_HISTORY_INTERVAL`、`PRINTER_CUPS_URL`、`PRINTER_CUPS_USER`、`PRINTER_CUPS_TIMEOUT_MS`、`PRINTER_CUPS_INSECURE_TLS`；删除已废弃的 `PRINTER_PROBE` / `PRINTER_USB_IDS`（代码已移除）。
+- `.env.example`（`:104-107`）：补齐 `PRINTER_HISTORY_INTERVAL`、`PRINTER_CUPS_URL`、`PRINTER_CUPS_USER`、`PRINTER_CUPS_TIMEOUT_MS`、`PRINTER_CUPS_INSECURE_TLS`；删除已废弃的 `PRINTER_PROBE` / `PRINTER_USB_IDS`（代码已移除）。示例值按目标环境填 `PRINTER_CUPS_URL=http://192.168.100.10:631`、`PRINTER_CUPS_USER=fankangsong`（部署 `.env` 覆盖为实际值）。
 - `server/router.ts`
 - `PRINTER_PATHS`（`:98-105`）新增 `/api/printer/connection`、`/api/printer/password`。
 - GET `/api/printer/connection` 返回 `{ url, user, hasPassword }`（**永不返回密码**）。
@@ -112,6 +120,8 @@ node scripts/check-commit-env.mjs
 ```
 
 `test-smoke.js` 需先启动服务并设置 `$env:PASSWORD='<密码>'`。
+
+- 联调前检查目标 CUPS：`curl -sS -o /dev/null -w '%{http_code}\n' http://192.168.100.10:631/`（应 200）；`ssh tkp` 可查看 `lpstat -v`、`/etc/cups/cupsd.conf`、`/etc/cups/printers.conf` 与 `lpadmin` 组确认队列与鉴权配置。
 
 - 文档同步：`.env.example` 必改；README 可选补一段 CUPS 连接说明（不新建文档文件）。
 

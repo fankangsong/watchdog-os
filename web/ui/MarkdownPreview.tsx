@@ -57,11 +57,11 @@ function resolveImgSrc(docPath: string, src: string): string | null {
 function rewriteImages(html: string, docPath: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   for (const img of Array.from(doc.querySelectorAll('img'))) {
-    const attr = img.getAttribute('web');
+    const attr = img.getAttribute('src');
     if (!attr) continue;
     const resolved = resolveImgSrc(docPath, attr);
     if (!resolved) continue;
-    img.removeAttribute('web');
+    img.removeAttribute('src');
     img.setAttribute('data-fs-src', resolved);
   }
   return doc.body.innerHTML;

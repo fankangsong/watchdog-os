@@ -1,85 +1,238 @@
-import type { ReactNode } from 'react';
-import type { PrinterInfo, PrinterState } from '../../../api';
+import { useEffect, useState } from 'react';
+import type { PrinterInfo, PrinterJob, PrinterState } from '../../../api';
 import {
-  LINK_STATE_TEXT,
-  READY_STATE_TEXT,
-  fmtAgo,
-  fmtClock,
+  isTestPageJob,
   resumeKey,
   type ActionFeedback,
   type TestPageResult,
 } from '../lib';
 
 type Tone = 'ok' | 'bad' | 'idle';
+type WorkTone = Tone | 'info';
+type WorkKind = 'ready' | 'printing' | 'error' | 'unknown';
 
-/** 详情独立成行，与状态行共用左侧标签缩进，避免长文本把状态挤成参差的多行 */
-function Detail({ children, bad }: { children: ReactNode; bad?: boolean }) {
-  return <span className={`ptp-detail${bad ? ' bad' : ''}`}>{children}</span>;
-}
-
-/** 状态行：6px 圆点（ok 绿 / bad 红 / idle 灰）+ 状态文字，详情由 children 逐行给出 */
-function StateLine({ tone, text, children }: { tone: Tone; text: string; children?: ReactNode }) {
+/** 连接插头图标：实心插头 + 线缆；非连接态线缆中间留缺口 */
+function PlugIcon({ tone, plugged }: { tone: Tone; plugged: boolean }) {
   return (
-    <>
-      <span className="ptp-status-line">
-        <i className={`ptp-lamp ${tone}`} aria-hidden="true" />
-        <span className={`ptp-state ${tone === 'idle' ? '' : tone}`}>{text}</span>
-      </span>
-      {children}
-    </>
+    <svg
+      className={`ptp-icon ptp-plug-icon ${tone}`}
+      viewBox="0 0 16 16"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      focusable="false"
+      shapeRendering="crispEdges"
+    >
+      <rect x="5" y="1" width="2" height="4" />
+      <rect x="9" y="1" width="2" height="4" />
+      <rect x="3" y="5" width="10" height="6" />
+      {plugged ? (
+        <rect x="7" y="11" width="2" height="5" />
+      ) : (
+        <>
+          <rect x="7" y="11" width="2" height="2" />
+          <rect x="7" y="14" width="2" height="2" />
+        </>
+      )}
+    </svg>
   );
 }
 
-/** 链路：USB 由服务端 sysfs 探测；网络打印机由 CUPS 判定可达性 */
-function linkStatus(p: PrinterInfo) {
-  if (p.transport !== 'usb') {
-    const scheme = p.deviceUri.split('://')[0] || 'other';
-    const disconnected = p.link?.state === 'disconnected';
-    return (
-      <StateLine tone={disconnected ? 'bad' : 'ok'} text={`Network (${scheme})`}>
-        <Detail>Reachability Determined By CUPS</Detail>
-      </StateLine>
-    );
-  }
-  const link = p.link;
-  if (!link) return <StateLine tone="idle" text={LINK_STATE_TEXT.unknown} />;
-  if (link.state === 'connected') {
-    return (
-      <StateLine tone="ok" text={LINK_STATE_TEXT.connected}>
-        <Detail>USB {link.devicePath}</Detail>
-        <Detail>
-          {link.driverBound ? 'Driver Bound' : 'Driver Unbound'} · Since {fmtClock(link.since)}
-        </Detail>
-      </StateLine>
-    );
-  }
-  if (link.state === 'disconnected') {
-    return (
-      <StateLine tone="bad" text={LINK_STATE_TEXT.disconnected}>
-        {link.lastSeen ? <Detail>Last Seen {fmtAgo(link.lastSeen)}</Detail> : null}
-      </StateLine>
-    );
-  }
+/** 打印工作状态图标：打印机 + 数据传输动画；ready 对勾 / error 感叹号 / unknown 双点 */
+function PrinterWorkIcon({ kind }: { kind: WorkKind }) {
   return (
-    <StateLine tone="idle" text={LINK_STATE_TEXT.unknown}>
-      {link.detail ? <Detail>{link.detail}</Detail> : null}
-    </StateLine>
+    <svg
+      className={`ptp-icon ptp-work-icon ${kind}`}
+      viewBox="0 0 16 16"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      focusable="false"
+      shapeRendering="crispEdges"
+    >
+      <rect x="4" y="1" width="8" height="4" />
+      <rect x="1" y="5" width="14" height="7" />
+      <rect x="4" y="12" width="8" height="3" />
+      {kind === 'printing' && (
+        <>
+          <rect className="ptp-transfer-dot d1" x="2" y="9" width="2" height="2" />
+          <rect className="ptp-transfer-dot d2" x="2" y="9" width="2" height="2" />
+          <rect className="ptp-transfer-dot d3" x="2" y="9" width="2" height="2" />
+        </>
+      )}
+      {kind === 'ready' && (
+        <g className="ptp-icon-cut">
+          <rect x="4" y="8" width="2" height="2" />
+          <rect x="6" y="10" width="2" height="2" />
+          <rect x="8" y="8" width="2" height="2" />
+          <rect x="10" y="6" width="2" height="2" />
+        </g>
+      )}
+      {kind === 'error' && (
+        <g className="ptp-icon-cut">
+          <rect x="7" y="6" width="2" height="4" />
+          <rect x="7" y="11" width="2" height="1" />
+        </g>
+      )}
+      {kind === 'unknown' && (
+        <g className="ptp-icon-cut">
+          <rect x="5" y="9" width="2" height="2" />
+          <rect x="9" y="9" width="2" height="2" />
+        </g>
+      )}
+    </svg>
   );
 }
 
-/** 打印能力：暂停 / 缺纸 / 离线 / 队列长度 */
-function readyStatus(p: PrinterInfo) {
+/** device-uri 的 scheme（usb / ipp / ipps / lpd / socket …） */
+function schemeOf(p: PrinterInfo): string {
+  const m = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(String(p.deviceUri || '').trim());
+  return m ? m[1].toLowerCase() : '';
+}
+
+interface ConnectionStatus {
+  tone: Tone;
+  text: string;
+  usbConnected: boolean;
+}
+
+/** 连接状态：USB connected / USB disconnected / USB unknown（其它 scheme 同理） */
+function connectionStatus(p: PrinterInfo): ConnectionStatus {
+  const scheme = schemeOf(p);
+  const state = p.link?.state || (scheme ? 'connected' : 'unknown');
+  const tone: Tone = state === 'connected' ? 'ok' : state === 'disconnected' ? 'bad' : 'idle';
+  if (scheme === 'usb' || p.transport === 'usb') {
+    const text = state === 'connected' ? 'USB connected' : state === 'disconnected' ? 'USB disconnected' : 'USB unknown';
+    return { tone, text, usbConnected: state === 'connected' };
+  }
+  if (!scheme) return { tone, text: 'No connection', usbConnected: false };
+  const stateLabel = state === 'connected' ? 'connected' : state === 'disconnected' ? 'disconnected' : 'unknown';
+  return { tone, text: `${scheme.toUpperCase()} ${stateLabel}`, usbConnected: false };
+}
+
+interface WorkStatus {
+  kind: WorkKind;
+  tone: WorkTone;
+  text: string;
+  details: string[];
+  job: PrinterJob | null;
+}
+
+const LIFE_STEPS = ['Queued', 'Printing', 'Done'] as const;
+
+function clockOf(ms: number): string {
+  return new Date(ms).toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
+function durationOf(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  if (totalSec < 60) return `${totalSec}s`;
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  if (min < 60) return `${min}m ${String(sec).padStart(2, '0')}s`;
+  const hr = Math.floor(min / 60);
+  return `${hr}h ${String(min % 60).padStart(2, '0')}m`;
+}
+
+/** 作业生命周期：Queued → Printing → Done 阶段条 + 提交时间与已耗时（每秒刷新） */
+function JobLifecycle({ job }: { job: PrinterJob }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const stage = job.state === 'processing' || job.state === 'processing-stopped' ? 1 : 0;
+  const hasCreated = job.createdMs > 0;
+  const elapsed = hasCreated ? Math.max(0, now - job.createdMs) : 0;
+  return (
+    <div className="ptp-lifecycle">
+      <div className="ptp-life-steps">
+        {LIFE_STEPS.map((label, i) => (
+          <span key={label} className="ptp-life-seg">
+            <span
+              className={`ptp-life-step${i < stage ? ' done' : i === stage ? ' active' : ''}`}
+            >
+              <i className="ptp-life-dot" aria-hidden="true" />
+              <span className="ptp-life-label">{label}</span>
+            </span>
+            {i < LIFE_STEPS.length - 1 && (
+              <span
+                className={`ptp-life-link${i < stage ? ' done' : ''}`}
+                aria-hidden="true"
+              />
+            )}
+          </span>
+        ))}
+      </div>
+      {hasCreated && (
+        <span className="ptp-life-time">
+          Submitted {clockOf(job.createdMs)} · Elapsed {durationOf(elapsed)}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 打印工作状态（与连接状态独立，三项互斥，优先级：错误 > 有任务进度 > ready）：
+ *  - 错误：卡纸/缺纸/离线/暂停/拒收新任务 → 显示错误信息（红色 + 感叹号）
+ *  - 有任务：显示作业进度（stateMessage / 页数 / 作业名；蓝色 + 数据传输动画）
+ *  - 无任务且就绪：Ready（绿色 + 对勾）
+ */
+function workStatus(p: PrinterInfo, jobs: PrinterJob[]): WorkStatus {
   const ready = p.ready || { state: 'unknown', reasons: [], detail: '' };
-  const text = p.state === 'processing' ? 'Printing' : READY_STATE_TEXT[ready.state] || ready.state;
-  const tone: Tone = ready.state === 'ready' ? 'ok' : ready.state === 'unknown' ? 'idle' : 'bad';
-  return (
-    <StateLine tone={tone} text={text}>
-      {p.accepting ? null : <Detail bad>Rejecting New Jobs</Detail>}
-      {ready.reasons.length ? <Detail>{ready.reasons.join(', ')}</Detail> : null}
-      {ready.detail ? <Detail>{ready.detail}</Detail> : null}
-      <Detail>Queue {p.queuedJobCount ?? 0}</Detail>
-    </StateLine>
-  );
+  const reasons = (ready.reasons || []).filter(Boolean);
+  const detail = (ready.detail || '').trim();
+
+  if (ready.state === 'error' || ready.state === 'offline' || ready.state === 'paused') {
+    let text = detail;
+    if (!text && ready.state === 'error') text = reasons.join(', ') || p.stateMessage || 'Printer error';
+    else if (!text && ready.state === 'offline') text = 'Offline';
+    else if (!text && ready.state === 'paused') {
+      text = p.state === 'stopped' ? 'Printer stopped' : !p.accepting ? 'Rejecting new jobs' : 'Paused';
+    }
+    return { kind: 'error', tone: 'bad', text: text || 'Printer error', details: [], job: null };
+  }
+
+  const job = jobs.find((j) => j.state === 'processing') || jobs[0] || null;
+  if (job) {
+    const msg = (job.stateMessage || '').trim();
+    let text: string;
+    if (job.state === 'processing') {
+      if (msg) text = msg;
+      else if (job.pagesCompleted && job.pagesCompleted > 0) {
+        text = `Printing · ${job.name} (${job.pagesCompleted} page${job.pagesCompleted > 1 ? 's' : ''} done)`;
+      } else text = `Printing · ${job.name}`;
+    } else if (job.state === 'pending') text = `Queued · ${job.name}`;
+    else if (job.state === 'pending-held') text = `Held · ${job.name}`;
+    else if (job.state === 'processing-stopped') text = `Stopped · ${job.name}`;
+    else text = `Printing · ${job.name}`;
+    const details: string[] = [];
+    if (msg && job.name) details.push(job.name);
+    if (p.queuedJobCount > 0) details.push(`Queue ${p.queuedJobCount}`);
+    return { kind: 'printing', tone: 'info', text, details, job };
+  }
+
+  if (p.state === 'processing') {
+    const details = p.queuedJobCount > 0 ? [`Queue ${p.queuedJobCount}`] : [];
+    return { kind: 'printing', tone: 'info', text: 'Printing', details, job: null };
+  }
+
+  if (ready.state === 'ready') {
+    return { kind: 'ready', tone: 'ok', text: 'Ready', details: [], job: null };
+  }
+
+  return {
+    kind: 'unknown',
+    tone: 'idle',
+    text: 'Unknown',
+    details: detail ? [detail] : [],
+    job: null,
+  };
 }
 
 /** 顶部工具栏：总数 / 链路 / 异常汇总 + 立即刷新 */
@@ -92,10 +245,8 @@ export function PrinterToolbar({
 }) {
   const printers = state?.printers ?? [];
   const total = printers.length;
-  const linked = printers.filter((p) =>
-    p.transport === 'usb' ? p.link?.state === 'connected' : p.link?.state !== 'disconnected'
-  ).length;
-  const issues = printers.filter((p) => ['offline', 'error', 'paused'].includes(p.ready?.state || '')).length;
+  const linked = printers.filter((p) => connectionStatus(p).tone === 'ok').length;
+  const issues = printers.filter((p) => workStatus(p, []).kind === 'error').length;
   return (
     <div className="ptp-toolbar">
       <div className="ptp-stats">
@@ -122,6 +273,7 @@ export function PrinterList({
   state,
   error,
   testingName,
+  pendingTestPrinters,
   testResult,
   onTestPage,
   onResume,
@@ -132,6 +284,7 @@ export function PrinterList({
   state: PrinterState | null;
   error: string;
   testingName: string;
+  pendingTestPrinters: string[];
   testResult: TestPageResult | null;
   onTestPage: (name: string) => void;
   onResume: (name: string) => void;
@@ -142,41 +295,58 @@ export function PrinterList({
   if (!state) return <p className="ptp-empty">{error || 'Loading…'}</p>;
   if (!state.available) return <p className="ptp-empty">{state.error || 'CUPS Unavailable'}</p>;
   if (state.printers.length === 0) return <p className="ptp-empty">No Printers Found</p>;
+  const allJobs = state.activeJobs || [];
   return (
     <div className="ptp-list">
       {state.printers.map((p) => {
-        // 已停止（cupsdisable）或拒收新任务（cupsreject）都视为暂停，提供一键恢复
+        // 已停止（Disable-Printer）或拒收新任务都视为暂停，提供一键恢复
         const paused = p.state === 'stopped' || !p.accepting;
-        // USB 链路确认断开时不能打印；探测 unknown 不阻止操作（可能只是探测手段不可用）
-        const linkDown = p.transport === 'usb' && p.link?.state === 'disconnected';
         const rk = resumeKey(p.name);
+        const conn = connectionStatus(p);
+        const work = workStatus(
+          p,
+          allJobs.filter((j) => j.printer === p.name)
+        );
+        const activeTestJob = allJobs.some((j) => j.printer === p.name && isTestPageJob(j));
+        const testPending = activeTestJob || pendingTestPrinters.includes(p.name);
+        const testBlocked = !!testingName || testPending || !p.accepting;
+        const testTitle = !p.accepting
+          ? 'Printer Is Not Accepting Jobs'
+          : testPending
+            ? 'Test Page Job Is Still Running'
+            : undefined;
         return (
           <div key={p.name} className="ptp-card">
             <div className="ptp-card-head">
               <span className="ptp-card-name" title={p.name}>
                 {p.name}
               </span>
+              {conn.usbConnected && p.deviceUri ? (
+                <span className="ptp-card-uri" title={p.deviceUri}>
+                  {p.deviceUri}
+                </span>
+              ) : null}
               {p.model ? (
                 <span className="ptp-card-model" title={p.model}>
                   {p.model}
                 </span>
               ) : null}
             </div>
-            <div className="ptp-fields">
-              <div className="ptp-field">
-                <span className="ptp-field-label">Link</span>
-                <div className="ptp-field-value">{linkStatus(p)}</div>
+            <div className="ptp-card-status">
+              <div className="ptp-status-row">
+                <PlugIcon tone={conn.tone} plugged={conn.tone === 'ok'} />
+                <span className={`ptp-status-text ${conn.tone}`}>{conn.text}</span>
               </div>
-              <div className="ptp-field">
-                <span className="ptp-field-label">Ready</span>
-                <div className="ptp-field-value">{readyStatus(p)}</div>
-              </div>
-              <div className="ptp-field">
-                <span className="ptp-field-label">Device</span>
-                <div className="ptp-field-value">
-                  <span className="ptp-uri" title={p.deviceUri}>
-                    {p.deviceUri}
-                  </span>
+              <div className="ptp-status-row">
+                <PrinterWorkIcon kind={work.kind} />
+                <div className="ptp-status-body">
+                  <span className={`ptp-status-text ${work.tone}`}>{work.text}</span>
+                  {work.job && <JobLifecycle job={work.job} />}
+                  {work.details.map((d, i) => (
+                    <span className="ptp-detail" key={`${d}-${i}`}>
+                      {d}
+                    </span>
+                  ))}
                 </div>
               </div>
             </div>
@@ -184,11 +354,11 @@ export function PrinterList({
               <button
                 type="button"
                 className="ptp-btn"
-                disabled={!!testingName || !p.accepting || linkDown}
-                title={linkDown ? 'USB Disconnected; Cannot Print' : undefined}
+                disabled={testBlocked}
+                title={testTitle}
                 onClick={() => onTestPage(p.name)}
               >
-                {testingName === p.name ? 'Submitting…' : 'Print Test Page'}
+                Print Test Page
               </button>
               {paused && (
                 <button

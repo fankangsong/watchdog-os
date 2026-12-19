@@ -4,7 +4,8 @@
    凹陷白纸表格框 / 15px 状态栏。颜色、字体、字号只取 Classicy 主题 token，
    全部规则限定在 .pt-printer 内，不覆盖组件库内部视觉。 */
 
-.pt-printer {
+.pt-printer,
+.pt-cups-form {
   --ptp-ink: var(--color-black);
   --ptp-paper: var(--color-window-document);
   --ptp-face: var(--color-system-01);
@@ -17,9 +18,13 @@
   --ptp-ok: var(--color-theme-06);
   --ptp-bad: var(--color-error);
   --ptp-warn: var(--color-alert);
+  --ptp-info: var(--color-theme-05);
   --ptp-highlight: var(--color-highlight);
   --ptp-secondary: calc(var(--ui-font-size) - 1px);
   --ptp-tertiary: calc(var(--ui-font-size) - 2px);
+}
+
+.pt-printer {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -37,13 +42,84 @@
 
 .pt-printer [hidden] { display: none !important; }
 
-.pt-printer button {
+.pt-printer button,
+.pt-cups-form button {
   font-family: inherit;
 }
 
-.pt-printer button:focus-visible {
+.pt-printer button:focus-visible,
+.pt-cups-form button:focus-visible {
   outline: 2px solid var(--color-outline);
   outline-offset: 1px;
+}
+
+/* ---------- Connect to CUPS 次窗 ---------- */
+.pt-cups-form {
+  color: var(--ptp-ink);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.45;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.pt-cups-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ptp-edge);
+}
+
+.pt-cups-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.pt-cups-label {
+  font-size: var(--ptp-secondary);
+  line-height: 16px;
+  color: var(--ptp-muted);
+  white-space: nowrap;
+}
+
+.pt-cups-value {
+  min-width: 0;
+  font-family: var(--mono-font);
+  font-size: var(--ptp-secondary);
+  line-height: 16px;
+  color: var(--ptp-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+
+.pt-cups-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 8px;
+  min-width: 0;
+}
+
+.pt-cups-hint {
+  font-size: var(--ptp-secondary);
+  line-height: 15px;
+  color: var(--ptp-muted);
+}
+
+.pt-cups-error {
+  font-size: var(--ptp-secondary);
+  line-height: 15px;
+  color: var(--ptp-bad);
+  overflow-wrap: anywhere;
 }
 
 /* ---------- 工具栏：交汇处一条 1px 墨线 ---------- */
@@ -231,40 +307,89 @@
   text-overflow: ellipsis;
 }
 
-.ptp-fields {
+.ptp-card-uri {
+  display: block;
+  font-family: var(--mono-font);
+  font-size: var(--ui-font-size);
+  line-height: 17px;
+  color: var(--ptp-ink);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+
+.ptp-card-status {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.ptp-field {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  column-gap: 6px;
-  align-items: start;
-  min-width: 0;
-}
-
-.ptp-field-label {
-  padding-top: 1px;
-  font-size: var(--ptp-secondary);
-  line-height: 16px;
-  color: var(--ptp-muted);
-}
-
-.ptp-field-value {
-  min-width: 0;
-  font-size: var(--ptp-secondary);
-  line-height: 16px;
-}
-
-.ptp-status-line {
+.ptp-status-row {
   display: flex;
-  align-items: center;
-  gap: 5px;
+  align-items: flex-start;
+  gap: 6px;
   min-width: 0;
-  min-height: 16px;
 }
+
+.ptp-status-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ptp-icon {
+  flex: none;
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.ptp-plug-icon.ok { color: var(--ptp-ok); }
+.ptp-plug-icon.bad { color: var(--ptp-bad); }
+.ptp-plug-icon.idle { color: var(--ptp-muted); }
+
+.ptp-work-icon.ready { color: var(--ptp-ok); }
+.ptp-work-icon.printing { color: var(--ptp-info); }
+.ptp-work-icon.error { color: var(--ptp-bad); }
+.ptp-work-icon.unknown { color: var(--ptp-muted); }
+
+.ptp-icon-cut { fill: var(--ptp-paper); }
+
+.ptp-transfer-dot {
+  fill: var(--ptp-paper);
+  opacity: 0;
+}
+
+.ptp-work-icon.printing .ptp-transfer-dot {
+  animation: ptp-data-flow 1.2s steps(6) infinite;
+}
+
+.ptp-work-icon.printing .ptp-transfer-dot.d2 { animation-delay: 0.2s; }
+.ptp-work-icon.printing .ptp-transfer-dot.d3 { animation-delay: 0.4s; }
+
+@keyframes ptp-data-flow {
+  0% { transform: translateX(0); opacity: 0; }
+  15% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translateX(9px); opacity: 0; }
+}
+
+.ptp-status-text {
+  min-width: 0;
+  font-size: var(--ui-font-size);
+  line-height: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ptp-status-text.ok { color: var(--ptp-ok); }
+.ptp-status-text.info { color: var(--ptp-info); }
+.ptp-status-text.bad { color: var(--ptp-bad); }
+.ptp-status-text.idle { color: var(--ptp-muted); }
 
 .ptp-detail {
   display: block;
@@ -274,41 +399,84 @@
   overflow-wrap: anywhere;
 }
 
-.ptp-detail.bad { color: var(--ptp-bad); }
-
-.ptp-lamp {
-  flex: none;
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ptp-muted);
+/* ---------- 作业生命周期：Queued → Printing → Done + 提交时间/已耗时 ---------- */
+.ptp-lifecycle {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 2px 0 1px;
 }
 
-.ptp-lamp.ok { background: var(--ptp-ok); }
-.ptp-lamp.bad { background: var(--ptp-bad); }
-.ptp-lamp.idle { background: var(--ptp-shade); }
+.ptp-life-steps {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
 
-.ptp-state {
+.ptp-life-seg { display: contents; }
+
+.ptp-life-step {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: var(--ptp-secondary);
+  line-height: 14px;
   color: var(--ptp-muted);
+}
+
+.ptp-life-dot {
+  flex: none;
+  display: inline-block;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--ptp-muted);
+  background: var(--ptp-paper);
+}
+
+.ptp-life-step.done .ptp-life-dot {
+  border-color: var(--ptp-ok);
+  background: var(--ptp-ok);
+}
+
+.ptp-life-step.done .ptp-life-label { color: var(--ptp-ok); }
+
+.ptp-life-step.active .ptp-life-dot {
+  border-color: var(--ptp-info);
+  background: var(--ptp-info);
+  animation: ptp-life-pulse 1.2s steps(2) infinite;
+}
+
+.ptp-life-step.active .ptp-life-label {
+  color: var(--ptp-info);
   font-weight: 700;
 }
 
-.ptp-state.ok { color: var(--ptp-ok); }
-.ptp-state.bad { color: var(--ptp-bad); }
+.ptp-life-link {
+  flex: 1 1 auto;
+  min-width: 8px;
+  height: 0;
+  margin: 0 4px;
+  border-top: 1px solid var(--ptp-edge);
+}
 
-.ptp-uri {
-  display: block;
-  font-family: var(--mono-font);
+.ptp-life-link.done { border-top-color: var(--ptp-ok); }
+
+@keyframes ptp-life-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.ptp-life-time {
   font-size: var(--ptp-secondary);
-  line-height: 16px;
+  line-height: 15px;
   color: var(--ptp-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  -webkit-user-select: text;
-  user-select: text;
-  cursor: text;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .ptp-card-actions {
@@ -500,7 +668,6 @@
 /* ---------- 窄窗：左栏收窄，状态栏右侧让位 ---------- */
 @media (max-width: 720px) {
   .ptp-side { width: 250px; }
-  .ptp-field { grid-template-columns: 40px minmax(0, 1fr); }
   .ptp-jobbar-hint { display: none; }
   .ptp-toolbar { gap: 4px 8px; padding: 5px 6px; }
   .ptp-head-note { display: none; }
@@ -508,5 +675,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pt-printer * { animation: none !important; transition: none !important; }
+  .pt-printer *,
+  .pt-cups-form * { animation: none !important; transition: none !important; }
+  .ptp-transfer-dot { opacity: 1; transform: translateX(3px); }
+  .ptp-transfer-dot.d2 { transform: translateX(6px); }
+  .ptp-transfer-dot.d3 { transform: translateX(9px); }
 }

@@ -816,9 +816,9 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     [currentId, usageVersion]
   );
   const tokenStats: Array<{ label: string; value?: number; title: string }> = [
-    { label: 'input_tokens', value: currentSession?.inputTokens, title: 'Server session — cumulative input tokens' },
-    { label: 'output_tokens', value: currentSession?.outputTokens, title: 'Server session — cumulative output tokens' },
-    { label: 'prompt_tokens', value: contextTokens, title: 'Latest turn — prompt tokens (current context size)' },
+    { label: 'INPUT', value: currentSession?.inputTokens, title: 'Server session — cumulative input tokens' },
+    { label: 'OUTPUT', value: currentSession?.outputTokens, title: 'Server session — cumulative output tokens' }, 
+    { label: 'TOTAL', value: contextTokens, title: 'Latest turn — prompt tokens (current context size)' },
   ];
 
   const modelMenuItems = useMemo<ClassicyMenuItem[]>(() => {

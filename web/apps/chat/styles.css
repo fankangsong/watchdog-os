@@ -164,9 +164,10 @@
 .wd-chat-ui .wd-chat-session-list .sitem.sel { background: var(--wd-hl); color: var(--wd-hl-ink); }
 .wd-chat-ui .wd-chat-side-buttons {
   display: flex;
-  gap: 12px;
+  justify-content: center;
+  gap: 6px;
   flex: none;
-  padding: 12px;
+  padding: 6px;
   background: var(--wd-face);
   border-top: 1px solid var(--wd-ink);
   box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent);
@@ -674,7 +675,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 15px;
+  height: 20px;
   padding: 0 20px 0 8px;
   box-sizing: border-box;
   border-top: 1px solid var(--wd-ink);
@@ -688,7 +689,7 @@
 }
 .wd-chat-ui .statusbar .sp { flex: 1; }
 .wd-chat-ui .wd-chat-status-stat { display: inline-flex; gap: 4px; white-space: nowrap; }
-.wd-chat-ui .wd-chat-status-label { color: var(--wd-dark); }
+.wd-chat-ui .wd-chat-status-label { color: var(--wd-shade); }
 .wd-chat-ui .wd-chat-status-value { font-variant-numeric: tabular-nums; }
 
 /* ---------- usage dashboard ---------- */
