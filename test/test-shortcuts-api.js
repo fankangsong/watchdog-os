@@ -45,7 +45,6 @@ function startServer(extra = {}) {
       JWT_SECRET,
       BASE_PATH: '/',
       LOGIN_USERNAME: '',
-      LOGIN_LOG_DIR: path.join(TMP, 'login-log'),
       DRAFT_DIR: path.join(TMP, 'drafts'),
       TERMINAL_ENABLED: 'false',
       SHORTCUTS_DIR: STORE_DIR,

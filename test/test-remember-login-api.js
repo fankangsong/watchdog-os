@@ -2,7 +2,7 @@
 /*
  * 记住密码（设备指纹绑定）登录 API 冒烟测试：零依赖，自起自停 server 子进程。
  * 覆盖：用户名校验、remember token 7 天有效期、JWT 三因子（无明文密码）、
- *       设备绑定（匹配/不匹配/缺失）、向后兼容、审计脱敏、不回传 token。
+ *       设备绑定（匹配/不匹配/缺失）、向后兼容、不回传 token。
  */
 'use strict';
 const { spawn } = require('child_process');
@@ -14,7 +14,6 @@ const PORT = 3227;
 const BASE = `http://127.0.0.1:${PORT}`;
 const ROOT = path.join(__dirname, '..');
 const TMP = path.join(os.tmpdir(), 'wd-remember-test-' + Date.now());
-const LOG_DIR = path.join(TMP, 'login-log');
 const PASSWORD = process.env.PASSWORD || 'test123';
 const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
 // 用户名完全由部署配置决定：测试用自定义值，证明代码里没有内置默认账号名
@@ -44,9 +43,6 @@ function startServer() {
       JWT_SECRET,
       LOGIN_USERNAME: USERNAME,
       BASE_PATH: '/',
-      LOGIN_LOG_ENABLED: 'true',
-      LOGIN_LOG_DIR: LOG_DIR,
-      LOGIN_LOG_401_DEDUPE_SEC: '0',
     },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
@@ -87,19 +83,6 @@ function payload(token) {
 function tokenOf(setCookie) {
   return (setCookie.split(';')[0].match(/^sp_token=(.+)$/) || [])[1] || '';
 }
-function readLogLines() {
-  if (!fs.existsSync(LOG_DIR)) return [];
-  const out = [];
-  for (const name of fs.readdirSync(LOG_DIR)) {
-    if (!/^\d{4}-\d{2}-\d{2}\.jsonl$/.test(name)) continue;
-    for (const line of fs.readFileSync(path.join(LOG_DIR, name), 'utf8').split('\n')) {
-      if (!line.trim()) continue;
-      try { out.push(JSON.parse(line)); } catch { /* 忽略半行 */ }
-    }
-  }
-  return out;
-}
-
 (async () => {
   let child = startServer();
   let exited = null;
@@ -196,16 +179,6 @@ function readLogLines() {
     ok('#16 UA 不参与 dfp', payload(uaToken).dfp === rememberPayload.dfp, 'dfp 应相同');
     guarded = await req('/api/metrics', {}, `sp_token=${uaToken}; sp_did=${DEVICE_ID}`);
     ok('#16 换 UA 仍 200', guarded.status === 200, `status=${guarded.status}`);
-
-    /* --- 14. 审计脱敏与 reason --- */
-    const lines = readLogLines();
-    const reasons = lines.map((l) => l.reason);
-    ok('#14 审计 reason=bad-username', reasons.includes('bad-username'), reasons.join(','));
-    ok('#14 审计 reason=missing-device', reasons.includes('missing-device'), reasons.join(','));
-    const dump = JSON.stringify(lines);
-    ok('#14 审计不含密码/sp_token/pwd/dfp',
-      !dump.includes(PASSWORD) && !dump.includes('sp_token') && !dump.includes('"pwd"') && !dump.includes('"dfp"'),
-      dump.slice(0, 200));
 
     console.log(`\n结果: ${passed} 通过, ${failed} 失败`);
   } finally {

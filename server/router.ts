@@ -28,7 +28,6 @@ import { archiveRoute } from './api/archive';
 import { prefsRoute } from './api/prefs';
 import { draftsRoute } from './api/drafts';
 import { shortcutsRoute } from './api/shortcuts';
-import { logUnauthorized, logLogin, logLogout } from './api/audit';
 import type { Req, Res, JwtPayload } from './types';
 import type { PrintRequest, PrinterOpError, PrinterOpSuccess } from './api/printer';
 
@@ -107,12 +106,9 @@ const PRINTER_PATHS = [
 ];
 
 /**
- * 统一 401 出口：先落审计日志再回响应。
- * 响应体与 WWW-Authenticate 头保持原样（既有测试与前端依赖此契约）；
- * 日志写入是 fire-and-forget，任何失败都不可能改变 401 的结果。
+ * 统一 401 出口：响应体与 WWW-Authenticate 头保持原样（既有测试与前端依赖此契约）。
  */
-function unauthorized(req: Req, res: Res): void {
-  logUnauthorized(req);
+function unauthorized(_req: Req, res: Res): void {
   return send(res, 401, { error: 'Unauthorized' }, { 'WWW-Authenticate': 'Bearer' });
 }
 
@@ -130,22 +126,17 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
   if (p === '/api/health') return send(res, 200, { ok: true, basePath: BASE });
   /* ---- 会话探测（公开接口，恒 200，刻意不返回 401）----
      登录页需要知道「当前浏览器是否持有有效会话」，但前端读不到 HttpOnly Cookie，
-     只能问服务端。用受保护接口探测有两个副作用：① 访客每次打开登录页都会走 unauthorized()
-     写一条 401 审计，把「自己人刷新页面」混进撞库信号；② 已登录时白拉整份 metrics
+     只能问服务端。用受保护接口探测会让 401 触发前端全局登出，且已登录时白拉整份 metrics
      （含 history / processes / docker / printer，几十 KB）。
-     这里恒返回 200 + 布尔：响应只有几十字节，不写审计、不触发前端全局登出，
-     也不返回主机名等任何信息（等价于「你自己带来的 Cookie 是否有效」，匿名面不扩大）。 */
+     这里恒返回 200 + 布尔：响应只有几十字节，也不返回主机名等任何信息
+     （等价于「你自己带来的 Cookie 是否有效」，匿名面不扩大）。 */
   if (p === '/api/auth/check') return send(res, 200, { authenticated: checkAuth(req) });
 
   if (p === '/api/login' && req.method === 'POST') {
-    const startedAt = Date.now();
-    // 注意：失败分支含 600ms 防爆破延迟，durationMs 会偏大——这是刻意保留的人工耗时，便于识别撞库节奏
-    const elapsed = () => Date.now() - startedAt;
     let body: LoginBody;
     try {
       body = JSON.parse((await readBody(req)) || '{}') as LoginBody;
     } catch {
-      logLogin(req, { ok: false, reason: 'bad-body', status: 400, durationMs: elapsed() });
       return send(res, 400, { error: 'Invalid request body' });
     }
     // 用户名：安全约束完全由部署者决定——LOGIN_USERNAME 未配置时不启用用户名校验（兼容只传 password 的老客户端），
@@ -154,7 +145,6 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
     const rawUser = String(body.username == null || body.username === '' ? '' : body.username);
     if (usernameRequired) {
       if (!/^[A-Za-z0-9_.-]{1,64}$/.test(rawUser)) {
-        logLogin(req, { ok: false, reason: 'bad-username', status: 400, durationMs: elapsed() });
         return send(res, 400, { error: 'Invalid username' });
       }
     }
@@ -166,19 +156,12 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
     );
     if (!userOk || !passOk) {
       await new Promise<void>((r) => setTimeout(r, 600)); // 简单防爆破，用户名/密码失败统一延迟避免区分
-      logLogin(req, {
-        ok: false,
-        reason: passOk ? 'bad-username' : 'bad-password',
-        status: 401,
-        durationMs: elapsed(),
-      });
       return send(res, 401, { error: 'Incorrect username or password' });
     }
     const remember = body.remember === true;
     const did = parseCookies(req)[DEVICE_COOKIE_NAME] || '';
     if (remember && !did) {
       // 记住密码必须绑定设备：无设备 ID 时拒绝签发，避免 token 脱离设备被复用
-      logLogin(req, { ok: false, reason: 'missing-device', status: 400, durationMs: elapsed() });
       return send(res, 400, { error: 'Device identifier required' });
     }
     const iat = Math.floor(Date.now() / 1000);
@@ -205,7 +188,6 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
     // Secure 让会话 Cookie 只走 HTTPS；auto 模式下仅 HTTPS 请求附加（见 cookieSecureFor）
     if (cookieSecureFor(req)) attrs.push('Secure');
     const cookie = attrs.join('; ');
-    logLogin(req, { ok: true, reason: 'ok', status: 200, durationMs: elapsed() });
     // 不回传 token：会话凭据只存在于 HttpOnly Cookie，避免落入响应体 / 代理日志
     return send(res, 200, { ok: true, expiresIn: ttl }, { 'Set-Cookie': cookie });
   }
@@ -251,10 +233,8 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
 
   /* ---- 登出（幂等，刻意不要求有效会话）----
      过期 / 伪造 / 缺失的会话也返回 200 并清 Cookie：否则浏览器会一直带着失效 Cookie，
-     前端每次轮询都 401、用户只能在「登录页 ↔ 401」之间打转（退出登录必须能兜住这种状态）。
-     审计只在会话有效时记录——未授权的登出请求可能只是撞库噪声，不该污染登录审计。 */
+     前端每次轮询都 401、用户只能在「登录页 ↔ 401」之间打转（退出登录必须能兜住这种状态）。 */
   if (p === '/api/logout') {
-    if (checkAuth(req)) logLogout(req);
     const attrs = [`${COOKIE_NAME}=`, `Path=${BASE}`, 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
     if (cookieSecureFor(req)) attrs.push('Secure');
     return send(res, 200, { ok: true }, { 'Set-Cookie': attrs.join('; ') });
@@ -499,7 +479,6 @@ function handleUpgrade(req: Req, socket: Duplex): void {
     if (p !== '/api/terminal/ws') return rejectUpgrade(socket, 404, 'Not Found');
     // 鉴权在前、来源校验在后：未通过鉴权者无法据此探测 Origin 配置
     if (!checkAuth(req)) {
-      logUnauthorized(req);
       return rejectUpgrade(socket, 401, 'Unauthorized');
     }
     if (!cfg.terminal.enabled) return rejectUpgrade(socket, 503, 'Terminal disabled');

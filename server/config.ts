@@ -26,14 +26,6 @@ export interface TerminalConfig {
   wsl: boolean;
 }
 
-/** 登录审计日志配置 */
-export interface AuditConfig {
-  enabled: boolean;
-  dir: string;
-  retentionDays: number;
-  dedupeSec: number;
-}
-
 /** 编辑器草稿配置 */
 export interface DraftsConfig {
   dir: string;
@@ -123,7 +115,6 @@ export interface AppConfig {
   processInterval: number;
   processTopN: number;
   terminal: TerminalConfig;
-  audit: AuditConfig;
   drafts: DraftsConfig;
   archive: ArchiveConfig;
   mounts: MountsConfig;
@@ -205,7 +196,7 @@ function envBool(name: string, def: boolean): boolean {
   return ['1', 'true', 'yes', 'on'].includes(raw.trim().toLowerCase());
 }
 
-/** 取整数并收敛到 [min, max]；超出范围时 [warn]（审计日志保留期 / 阈值等参数不允许多少都行） */
+/** 取整数并收敛到 [min, max]；超出范围时 [warn]（草稿保留期 / 快捷指令阈值等参数不允许多少都行） */
 function envClampedInt(name: string, def: number, min: number, max: number): number {
   const n = envInt(name, def);
   const clamped = Math.min(Math.max(n, min), max);
@@ -254,14 +245,6 @@ const cfg: AppConfig = {
     ttydArgs: envJsonArray('TTYD_ARGS', process.platform === 'win32' ? ['powershell.exe', '-NoLogo'] : ['bash', '-l']),
     cwd: envStr('TTYD_CWD', ''), // 终端启动工作目录；留空 = 用户主目录（支持 ~ 前缀）
     wsl: envBool('TTYD_WSL', false), // Windows 下经 WSL 运行 Linux 版 ttyd
-  },
-
-  /* 登录审计日志：登录成功/失败、登出、受保护接口 401 按本地日期分文件落盘（JSONL） */
-  audit: {
-    enabled: envBool('LOGIN_LOG_ENABLED', true),
-    dir: envStr('LOGIN_LOG_DIR', ''), // 留空 = ~/.watchdog-os/login-log（与 data.json 同目录）
-    retentionDays: envClampedInt('LOGIN_LOG_RETENTION_DAYS', 30, 1, 3650),
-    dedupeSec: envClampedInt('LOGIN_LOG_401_DEDUPE_SEC', 60, 0, 3600), // 同 IP + 同路径 401 合并窗口，0 = 关闭去重
   },
 
   /* 编辑器草稿：自动缓存未保存内容，落盘独立目录（正文最大 2MB，不写 data.json） */

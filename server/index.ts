@@ -26,7 +26,6 @@ import { send } from './lib/http';
 import { state, startCollectTimers } from './api/metrics';
 import { startPrinterTimer, startPrinterHistoryTimer } from './api/printer';
 import { startTerminal, stopTerminal, cleanupSync as terminalCleanupSync } from './api/terminal';
-import { startAudit, flushPending } from './api/audit';
 import { startDrafts } from './api/drafts';
 import { stopArchiveJob, cleanupSync as archiveCleanupSync } from './api/archive';
 import { startMounts } from './api/mounts';
@@ -77,12 +76,6 @@ server.listen(cfg.port, cfg.host, () => {
 startCollectTimers();
 startPrinterTimer(state);
 startPrinterHistoryTimer();
-// 登录审计：建目录 + 清理过期日文件；失败只 warn（日志不可写时登录照常，只是没有审计记录）
-try {
-  startAudit();
-} catch (e) {
-  console.warn('[warn] 登录审计日志初始化失败（不影响其他接口）:', errField(e, 'message'));
-}
 // 编辑器草稿：建目录 + 清理残留临时文件 / 过期 / 超条数；失败只 warn（编辑器保存照常）
 startDrafts().catch((e: unknown) => {
   console.warn('[warn] 草稿目录初始化失败（不影响编辑器保存）:', errField(e, 'message'));
@@ -144,6 +137,4 @@ process.on('exit', () => {
   try { archiveCleanupSync(); } catch { /* 已退出忽略 */ }
   // 快捷指令：同步杀前台子进程；后台任务按设计继续运行
   try { stopForegroundShortcutsSync(); } catch { /* 已退出忽略 */ }
-  // 审计日志：把 401 去重窗口里未落盘的计数同步写出（异步队列此时已来不及）
-  try { flushPending(true); } catch { /* 落盘失败不影响退出 */ }
 });

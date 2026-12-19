@@ -189,7 +189,7 @@ export function FinderBrowser({
   }, []);
 
   // 401 只做本地收尾（清会话存储 + 回登录页），**不再**发 /api/logout：
-  // 会话已失效时再 POST 一次只会污染审计日志，并让并发 401 雪崩（见 web/session.ts）
+  // 会话已失效时再 POST 一次会让并发 401 雪崩（见 web/session.ts）
   const handleLogout = useCallback(() => onLogout(), [onLogout]);
 
   const stopAlert = useCallback((label: string, message: string) => {

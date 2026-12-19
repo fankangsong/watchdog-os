@@ -27,6 +27,7 @@ argument-hint: [app or component] [demo file]
 4. **接线数据**：复用 `web/api/index.ts` 的现行接口，不臆造字段。鉴权只认 Cookie；401 统一走会话收口。
 5. **主题与倍率**：颜色/字号/字体只通过主题 token 取值，字面量只在主题层。Light/Dark/Auto 跟随 Classicy 主题；内容区夜间细节按 `platinum.md` 在自有命名空间补齐。1px 线必须是独立 box 的 border；canvas 按整设备像素绘制，禁止拉伸。验收倍率 1 / 1.25 / 1.5 / 2。
 6. **验收与差异台账**：逐条对照规格截图，并至少在 Platinum 与 Windows 98 两个外观包下各看一遍。记录“规格 vs 实现”的差异及归属：外壳差异以 Classicy 原生为准，内容区差异继续修；禁止用 `.classicy*` 补丁硬凑。
+7. **图标**：需要新增或替换应用图标时，按 `references/05-icon-workflow.md` 先判断能否用 Classicy 内置图标，再走自绘 → 缩略检查 → `?no-inline` 接入 → 实机验收；不要凭感觉画一个就交付。
 
 ## References
 
@@ -34,6 +35,7 @@ argument-hint: [app or component] [demo file]
 - `references/02-demo-map.md` — demo 页面/CSS/JS 到 `web/` 应用内容区的映射；选组件前读取。
 - `references/03-component-recipes.md` — ClassicyWindow 外壳中的内容区 React 配方：按钮、表单、菜单、对话框、canvas 仪表。
 - `references/04-feature-parity.md` — `web/` 现有功能、demo 页面与后端接口对照；规划下一批应用时读取。
+- `references/05-icon-workflow.md` — 32×32 桌面/标题栏与 16×16 工具栏图标的设计、导出、校验与接入流程；涉及图标时读取。
 - `assets/spec-template.md` — 设计规格、规格→组件映射表、差异台账模板；写规格时复制。
 
 ## Stop rules
@@ -44,3 +46,4 @@ argument-hint: [app or component] [demo file]
 - 不把 demo 共享 CSS 全局引入 `web/`；像素数值只移植到自有命名空间。
 - 外壳与内容区冲突时：外壳以 Classicy 原生为准并记差异；内容区以 `platinum.md` 为准继续修。
 - 不写死颜色/字号/字体到组件 JSX；只从 Classicy 主题 token 取值。
+- 图标不写 `<text>` / `<title>`，不重画内置已有的语义；SVG import 一律带 `?no-inline`，否则 classicy 遮罩被 Vite 内联破坏且页面无报错。

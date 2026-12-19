@@ -63,7 +63,6 @@ function startServer(extra = {}) {
       LEDGER_DB: DB,
       LEDGER_BACKUP_DIR: BACKUP_DIR,
       LEDGER_AUTO_BACKUP_ON_IMPORT: 'true',
-      LOGIN_LOG_DIR: path.join(TMP, 'login-log'),
       DRAFT_DIR: path.join(TMP, 'drafts'),
       TERMINAL_ENABLED: 'false',
       ...extra,

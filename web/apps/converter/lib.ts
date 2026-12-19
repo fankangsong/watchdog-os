@@ -11,8 +11,7 @@ import exifr from 'exifr';
 
 export const APP_ID = 'srv-converter.app';
 export const APP_NAME = 'Converter';
-/** 应用图标：Platinum 规范自绘（上蓝紫 → / 下琥珀 ← 交换箭头），
- *  由 tools/pixel-icon.py 的 build_p_converter() 生成，见 web/assets/icons/converter.svg */
+/** 应用图标：Platinum 规范自绘（上蓝紫 → / 下琥珀 ← 交换箭头），见 web/assets/icons/converter.svg */
 export const ICON = converterIcon;
 export const MAIN_WIN_ID = 'converter-main';
 export const HELP_WIN_ID = 'converter-help';
