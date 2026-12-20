@@ -650,6 +650,12 @@
   font-size: var(--ui-font-size-small);
   line-height: normal;
 }
+.pt-cam-set-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
 .pt-cam-set-actions {
   display: flex;
   justify-content: flex-end;

@@ -100,8 +100,8 @@
 
 参考官方 Date and Time 控制面板（Classicy 内置 `DateAndTimeManager`）。
 
-- 独立 `ClassicyWindow`：仅可关闭（不可缩放 / 折叠 / 调整大小）+ 固定尺寸 +
-  传入 `appMenu`（保持菜单栏不丢）。
+- 独立 `ClassicyWindow`：仅可关闭（不可缩放 / 折叠 / 调整大小）+ 宽度固定、高度由内容
+  决定（`initialSize={[W, 0]}`、`scrollable={false}`）+ 传入 `appMenu`（保持菜单栏不丢）。
 - 面板型设置用 `backgroundColor="var(--color-system-03)"` 灰底；
   对话框型可用默认白底。二选一，同一应用内保持一致。
 - 分组：`2px groove` 浅灰边框（`color-mix(in srgb, var(--color-system-01), var(--color-white) 6%)`）；
@@ -112,6 +112,21 @@
 - 交互：本地草稿 + 显式 Save；`ClassicyForm` 提交、确认按钮 `isDefault buttonType="submit"`、
   Escape 关闭。有后端配置时改走 `GET/PUT /api/config/apps/:app`
   （字段校验、敏感字段脱敏、`restartFields` 语义见 `AGENTS.md`）。
+- **窗口高度：由表单内容决定，表单内不允许任何「吃高度」的留白（设置窗口强制规范）**：
+  - 设置窗口外框高度必须贴合内容：`initialSize={[W, 0]}`（高度 `0` = 按内容自适应）+
+    `scrollable={false}`（参考 Editor 设置窗、`ExportDialog`、Finder 信息窗）。字段、提示、
+    加载 / 错误态增删时窗口高度自动跟随；按钮行底边与内容区底边只保留表单 `padding-bottom`
+    （10px）与 `ClassicyButton` 自带外边距（约 6px），不出现额外空白。
+  - **禁止**用「固定大高度 + `growable` + 表单 `height: 100%` + 底部区 `margin-top: auto`
+    把按钮钉到底部」来兜底：多余高度不会被消除，只会从按钮下方转移到最后一个分组与底部说明
+    之间，变成大片空白（Camera Settings 两次踩坑：先是按钮下方留白，改成贴底后变成分组与
+    说明之间留白）。同理禁止用 `flex: 1` 占位块 / 空白 `margin` 撑开中间。
+  - 只有窗口必须固定高度（可调整大小、多页签固定面板、内容区自带滚动）时才允许
+    `growable` + 表单 `height: 100%` + 底部区 `margin-top: auto`（如 `TerminalSettingsWindow`），
+    且前提是中间内容自身能伸展（页签面板 / 滚动区），而不是靠空白填满。
+  - 表单纵向结构统一：分组 →（可选）说明 / 错误 / 重启提示 → 动作行；间距只用父容器 `gap`
+    （表单 `gap: 10px`，底部区内部 `gap: 6px`），动作行紧跟内容并右对齐，四边只保留
+    `padding: 12px 12px 10px`，不额外添加纵向空白。
 
 ## 10. 内容与占位
 
@@ -193,6 +208,8 @@
   （即 `ClassicyFormButtonRow` 语义）。顺序固定为次操作在左、主操作（default /
   submit）在最右；确认类对话框同理：Cancel 在左、确认在右。
   按钮区不居中、不与表单分散对齐；仅有一个按钮时同样靠右。
+  设置窗口的动作行紧跟内容，按 §9 用 `initialSize={[W, 0]}` 让窗口高度贴合表单；
+  不要用 `margin-top: auto` / 固定大高度制造按钮贴底的空白。
 
 - **例外：纯文本键值行可用基线对齐。**
   两侧都是文本（如 CUPS 信息 `.pt-cups-row`）时允许 `align-items: baseline`
@@ -228,6 +245,9 @@
 - `pnpm typecheck` + `pnpm build` 必跑；dev-only 应用 grep 生产产物确认无残留
   （应用 id、命名空间类名、专属资源均不应出现）。
 - 按 1 / 1.25 / 1.5 / 2 倍验收；确认无 hover、有 `:active`、焦点环、reduced-motion 生效。
+- 设置窗口验收：默认 / 加载 / 错误状态下窗口高度贴合表单内容；最后分组 → 说明/错误 →
+  动作行的间距等于表单 `gap`（10px）与底部区 `gap`（6px）；按钮行下方只剩表单
+  `padding-bottom`（10px）+ `ClassicyButton` 自身外边距（约 6px），不得出现大于正常间距的空白（见 §9）。
 - 交互用无头浏览器（CDP）冒烟：打开应用、面板开关、滚动、设置保存、
   刷新后不自动打开（`resetRestoredDesktopApps()` 语义），且无控制台报错。
 - 按改动范围运行 `test/` 下对应脚本；提交前 `node scripts/check-commit-env.mjs`。

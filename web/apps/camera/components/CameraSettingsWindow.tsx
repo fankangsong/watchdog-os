@@ -156,9 +156,9 @@ export function CameraSettingsWindow({ onClose, onSaved, onLogout }: CameraSetti
       resizable={false}
       zoomable={false}
       collapsable={false}
-      scrollable
+      scrollable={false}
       backgroundColor="var(--color-system-03)"
-      initialSize={[500, 520]}
+      initialSize={[500, 0]}
       initialPosition={['center', 'center']}
       onCloseFunc={onClose}
     >
@@ -316,41 +316,46 @@ export function CameraSettingsWindow({ onClose, onSaved, onLogout }: CameraSetti
               </div>
             </section>
 
-            <div className="pt-cam-set-note">
-              Preview resolution, frame rate, and quality are edited in config.yaml and take effect next time the
-              stream starts.
-            </div>
-            {error && (
-              <div className="pt-cam-set-error" role="alert">
-                {error}
+            <div className="pt-cam-set-foot">
+              <div className="pt-cam-set-note">
+                Preview resolution, frame rate, and quality are edited in config.yaml and take effect next time the
+                stream starts.
               </div>
-            )}
-            {restartFields !== null && restartFields.length > 0 && (
-              <div className="pt-cam-set-hint">Restart WatchDog OS to apply: {restartFields.join(', ')}</div>
-            )}
-
-            <div className="pt-cam-set-actions">
-              {restartFields !== null ? (
-                <ClassicyButton isDefault onClickFunc={onClose}>
-                  Done
-                </ClassicyButton>
-              ) : (
-                <>
-                  <ClassicyButton disabled={saving} onClickFunc={onClose}>
-                    Cancel
-                  </ClassicyButton>
-                  <ClassicyButton isDefault buttonType="submit" disabled={saving}>
-                    {saving ? 'Saving…' : 'Save'}
-                  </ClassicyButton>
-                </>
+              {error && (
+                <div className="pt-cam-set-error" role="alert">
+                  {error}
+                </div>
               )}
+              {restartFields !== null && restartFields.length > 0 && (
+                <div className="pt-cam-set-hint">Restart WatchDog OS to apply: {restartFields.join(', ')}</div>
+              )}
+
+              <div className="pt-cam-set-actions">
+                {restartFields !== null ? (
+                  <ClassicyButton isDefault onClickFunc={onClose}>
+                    Done
+                  </ClassicyButton>
+                ) : (
+                  <>
+                    <ClassicyButton disabled={saving} onClickFunc={onClose}>
+                      Cancel
+                    </ClassicyButton>
+                    <ClassicyButton isDefault buttonType="submit" disabled={saving}>
+                      {saving ? 'Saving…' : 'Save'}
+                    </ClassicyButton>
+                  </>
+                )}
+              </div>
             </div>
           </>
-        ) : (
-          <div className="pt-cam-set-actions">
-            <ClassicyButton isDefault onClickFunc={onClose}>
-              Close
-            </ClassicyButton>
+        ) : null}
+        {!draft && (
+          <div className="pt-cam-set-foot">
+            <div className="pt-cam-set-actions">
+              <ClassicyButton isDefault onClickFunc={onClose}>
+                Close
+              </ClassicyButton>
+            </div>
           </div>
         )}
       </ClassicyForm>
