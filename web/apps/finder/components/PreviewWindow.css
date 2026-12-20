@@ -1,5 +1,5 @@
 .wd-fm-preview {
-  /* demo/platinum/tokens.css：预览窗口与浏览窗口取同一套像素值 */
+  /* 预览窗口与浏览窗口取同一套像素值 */
   --wd-fm-ink: #262626;
   --wd-fm-g200: #eee;
   --wd-fm-g300: #ddd;

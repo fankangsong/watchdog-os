@@ -8,13 +8,12 @@ import {
   type SetupStatus,
 } from '../api';
 import watchdogIcon from '../assets/icons/watchdog.svg?url';
-import desktopPattern from '../../demo/platinum-ui/img/mac-os-default.png?url';
+import desktopPattern from '../assets/mac-os-default.png?url';
 import './SetupApp.css';
 
 /**
  * 首次安装引导（登录前强制页面）。
  * 只收集 system 级别的配置；apps 默认值由服务端在写入时自动初始化。
- * 视觉参考 demo/platinum-ui/setup.html 与 docs/platinum-ui/platinum.md 向导条目。
  */
 
 const STEPS = [

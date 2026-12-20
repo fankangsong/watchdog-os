@@ -9,7 +9,7 @@ export const APP_ID = 'srv-monitor.app';
 export const APP_NAME = 'System Monitor';
 /** Mini Monitor 次窗口 id（与 monitor-main 同属 srv-monitor.app） */
 export const MINI_WIN_ID = 'srv-monitor-mini';
-/** 应用图标：demo/platinum-ui 的 activity 像素显示器（32x32 像素画，窗口/桌面/工具条共用） */
+/** 应用图标：activity 像素显示器（32x32 像素画，窗口/桌面/工具条共用） */
 export const ICON = activityIcon;
 
 export type RangeKey = 'live' | '5m' | '1h';
@@ -29,7 +29,7 @@ export interface RangeDef {
   axis: [string, string, string];
 }
 
-/** Live / 5 Min / 1 Hour 三个历史范围：文案与轴标签对齐 demo/platinum-ui/monitor.html */
+/** Live / 5 Min / 1 Hour 三个历史范围：文案与轴标签 */
 export const RANGE_DEFS: RangeDef[] = [
   {
     key: 'live',
@@ -60,8 +60,8 @@ export const RANGE_BY_KEY: Record<RangeKey, RangeDef> = {
   '1h': RANGE_DEFS[2],
 };
 
-/* ---------- 画布仪表调色板（platinum.md「Pixels at every scale / Apps」）----------
- * LCD 与仪表 ramp 是「画面」，不是主题铬：和 demo monitor.js 一样保持白天的固定色
+/* ---------- 画布仪表调色板（「Pixels at every scale / Apps」）----------
+ * LCD 与仪表 ramp 是「画面」，不是主题铬：保持白天的固定色
  * （Active Monitor 的 LCD #16162e、2px 段、60% 琥珀 / 85% 红、热力 ramp 紫→红）。
  * 这些常量只给 canvas 使用；CSS 里的文字、边框、底色一律走 Classicy 主题 token。 */
 export const LCD_BG = '#16162e';
@@ -95,7 +95,7 @@ export function heatColor(frac: number): string {
   return HEAT_RAMP[Math.max(0, i)];
 }
 
-/** 百分比展示：与 demo 相同四舍五入到整数（输入为 0~100） */
+/** 百分比展示：四舍五入到整数（输入为 0~100） */
 export function pct(v: number): string {
   if (!Number.isFinite(v)) return '—';
   return `${Math.round(Math.min(100, Math.max(0, v)))}%`;
@@ -107,7 +107,7 @@ function pairParts(used: number, total: number): [string, string, string] | null
   const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
   let unit = 0;
   let t = total;
-  // 用 > 1024：1024 MB 仍显示为 1024 MB（demo 的 /boot 310 / 1024 MB），不压成 1 GB
+  // 用 > 1024：1024 MB 仍显示为 1024 MB（如 /boot 310 / 1024 MB），不压成 1 GB
   while (t > 1024 && unit < units.length - 1) {
     t /= 1024;
     unit++;
@@ -117,13 +117,13 @@ function pairParts(used: number, total: number): [string, string, string] | null
   return [fmt(u), fmt(t), units[unit]];
 }
 
-/** 标题磁贴 / 内存副标题："11.1 of 16 GB"（demo 句式） */
+/** 标题磁贴 / 内存副标题："11.1 of 16 GB" */
 export function fmtUsedOfTotal(used: number, total: number): string {
   const p = pairParts(used, total);
   return p ? `${p[0]} of ${p[1]} ${p[2]}` : '—';
 }
 
-/** 存储表 Size 列："432 / 800 GB"（demo 句式） */
+/** 存储表 Size 列："432 / 800 GB" */
 export function fmtUsedSlash(used: number, total: number): string {
   const p = pairParts(used, total);
   return p ? `${p[0]} / ${p[1]} ${p[2]}` : '—';
@@ -171,7 +171,7 @@ export function cpuSubtitle(cores: number, loadavg: number[] | null): string {
   return `${coreText} · load average ${loadavg.slice(0, 3).map((v) => v.toFixed(2)).join(' ')}`;
 }
 
-/** 磁贴副标题：与 demo "4 cores · load 0.42" 对齐；无 loadavg 时只留核数 */
+/** 磁贴副标题："4 cores · load 0.42"；无 loadavg 时只留核数 */
 export function cpuDelta(cores: number, loadavg: number[] | null): string {
   const coreText = `${cores} ${cores === 1 ? 'core' : 'cores'}`;
   if (!loadavg || loadavg.length === 0) return coreText;
@@ -254,7 +254,7 @@ export function historyForRange(m: Metrics | null, range: RangeKey): HistoryPoin
   return raw.filter((p) => p.t >= latest - def.windowMs).map((p) => ({ t: p.t, cpu: p.cpu }));
 }
 
-/** 状态栏左侧的更新时间（真实轮询间隔，不是 demo 的静态文案） */
+/** 状态栏左侧的更新时间（真实轮询间隔） */
 export function fmtUpdated(ageMs: number): string {
   const s = Math.max(0, Math.floor(ageMs / 1000));
   if (s < 5) return 'Updated just now';

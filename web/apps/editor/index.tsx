@@ -139,7 +139,7 @@ function draftsFieldOf(field?: string): DraftsField | null {
   return key === 'dir' || key === 'maxEntries' || key === 'retentionDays' ? key : null;
 }
 
-/** 工具栏普通文本按钮：demo 的 20px push 按钮（12px 粗体 / 2px 13px 内距 / 凸起斜面） */
+/** 工具栏普通文本按钮：20px push 按钮（12px 粗体 / 2px 13px 内距 / 凸起斜面） */
 function ToolButton({ label, onClick, disabled }: {
   label: string;
   onClick: () => void;
@@ -157,7 +157,7 @@ function ToolButton({ label, onClick, disabled }: {
   );
 }
 
-/** 工具栏复选框：demo 的 12px 框 + 10px 像素勾 + 5px 标签间距 */
+/** 工具栏复选框：12px 框 + 10px 像素勾 + 5px 标签间距 */
 function ToolCheckbox({ id, label, checked, onChange }: {
   id: string;
   label: string;
@@ -424,7 +424,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [save]);
 
-  /* ---------- 查找栏：demo 的 Find 条接到 CodeMirror 的 search 状态 ---------- */
+  /* ---------- 查找栏：Find 条接到 CodeMirror 的 search 状态 ---------- */
 
   const findMatchCount = useMemo(() => {
     if (!findQuery) return 0;

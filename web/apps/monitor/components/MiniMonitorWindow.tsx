@@ -12,7 +12,7 @@ interface MiniMonitorWindowProps {
 }
 
 /**
- * Mini Monitor 次窗口：1:1 移植 demo/platinum-ui/desktop.html 的 #win-monitor 内容区
+ * Mini Monitor 次窗口：#win-monitor 内容区
  * （标题行 + Processor / Memory / Disk 三行电平表 + 14px CPU 历史图 + 按钮行 + 状态栏）。
  * 外壳由 ClassicyWindow(utility) 负责；本组件不含任何数据请求或会话逻辑。
  */

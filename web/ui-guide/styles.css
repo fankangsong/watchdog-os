@@ -1,0 +1,359 @@
+/* 指南页自有样式只承担布局与对齐；颜色、字号、字体一律读 Classicy 主题 token。
+ * 不写 .classicy* 选择器，不覆盖组件库内部视觉，不用 !important。 */
+
+/* 指南页宿主：覆盖桌面背景，并隐藏桌面 shell 的菜单栏 / 图标 / Control Strip。
+ * 用属性选择器而非 .classicy* 类名，只作用于直接子元素，不影响窗口与弹出菜单 portal。 */
+.pt-guide-clean {
+  background: var(--color-system-03);
+}
+
+.pt-guide-clean > [class*="classicyDesktopMenuBar"],
+.pt-guide-clean > [class*="classicyDesktopIcon"],
+.pt-guide-clean > [class*="classicyControlStrip"] {
+  display: none;
+}
+
+.pt-guide {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.45;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pt-guide-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--color-system-04);
+}
+
+.pt-guide-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 12px;
+}
+
+.pt-guide-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pt-guide-head h1 {
+  margin: 0;
+  font-size: var(--ui-font-size);
+  font-weight: 700;
+}
+
+.pt-guide-head p {
+  margin: 4px 0 0;
+  font-size: var(--ui-font-size-small);
+  color: var(--color-system-05);
+}
+
+/* 控件行：左对齐、统一间距 */
+.pt-guide-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.pt-guide-hint {
+  font-size: var(--ui-font-size-small);
+  color: var(--color-system-05);
+}
+
+.pt-guide-columns {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 28px;
+}
+
+.pt-guide-column {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.pt-guide-spacer {
+  flex: 1 1 auto;
+}
+
+/* 键值行：左右两端对齐，字号一致 */
+.pt-guide-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--ui-font-size);
+}
+
+.pt-guide-kv-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.pt-guide-kv-row > span:first-child {
+  color: var(--color-system-05);
+}
+
+.pt-guide-empty {
+  margin: 0;
+  padding: var(--control-padding);
+  font-size: var(--ui-font-size-small);
+  color: var(--color-system-05);
+}
+
+/* 窗口四区布局：工具栏 / 侧栏 / 主区 / 检查器 / 状态栏 */
+.pt-guide-window-demo {
+  display: flex;
+  flex-direction: column;
+  min-height: 460px;
+  height: 100%;
+  border: 1px solid var(--color-system-04);
+}
+
+.pt-guide-wl-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--color-system-04);
+}
+
+.pt-guide-wl-toolbar-actions,
+.pt-guide-wl-toolbar-toggles {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pt-guide-wl-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.pt-guide-wl-side {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 180px;
+  min-height: 0;
+  padding: 6px;
+  border-right: 1px solid var(--color-system-04);
+}
+
+.pt-guide-wl-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 6px 12px;
+}
+
+.pt-guide-wl-insp {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 220px;
+  min-height: 0;
+  padding: 6px;
+  border-left: 1px solid var(--color-system-04);
+}
+
+.pt-guide-wl-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 6px;
+  font-weight: 700;
+}
+
+.pt-guide-wl-count {
+  font-size: var(--ui-font-size-small);
+  color: var(--color-system-05);
+}
+
+.pt-guide-wl-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.pt-guide-wl-main-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 6px;
+}
+
+.pt-guide-wl-main-head h2 {
+  margin: 0;
+  font-size: var(--ui-font-size);
+  font-weight: 700;
+}
+
+.pt-guide-wl-cards {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 12px;
+}
+
+.pt-guide-wl-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.pt-guide-wl-card-note {
+  font-size: var(--ui-font-size-small);
+  color: var(--color-system-05);
+}
+
+.pt-guide-wl-insp-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 2px 4px 8px;
+  font-weight: 700;
+}
+
+.pt-guide-wl-insp-icon {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.pt-guide-wl-details {
+  padding: 6px 4px;
+}
+
+/* 底部面板：按钮条 + 内容区，像 devtools 一样贴在主区下方 */
+.pt-guide-wl-bottom {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 148px;
+  min-height: 0;
+  border-top: 1px solid var(--color-system-04);
+}
+
+.pt-guide-wl-bottom-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--color-system-04);
+}
+
+.pt-guide-wl-bottom-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px 12px;
+}
+
+.pt-guide-wl-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--color-system-04);
+  font-size: var(--ui-font-size-small);
+}
+
+/* 文本编辑器标本：工具栏 / 查找条 / 文本域 / 状态栏，颜色字号全部继承主题 */
+.pt-guide-page-editor {
+  height: 100%;
+  min-height: 0;
+}
+
+.pt-guide-editor {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--color-system-04);
+  background: var(--color-system-03);
+}
+
+.pt-guide-editor-toolbar,
+.pt-guide-editor-find {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 6px 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--color-system-04);
+}
+
+.pt-guide-editor-sep {
+  flex: none;
+  width: 1px;
+  height: var(--control-height);
+  background: var(--color-system-04);
+}
+
+.pt-guide-editor-size {
+  flex: 0 0 160px;
+}
+
+.pt-guide-editor-find-count {
+  font-size: var(--ui-font-size-small);
+  color: var(--color-system-05);
+}
+
+.pt-guide-editor-surface {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.pt-guide-editor-input {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.pt-guide-editor-status {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--color-system-04);
+  font-size: var(--ui-font-size-small);
+}
+
+.pt-guide-editor-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-error);
+}
+
+.pt-guide-editor-pos {
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-guide-editor-muted {
+  color: var(--color-system-05);
+}
+
+@media (max-width: 720px) {
+  .pt-guide-editor-optional {
+    display: none;
+  }
+}

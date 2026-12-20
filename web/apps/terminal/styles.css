@@ -260,7 +260,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: var(--control-padding);
-  /* 右侧留出 grow box 的位置，避免状态文字被遮住（demo 的 statusbar 同理）。 */
+  /* 右侧留出 grow box 的位置，避免状态文字被遮住。 */
   padding: 3px 22px 3px var(--control-padding);
   border-top: 1px solid var(--wd-term-edge);
   background: var(--wd-term-face);
@@ -300,8 +300,8 @@
   margin-top: var(--control-padding);
 }
 
-/* 查找 utility 窗内容区：窗口铬由 Classicy 负责，内容按 demo/platinum-ui 的
-   20px 文本框 + 30×20 glyph 按钮（12px 像素字形走 currentColor）还原；
+/* 查找 utility 窗内容区：窗口铬由 Classicy 负责，内容为
+   20px 文本框 + 30×20 glyph 按钮（12px 像素字形走 currentColor）；
    颜色与字体全部取主题 token，不覆盖 .classicy* 内部视觉。 */
 .wd-term-find-body {
   --wd-term-find-ink: var(--color-black);

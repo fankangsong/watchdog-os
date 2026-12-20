@@ -87,8 +87,8 @@ function ChatAvatar({ role }: { role: ChatBubble['role'] }) {
 }
 
 /**
- * 聊天应用：经后端 /api/chat/* 代理调用 Hermes。UI 结构 1:1 移植 demo/platinum-ui/chat.html
- * （原生按钮/列表/折叠区/输入域 + 项目自有 wd-* 样式，主题色字号全部走 Classicy token）；
+ * 聊天应用：经后端 /api/chat/* 代理调用 Hermes。UI 结构为原生按钮/列表/折叠区/输入域
+ * + 项目自有 wd-* 样式，主题色字号全部走 Classicy token；
  * 顶部只保留桌面系统菜单栏，窗口内不再绘制应用菜单条。
  * 发送走 OpenAI 兼容 /api/chat/completions（无状态协议，前端全量重传 messages）；
  * 会话列表/历史以 hermes 服务端 Sessions API 为准，本地不做持久化。
@@ -323,8 +323,8 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     if (el && stickRef.current) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
-  // 自增高输入域：跟 demo 一样按内容长高，超过 120px 后自身滚动（border-box 补 2px）
-  // 窗口缩放会改变换行数，因此和 demo 一样监听 resize 重新量一次。
+  // 自增高输入域：按内容长高，超过 120px 后自身滚动（border-box 补 2px）
+  // 窗口缩放会改变换行数，因此监听 resize 重新量一次。
   useEffect(() => {
     const ta = inputRef.current;
     if (!ta) return;

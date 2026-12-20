@@ -124,7 +124,7 @@ export function detectInterpreter(scriptPath: string): InterpreterId | null {
   return EXT_INTERPRETER.find(([ext]) => lower.endsWith(ext))?.[1] ?? null;
 }
 
-/** 静态 demo 使用 POSIX 风格路径；真实路径解析以后端为准 */
+/** 静态示例使用 POSIX 风格路径；真实路径解析以后端为准 */
 export function basename(scriptPath: string): string {
   const parts = scriptPath.replace(/\/+$/, '').split('/');
   return parts[parts.length - 1] || scriptPath;

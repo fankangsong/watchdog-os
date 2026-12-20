@@ -173,9 +173,9 @@ export function FinderBrowser({
   const bandLastHitRef = useRef(-1);
   const bandUpRef = useRef<(() => void) | null>(null);
   const [band, setBand] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
-  // demo 的窗口内菜单条：当前展开的菜单及固定定位坐标
+  // 窗口内菜单条：当前展开的菜单及固定定位坐标
   const [openMenu, setOpenMenu] = useState<{ id: string; x: number; y: number } | null>(null);
-  // demo 列表视图的排序与目录内联展开状态
+  // 列表视图的排序与目录内联展开状态
   const [sort, setSort] = useState<{ col: 'name' | 'size' | 'mtime' | 'kind'; dir: 1 | -1 }>({
     col: 'name',
     dir: 1,
@@ -643,7 +643,7 @@ export function FinderBrowser({
     [clipboard]
   );
 
-  // demo 的列表视图：按列排序（目录在名称列始终在前）+ 展开目录内联平铺
+  // 列表视图：按列排序（目录在名称列始终在前）+ 展开目录内联平铺
   const sortedVisible = useMemo(() => {
     const list = [...visibleEntries];
     list.sort((a, b) => {
@@ -1433,7 +1433,7 @@ export function FinderBrowser({
     ]
   );
 
-  // demo 的窗口内菜单条：菜单项直接复用 appMenu，Help 用 About + 快捷键说明
+  // 窗口内菜单条：菜单项直接复用 appMenu，Help 用 About + 快捷键说明
   const windowMenus = useMemo(() => {
     const byId = new Map(appMenu.map((m) => [m.id, m.menuChildren ?? []]));
     const help: ClassicyMenuItem[] = [
@@ -1528,7 +1528,7 @@ export function FinderBrowser({
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
         >
-          {/* demo 的窗口内菜单条：File / Edit / View / Favorites / Help */}
+          {/* 窗口内菜单条：File / Edit / View / Favorites / Help */}
           {/* <div className="wd-fm-menubar" role="menubar" aria-label="Files menus">
             {windowMenus.map((m) => (
               <button
@@ -1572,7 +1572,7 @@ export function FinderBrowser({
               )}
             </div>
           )}
-          {/* demo 工具栏：28px 单色字形按钮 + 1px 分隔线 + 凹陷地址输入 */}
+          {/* 工具栏：28px 单色字形按钮 + 1px 分隔线 + 凹陷地址输入 */}
           <div className="wd-fm-toolbar" role="toolbar" aria-label="Files toolbar">
             {isMain && (
               <button
@@ -1694,7 +1694,7 @@ export function FinderBrowser({
           ) : visibleEntries.length === 0 ? (
             <div className="wd-fm-empty wd-fm-empty-dir">This folder is empty.</div>
           ) : viewMode === 'icons' ? (
-            // demo 图标视图：88px 栅格 + 32px 像素图标 + 单行名称；画布即滚动视口
+            // 图标视图：88px 栅格 + 32px 像素图标 + 单行名称；画布即滚动视口
             <div
               ref={iconsRef}
               className="wd-fm-view"
@@ -1745,7 +1745,7 @@ export function FinderBrowser({
               </div>
             </div>
           ) : (
-            // demo 列表视图：原生 table + 排序箭头 + 行内展开（双击/回车进目录）
+            // 列表视图：原生 table + 排序箭头 + 行内展开（双击/回车进目录）
             <div
               className="wd-fm-view wd-fm-list"
               tabIndex={0}
@@ -1848,7 +1848,7 @@ export function FinderBrowser({
           )}
             </div>
           </div>
-          {/* 上传进度条贴在窗口底部、横跨侧栏与内容区（对齐 demo 的 fm-uploads 位置），不占内容区高度 */}
+          {/* 上传进度条贴在窗口底部、横跨侧栏与内容区（fm-uploads 位置），不占内容区高度 */}
           {uploads.length > 0 && (
             <div className="wd-fm-uploads">
               {uploads.map((u) => (

@@ -373,7 +373,7 @@ export function PreviewWindow({
         {/* 缩放快捷键挂在预览区容器上：焦点在图片区或缩放条按钮上都生效（点过 +/- 之后
             焦点在按钮上，若只绑图片区快捷键就失效），非图片预览由 handler 内部直接返回 */}
         <div className="wd-fm-preview" onKeyDown={onImageKeyDown}>
-          {/* demo 预览缩放条：ghost 按钮 + 百分比 + Fit / 1:1，整条在图片上方不随图片滚动 */}
+          {/* 预览缩放条：ghost 按钮 + 百分比 + Fit / 1:1，整条在图片上方不随图片滚动 */}
           {isImage && !state.loading && !state.error && (
             <div className="wd-fm-pv-bar">
               <button

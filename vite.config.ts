@@ -123,6 +123,50 @@ function installCookiePathRewrite(proxy: ProxyServerLike, prefix: string): void 
   });
 }
 
+/**
+ * dev-only 页面：/{base_path}/ui-guide/{,controls/,window/,editor/} 由 Vite 中间件
+ * 统一提供 web/ui-guide/index.html，由前端按 location.pathname 选择示例。
+ * apply:'serve' 保证插件不参与生产构建；构建入口仍只有根 index.html，
+ * ui-guide 目录不在依赖图内，也不会被拷进 dist/client。
+ */
+function uiGuideDevPlugin(prefix: string): Plugin {
+  // 同时接受带 basePath 的规范地址与 dev 友好的根地址：
+  // Vite dev 的页面本身挂在 '/'，平时访问主应用也是 '/'，只按 basePath 拦截会落回主应用。
+  const routes = Array.from(new Set([`${prefix}/ui-guide`, '/ui-guide']));
+  const pages = new Set(['', 'controls', 'window', 'editor']);
+  return {
+    name: 'watchdog-os-ui-guide-dev',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const path = (req.url || '').split('?')[0];
+        for (const route of routes) {
+          if (path !== route && !path.startsWith(`${route}/`)) continue;
+          const rest = path === route ? '' : path.slice(route.length).replace(/^\/+|\/+$/g, '');
+          if (!pages.has(rest)) return next();
+          if (!path.endsWith('/')) {
+            res.statusCode = 302;
+            res.setHeader('Location', `${path}/`);
+            res.end();
+            return;
+          }
+          try {
+            const file = resolve(__dirname, 'web', 'ui-guide', 'index.html');
+            const html = await server.transformIndexHtml(path, readFileSync(file, 'utf8'));
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
+            res.end(html);
+          } catch (error) {
+            next(error);
+          }
+          return;
+        }
+        next();
+      });
+    },
+  };
+}
+
 // base: './' 让构建产物使用相对路径引用资源，
 // 使 SPA 能在任意 basePath 子路径（如 /tkp/）下直接可用。
 export default defineConfig(() => {
@@ -140,7 +184,7 @@ export default defineConfig(() => {
     // 不启用 Vite 的 publicDir：静态资源统一由根 index.html 引用并打包进 assets/
     // （旧版零依赖前端 public/ 已移除，这里保持关闭以防误建目录导致产物混入无关文件）
     publicDir: false,
-    plugins: [react(), pwaPlugin()],
+    plugins: [react(), uiGuideDevPlugin(prefix), pwaPlugin()],
     build: {
       // 前端产物落 dist/client，后端 tsc 产物落 dist/server；两者互不清理。
       outDir: 'dist/client',

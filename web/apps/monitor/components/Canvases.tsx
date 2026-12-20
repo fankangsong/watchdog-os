@@ -11,7 +11,7 @@ import {
 } from '../lib';
 
 /**
- * canvas 像素规则（platinum.md「Pixels at every scale」/ demo monitor.js）：
+ * canvas 像素规则（「Pixels at every scale」）：
  * 一个 art pixel = 整设备像素的 2 倍（scale = round(2 * dpr)），CSS 尺寸按 1/64px 向上取整，
  * 关闭平滑并设 image-rendering: pixelated；窗口变宽按父容器重算列数，不拉伸位图。
  */
@@ -31,7 +31,7 @@ interface PixelMeterProps {
   label: string;
 }
 
-/** LCD 电平表：2px art 段从左侧点亮，绿 / 60% 后琥珀 / 85% 后红（按段位置取色，与 demo 一致） */
+/** LCD 电平表：2px art 段从左侧点亮，绿 / 60% 后琥珀 / 85% 后红（按段位置取色） */
 export function PixelMeter({ value, kind, label }: PixelMeterProps) {
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -103,7 +103,7 @@ interface HistoryCanvasProps {
   label: string;
   /** >0 表示 points 是「时间桶均值」：每个点覆盖 [t - bucketMs, t]，最右桶铺到 now（1 Hour）；0 = 瞬时采样点 */
   bucketMs?: number;
-  /** art 像素高度（默认 40 = 全页 Overview；mini 窗口传 14 对齐 demo desk.js）。仍按 2 CSS px / art px。 */
+  /** art 像素高度（默认 40 = 全页 Overview；mini 窗口传 14 对齐历史图）。仍按 2 CSS px / art px。 */
   height?: number;
 }
 
@@ -200,9 +200,8 @@ interface ControlStripChartProps {
 }
 
 /**
- * Control Strip 的 32×14 白底热力图（demo/platinum-ui/js/desk.js drawCSChart，platinum.md
- * 「Chrome the desktop draws」L1035–1054）：1 art px = 1 CSS px（与窗口内 LCD 的
- * 2 CSS px / art px 不同），按 dpr 定尺寸、关平滑、左右各留 1px、底部留 1px、最新在最右。
+ * Control Strip 的 32×14 白底热力图（drawCSChart，「Chrome the desktop draws」）：
+ * 1 art px = 1 CSS px（与窗口内 LCD 的 2 CSS px / art px 不同），按 dpr 定尺寸、关平滑、左右各留 1px、底部留 1px、最新在最右。
  * 数据不足时左侧留白，不拉伸也不伪造波形。
  */
 export function ControlStripChart({ points, label = 'CPU activity' }: ControlStripChartProps) {
@@ -232,7 +231,7 @@ export function ControlStripChart({ points, label = 'CPU activity' }: ControlStr
       const v = clamp01(sample[i].cpu / 100);
       const h = Math.max(1, Math.round(v * 11));
       c.fillStyle = heatColor(v);
-      c.fillRect(x + 1, 13 - h, 1, h); // 左右各留 1px，底部留 1px（对齐 demo 的 13 - h）
+      c.fillRect(x + 1, 13 - h, 1, h); // 左右各留 1px，底部留 1px
     }
   }, [points]);
 

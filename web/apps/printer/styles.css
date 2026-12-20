@@ -1,5 +1,4 @@
 /* ---------- Printer — Platinum 内容区 ----------
-   按 docs/platinum-ui/platinum.md 与 demo/platinum-ui 的像素规则重做窗口内部：
    工具栏（g300 面 + 黑色接缝）/ 左打印机列表 / 右 Queue-History 分段视图 /
    凹陷白纸表格框 / 15px 状态栏。颜色、字体、字号只取 Classicy 主题 token，
    全部规则限定在 .pt-printer 内，不覆盖组件库内部视觉。 */
@@ -165,7 +164,7 @@
 
 .ptp-spacer { flex: 1 1 auto; min-width: 0; }
 
-/* 推按钮：20px 高，1px 墨线 + 2px 斜面 + 粗体 12px（platinum.md §Controls） */
+/* 推按钮：20px 高，1px 墨线 + 2px 斜面 + 粗体 12px（§Controls） */
 .ptp-btn {
   box-sizing: border-box;
   flex: none;
@@ -478,7 +477,7 @@
   padding: 8px;
 }
 
-/* 凹陷白纸列表盒（demo .listbox：#999 上/左，白 下/右，各三层阴影） */
+/* 凹陷白纸列表盒（.listbox：#999 上/左，白 下/右，各三层阴影） */
 .ptp-sheet {
   flex: 1 1 auto;
   min-height: 0;
@@ -579,7 +578,7 @@
 .ptp-job-state.bad { color: var(--ptp-bad); }
 .ptp-job-state.held { color: var(--ptp-muted); }
 
-/* Classicy 选中行是浅灰底 + 白字，对比不足；内容区改用主题深蓝底 + 白字（platinum.md §Palette） */
+/* Classicy 选中行是浅灰底 + 白字，对比不足；内容区改用主题深蓝底 + 白字（§Palette） */
 .ptp-sheet .ptp-row-selected {
   background: var(--color-theme-05);
   color: var(--color-white);

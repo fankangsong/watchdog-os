@@ -1,5 +1,4 @@
 /* ---------- Ledger — Platinum 内容区 ----------
-   按 docs/platinum-ui/platinum.md 与 demo/platinum-ui/monitor、files 的像素规则：
    标签栏 + (g200) 工作页 / 工具栏（g300 面 + 1px 墨线）/ 白纸指标瓦片 /
    凹陷白纸列表盒 / 持底操作栏 / 15px 状态栏。
    颜色、字体、字号只取 Classicy 主题 token，全部规则限定在 .pt-ledger 内，
@@ -38,8 +37,7 @@
 
 .pt-ledger [hidden] { display: none !important; }
 
-/* ---------- 标签栏：按 demo/platinum-ui/controls.html（demo.css .tabbar/.tab/.tabpanel）
-   的像素规范移植：梯形标签 + 活动标签下探 3px 盖住面板边框与斜面 ---------- */
+/* ---------- 标签栏：梯形标签 + 活动标签下探 3px 盖住面板边框与斜面 ---------- */
 .ptl-tabs {
   flex: none;
   position: relative;
@@ -212,7 +210,7 @@
   font-size: var(--ptl-secondary);
 }
 
-/* ---------- 指标瓦片：白纸底 + 1px 灰格线（对照 demo monitor .tiles） ---------- */
+/* ---------- 指标瓦片：白纸底 + 1px 灰格线（对照 Monitor 指标瓦片） ---------- */
 .ptl-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));

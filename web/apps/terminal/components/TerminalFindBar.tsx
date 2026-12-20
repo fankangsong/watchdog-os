@@ -26,7 +26,7 @@ interface TerminalFindWindowProps {
 export const FIND_WINDOW_WIDTH = 320;
 
 /**
- * 12×12 像素字形（对齐 demo/platinum-ui icons.html 的 glyph buttons）：
+ * 12×12 像素字形（glyph buttons）：
  * 路径只写像素矩形，颜色由按钮的 currentColor 决定，按下 / 禁用时随文字一起变色。
  */
 const FindIcon = () => (

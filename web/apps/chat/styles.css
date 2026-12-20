@@ -1,7 +1,6 @@
 /* ---------- Chat ----------
-   按 demo/platinum-ui/chat.html 的 DOM 与像素 1:1 移植；颜色 / 字号 / 字体只取
-   Classicy 主题 token，几何数值沿用 demo 的 Platinum 实测值。全部规则限定在
-   .wd-chat-ui 内，不覆盖组件库内部视觉。 */
+   颜色 / 字号 / 字体只取 Classicy 主题 token，几何数值沿用 Platinum 实测值。
+   全部规则限定在 .wd-chat-ui 内，不覆盖组件库内部视觉。 */
 .wd-chat-ui {
   --wd-ink: var(--color-black);
   --wd-paper: var(--color-system-01);
@@ -526,7 +525,7 @@
   font-size: var(--ui-font-size);
   line-height: calc(var(--ui-font-size) * 1.5);
 }
-/* demo 的 markdown 只有代码框，没有复制按钮；聊天内容区保持原样。 */
+/* markdown 只有代码框，没有复制按钮；聊天内容区保持原样。 */
 .wd-chat-ui .wd-chat-row .wd-md-preview .wd-md-copy-host { display: none; }
 .wd-chat-ui .wd-chat-row .wd-md-preview > :last-child { margin-bottom: 0; }
 .wd-chat-ui .wd-chat-row .wd-md-preview p { margin: 0 0 8px; }

@@ -41,5 +41,3 @@ pnpm dev                    # 后端 :3000 + 前端 :5173
 ## 详细资料
 
 - 开发约定、安全约束、验证清单：[`AGENTS.md`](./AGENTS.md)
-- Platinum 视觉规范：[`docs/platinum-ui/platinum.md`](./docs/platinum-ui/platinum.md)
-- UI 设计与编码流程：[`AGENTS.md`](./AGENTS.md)、[`skills/platinum-ui/`](./skills/platinum-ui/SKILL.md)

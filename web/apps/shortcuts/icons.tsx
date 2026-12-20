@@ -99,7 +99,7 @@ export function ScriptIcon({ size = 16, className }: PixelIconProps) {
   );
 }
 
-/* 12px currentColor glyph：Run / Stop 切换、Edit、Delete（demo/icons.html） */
+/* 12px currentColor glyph：Run / Stop 切换、Edit、Delete */
 export function RunIcon({ size = 12, className }: PixelIconProps) {
   return (
     <PixelSvg size={size} className={className}>

@@ -13,7 +13,7 @@ interface ControlStripMonitorPanelProps {
 /**
  * Control Strip 模块点击后弹出的像素级监控面板。
  * 外壳（弹出位置、箭头、边框、关闭）由 Classicy Control Strip 负责；
- * 内容仿 demo 底部 activity 模块：32×14 白底热力图 + CPU 读数 + 次级读数；
+ * 内容为底部 activity 模块：32×14 白底热力图 + CPU 读数 + 次级读数；
  * 右上角是「打开 Mini Monitor」的像素图标按钮（无文字），点击打开/前置次窗口。
  */
 export function ControlStripMonitorPanel({ data }: ControlStripMonitorPanelProps) {

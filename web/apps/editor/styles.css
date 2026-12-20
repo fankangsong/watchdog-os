@@ -1,5 +1,5 @@
-/* Editor 内容区：按 docs/platinum-ui/platinum.md 还原工具栏 / 查找条 /
-   凹陷书写面 / 分段状态栏。颜色与字号只取 Classicy 主题 token；
+/* Editor 内容区：工具栏 / 查找条 / 凹陷书写面 / 分段状态栏。
+   颜色与字号只取 Classicy 主题 token；
    窗口外壳、菜单栏、滚动条、对话框由 Classicy 原生负责。 */
 
 .wd-editor {
@@ -11,7 +11,7 @@
   overflow: hidden;
 }
 
-/* ---------- 工具栏：g300 面 + 一条黑接缝（demo .app-bar：7px 10px 内距 / 8px 10px 间距 / 20px 控件，总高 35px） ---------- */
+/* ---------- 工具栏：g300 面 + 一条黑接缝（.app-bar：7px 10px 内距 / 8px 10px 间距 / 20px 控件，总高 35px） ---------- */
 .pt-editor-toolbar {
   display: flex;
   flex: 0 0 auto;
@@ -24,7 +24,7 @@
   box-shadow: inset 1px 1px 0 var(--color-white);
 }
 
-/* 左：文本 push 按钮 + 1px 分隔线（10px 间距，照 demo .app-bar）；右：字段各自 20px 行盒，10px 组距 / 4px 内距 */
+/* 左：文本 push 按钮 + 1px 分隔线（10px 间距，同 .app-bar）；右：字段各自 20px 行盒，10px 组距 / 4px 内距 */
 .pt-editor-tools,
 .pt-editor-fields {
   display: flex;
@@ -42,7 +42,7 @@
   height: 20px;
 }
 
-/* HIG 凸起文本按钮：demo button.ghost 的 20px 高 / 2px 13px 内距 / 12px 粗体 14px 行高 / 四层斜面 */
+/* HIG 凸起文本按钮：20px 高 / 2px 13px 内距 / 12px 粗体 14px 行高 / 四层斜面 */
 .pt-editor-tool {
   display: inline-flex;
   flex: none;
@@ -87,8 +87,8 @@
   box-shadow: none;
 }
 
-/* 复选框：demo/checkbox.css 的 12px 白框 + 10px 像素勾 + 5px 标签间距，
-   标签沿用 demo 正文的 12px/1.45（与工具栏其余控件同字号） */
+/* 复选框：12px 白框 + 10px 像素勾 + 5px 标签间距，
+   标签沿用正文 12px/1.45（与工具栏其余控件同字号） */
 .pt-editor-check {
   display: flex;
   flex: none;
@@ -146,7 +146,7 @@
   color: var(--color-system-05);
 }
 
-/* 弹出菜单：照抄 demo/platinum/popup.css（HIG fig. 2-7）。
+/* 弹出菜单：HIG fig. 2-7。
    19px 黑框 + 白/灰内高光，21px 箭头井，原生 select 透明覆盖。
    文本用 12px/17px 且左右 padding 6/27，垂直落在框正中。 */
 .pt-editor-popup {

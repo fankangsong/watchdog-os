@@ -80,7 +80,7 @@ interface ProcMessage {
 }
 
 /**
- * System Monitor：按 demo/platinum-ui/monitor.html 还原的窗口内容区。
+ * System Monitor：窗口内容区。
  * 外壳（标题条 / grow box / 菜单栏）交给 Classicy；内容区三标签（Overview / Processes / Storage）
  * + 手绘像素仪表与历史图。数据来自 monitorPoll（/api/metrics + /api/processes，5s 一轮），
  * 未启动 / Quit 后停轮；401 走 onLogout 收口。
@@ -299,7 +299,7 @@ export function MonitorApp({ onLogout }: { onLogout?: () => void }) {
     []
   );
 
-  // 首次数据到达或被选进程消失时自动选第一行（对齐 demo 默认选中首行）
+  // 首次数据到达或被选进程消失时自动选第一行（默认选中首行）
   useEffect(() => {
     if (processRows.length === 0) {
       if (selectedPid !== null) setSelectedPid(null);

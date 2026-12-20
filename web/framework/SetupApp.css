@@ -1,5 +1,4 @@
 /* Setup Assistant — 首次安装引导（登录前强制页面）
-   参考 demo/platinum-ui/setup.html、css/setup.css 与 docs/platinum-ui/platinum.md 向导条目；
    全部规则限定在 .pt-setup-* 命名空间，不覆盖 .classicy* 组件内部视觉。 */
 
 body:has(.pt-setup-page) {

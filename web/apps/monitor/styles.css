@@ -1,7 +1,7 @@
 /* ---------- System Monitor ----------
-   按 demo/platinum-ui/monitor.html + demo.css 的 DOM 与像素 1:1 移植到 ClassicyWindow 内容区。
+   窗口内容区样式。
    颜色 / 字号 / 字体只取 Classicy 主题 token（局部变量在 .wd-mon-ui 上做语义别名）；
-   几何数值沿用 Platinum demo 实测值。全部规则限定在 .wd-mon-ui 内，不覆盖组件库内部视觉。
+   几何数值沿用 Platinum 实测值。全部规则限定在 .wd-mon-ui 内，不覆盖组件库内部视觉。
    LCD #16162e 与仪表 ramp 是 canvas「画面」的固定色（Pictures keep the day），只用于画布。 */
 .wd-mon-ui {
   --wd-mon-ink: var(--color-black);
@@ -42,7 +42,7 @@
 .wd-mon-ui [hidden] { display: none !important; }
 .wd-mon-ui .wd-mon-sp { flex: 1 1 auto; }
 
-/* ---------- push buttons（demo .ghost / .on / .armed；无 hover 态）---------- */
+/* ---------- push buttons（.ghost / .on / .armed；无 hover 态）---------- */
 .wd-mon-ui button { font-family: inherit; font-size: inherit; cursor: default; }
 .wd-mon-ui button:focus { outline: none; }
 .wd-mon-ui button:focus-visible {
@@ -462,7 +462,7 @@
   .wd-mon-ui .wd-mon-live-dot { animation: none; }
 }
 
-/* ---------- Mini Monitor 次窗口（demo desktop.html #win-monitor / .mon-mini）----------
+/* ---------- Mini Monitor 次窗口（#win-monitor / .mon-mini）----------
    外壳由 ClassicyWindow(utility) 负责，这里只画内容区；外壳线条绝不重复。
    LCD 与仪表 ramp 是「画面」固定色（Pictures keep the day），文字/边框走主题 token。 */
 .wd-mon-ui.wd-mon-mini {
@@ -607,7 +607,7 @@
 }
 .wd-mon-ui.wd-cs-mon .wd-cs-mon-chart canvas { display: block; image-rendering: pixelated; }
 
-/* demo .ghost.default：一圈常驻默认按钮环（2px 深色 + 1px 面色间隔），按下时保留 */
+/* .ghost.default：一圈常驻默认按钮环（2px 深色 + 1px 面色间隔），按下时保留 */
 .wd-mon-ui .wd-mon-btn.default {
   box-shadow: inset 1px 1px 0 var(--wd-mon-face), inset -1px -1px 0 var(--wd-mon-shade),
     inset 2px 2px 0 var(--color-white), inset -2px -2px 0 var(--wd-mon-edge),

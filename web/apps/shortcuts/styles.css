@@ -1,9 +1,8 @@
 /* ---------- Shortcuts — Platinum 内容区 ----------
-   以 docs/platinum-ui/platinum.md 与 demo/platinum-ui/window.* 为像素事实：
    四区（工具栏 / Library + 画布与底部 Run Log 上下分屏 / 状态行）、20px 控件、
    1px 线归属、无 hover、2px 焦点环。颜色与字号只取 Classicy 主题 token，
    全部规则限定在 .pt-shortcuts / .pt-sc-form 内，
-   不写 .classicy* 选择器，不引入 demo 全局 CSS。 */
+   不写 .classicy* 选择器。 */
 
 .pt-shortcuts,
 .pt-sc-form {
@@ -156,7 +155,7 @@
   color: var(--pt-sc-muted);
 }
 
-/* View 分段控件：两枚 20px 按钮并排，选中面 #888 / 白字（demo/window.html） */
+/* View 分段控件：两枚 20px 按钮并排，选中面 #888 / 白字 */
 .pt-sc-seg {
   display: inline-flex;
   gap: 0;
@@ -193,7 +192,7 @@
   z-index: 1;
 }
 
-/* 30px Glyph 按钮：12px currentColor 像素图标居中（demo/icons.html） */
+/* 30px Glyph 按钮：12px currentColor 像素图标居中 */
 .pt-sc-glyph {
   width: 30px;
   padding: 0;
@@ -257,7 +256,7 @@
   height: 12px;
 }
 
-/* 排序 popup：按 platinum.md 修成 20px，21px 箭头井与两层三角 */
+/* 排序 popup：20px，21px 箭头井与两层三角 */
 .pt-sc-popup {
   position: relative;
   display: block;
@@ -772,7 +771,7 @@
   padding: 0 12px 12px;
 }
 
-/* 卡片：照 demo/window.html 的 title / excerpt / meta 三段式 */
+/* 卡片：title / excerpt / meta 三段式 */
 .pt-sc-cards {
   flex: none;
   display: grid;
@@ -884,7 +883,7 @@
   outline-offset: 1px;
 }
 
-/* 列表视图：白纸 + 凹陷斜面，46px 行（demo/window.html） */
+/* 列表视图：白纸 + 凹陷斜面，46px 行 */
 .pt-sc-list {
   flex: none;
   display: flex;

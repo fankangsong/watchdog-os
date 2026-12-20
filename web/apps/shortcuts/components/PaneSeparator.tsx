@@ -3,7 +3,7 @@ import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
 /**
  * 内容区分栏把手：7px 命中区跨在 1px 接缝上，不新增边线。
  * side=left/right 为左右分栏（横向拖动），side=bottom 为底部面板（纵向拖动）。
- * 行为照 demo window.js：pointer capture、Arrow ±16px、双击复位。
+ * 行为：pointer capture、Arrow ±16px、双击复位。
  */
 export function PaneSeparator({
   side,

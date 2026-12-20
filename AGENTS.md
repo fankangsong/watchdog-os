@@ -5,8 +5,6 @@ watchdog-os 2.0.0（MIT）：系统监控面板 + Classicy 桌面（Monitor / Fi
 ## 事实来源
 
 - Classicy API：`docs/classicy-agent-reference/AGENT-REFERENCE.md` 索引 + 42 份分册，按 § 检索；精确 props / 类型以 `node_modules/@classicy/classicy/dist/**/*.d.ts` 为准。禁止凭记忆写 `Classicy*`，禁止为对齐像素覆盖 `.classicy*` 内部视觉。
-- 视觉（颜色 / 排版 / 控件 / 夜间 / 倍率）唯一事实来源：`docs/platinum-ui/platinum.md`，按 `## ` 标题检索，不要整篇读入。
-- UI 开发方法：`skills/platinum-ui/SKILL.md`——先写规格，再选组件、移植、接线、主题/倍率、验收台账。`demo/platinum-ui/` 仅是实现参考，不要把它共享的 `platinum/*.css` 全局引入 `web/`。
 - 配置字段总览：`config.example.yaml`（唯一配置模板；运行时文件为 `~/.watchdog-os/config.yaml`）。
 
 ## 架构硬约束

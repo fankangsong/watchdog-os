@@ -1,6 +1,6 @@
 import { runStatusText, statusTone, type ShortcutView } from '../lib';
 
-/** 中央卡片：按 demo/window.html 的 title / excerpt / meta 三段式，操作移到右侧栏 */
+/** 中央卡片：title / excerpt / meta 三段式，操作移到右侧栏 */
 export function ShortcutCard({
   shortcut,
   selected,

@@ -1,4 +1,4 @@
-// demo/platinum-ui 的像素字形组件：文件图标 / 菜单勾选 / 工具栏单色字形 / 展开三角
+// 像素字形组件：文件图标 / 菜单勾选 / 工具栏单色字形 / 展开三角
 import type { ReactNode } from 'react';
 import type { FsEntry } from '../../../api';
 import { extOf } from '../lib';
@@ -8,7 +8,7 @@ import sidebarIcon from '../../../assets/icons/fm-sidebar.svg?no-inline';
 import refreshIcon from '../../../assets/icons/fm-refresh.svg?no-inline';
 import viewListIcon from '../../../assets/icons/fm-viewlist.svg?no-inline';
 import hiddenIcon from '../../../assets/icons/fm-hidden.svg?no-inline';
-/** demo/platinum-ui/files.js 的 icon() 像素画：目录/文档/扩展名细分，原样路径与颜色 */
+/** icon() 像素画：目录/文档/扩展名细分，原样路径与颜色 */
 export function DemoIcon({ entry, size = 32 }: { entry?: FsEntry | null; size?: number }) {
   let inner: ReactNode;
   if (!entry || entry.type === 'dir') {
@@ -52,7 +52,7 @@ export function DemoIcon({ entry, size = 32 }: { entry?: FsEntry | null; size?: 
   );
 }
 
-/** demo/platinum/menu.js 的勾选标记 */
+/** 菜单勾选标记 */
 export const DEMO_CHECK = (
   <span className="wd-fm-dd-chk">
     <svg width="10" height="8" viewBox="0 0 10 8" shapeRendering="crispEdges" aria-hidden="true">
@@ -61,7 +61,7 @@ export const DEMO_CHECK = (
   </span>
 );
 
-/** 工具栏的 16×16 双色像素图标：与 /platinum 的 fm-*.svg 同源，三态由 CSS filter 补 */
+/** 工具栏的 16×16 双色像素图标：与 fm-*.svg 同源，三态由 CSS filter 补 */
 export function GhostGlyph({ kind }: { kind: 'sidebar' | 'back' | 'up' | 'refresh' | 'viewlist' | 'hidden' }) {
   const src =
     kind === 'sidebar'

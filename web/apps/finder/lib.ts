@@ -212,7 +212,7 @@ export function baseName(p: string): string {
   return i >= 0 ? norm.slice(i + 1) : norm;
 }
 
-/** Finder 风格日期（对齐 demo/platinum-ui/files.js 与 platinum.md）：今天/昨天带时间，其余带年份 */
+/** Finder 风格日期：今天/昨天带时间，其余带年份 */
 export function fmtDate(ms: number): string {
   const d = new Date(ms);
   if (isNaN(+d)) return '—';
@@ -227,14 +227,14 @@ export function fmtDate(ms: number): string {
   return `${d.getFullYear() === now.getFullYear() ? md : `${md}/${d.getFullYear()}`} ${hm}`;
 }
 
-/** Finder 风格大小：目录 dash、空文件 “zero K”（demo 的 sizeText / platinum.md 表列规则） */
+/** Finder 风格大小：目录 dash、空文件 “zero K”（表列规则） */
 export function fmtEntrySize(e: FsEntry): string {
   if (e.type === 'dir') return '—';
   if (e.size === 0) return 'zero K';
   return fmtBytes(e.size);
 }
 
-/** demo 的名字：卷根的尾部分隔符去掉（D:\ → D:），其余原样 */
+/** 卷名：卷根的尾部分隔符去掉（D:\ → D:），其余原样 */
 export function entryLabel(e: FsEntry): string {
   return e.name.replace(/[\\/]+$/, '') || e.name;
 }

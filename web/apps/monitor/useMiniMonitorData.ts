@@ -15,7 +15,7 @@ import {
  * Mini Monitor 的展示数据契约。
  *
  * 这一层刻意把「UI 长什么样」和「数据从哪来」分开：
- * - 阶段 A（静态 UI 验收）：返回 demo 模拟值与合成波形（已验收，本文件函数体已替换为阶段 B）；
+ * - 阶段 A（静态 UI 验收）：返回模拟值与合成波形（已验收，本文件函数体已替换为阶段 B）；
  * - 阶段 B（功能接线）：订阅共享轮询 monitorPoll（/api/metrics，5s 一轮），组装真实 metrics。
  *
  * UI 组件（MiniMonitorWindow / ControlStripMonitorPanel）与本接口在两阶段保持一致。

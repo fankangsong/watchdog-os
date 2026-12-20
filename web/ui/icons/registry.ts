@@ -101,7 +101,7 @@ const ICON_SEEDS: IconSeed[] = [
   { id: 'upload', label: 'Upload', group: 'file', glyph: 'upload' },
   { id: 'download', label: 'Download', group: 'file', glyph: 'download' },
 
-  /* demo 的 32×32 应用 / 对象图标 */
+  /* 32×32 应用 / 对象图标 */
   { id: 'activity-app', label: 'Activity Monitor', group: 'apps', app: asset('activity'), glyph: 'refresh', source32: path32('activity') },
   { id: 'agents', label: 'Agents', group: 'apps', app: asset('agents'), glyph: 'settings', source32: path32('agents') },
   { id: 'analytics', label: 'Analytics', group: 'apps', app: asset('analytics'), glyph: 'find', source32: path32('analytics') },
@@ -123,7 +123,7 @@ const ICON_SEEDS: IconSeed[] = [
   { id: 'watchdog-logo', label: 'WatchDog Logo', group: 'apps', app: asset('watchdog-logo'), glyph: 'home', source32: path32('watchdog-logo') },
   { id: 'shortcuts-app', label: 'Shortcuts', group: 'apps', app: asset('shortcuts'), glyph: 'run', source32: path32('shortcuts') },
 
-  /* demo 的 16×16 工具栏 / 迷你图标 */
+  /* 16×16 工具栏 / 迷你图标 */
   { id: 'ed-open', label: 'Open (Editor)', group: 'toolbar', toolbar: asset('ed-open'), glyph: 'open', source16: path32('ed-open') },
   { id: 'ed-save', label: 'Save (Editor)', group: 'toolbar', toolbar: asset('ed-save'), glyph: 'save', source16: path32('ed-save') },
   { id: 'ed-undo', label: 'Undo (Editor)', group: 'toolbar', toolbar: asset('ed-undo'), glyph: 'undo', source16: path32('ed-undo') },

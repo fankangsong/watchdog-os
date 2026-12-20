@@ -22,6 +22,6 @@ export const EDITOR_FONTS: Array<{ value: string; label: string }> = [
   { value: 'monospace', label: '系统等宽字体' },
 ];
 
-/* 默认浅色：demo 的书写面是白纸，CodeMirror 主题仍可在设置面板切换（功能不删） */
+/* 默认浅色：书写面是白纸，CodeMirror 主题仍可在设置面板切换（功能不删） */
 export const DEFAULT_EDITOR_THEME: EditorThemeId = 'githubLight';
 export const DEFAULT_EDITOR_FONT = EDITOR_FONTS[0].value;

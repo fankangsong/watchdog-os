@@ -1,4 +1,4 @@
-/* Converter — Platinum 内容区样式（docs/platinum-ui/platinum.md）
+/* Converter — Platinum 内容区样式
    窗口壳、菜单栏、按钮/弹出菜单/警告框的外观全部由 Classicy 原生负责；
    本文件只画窗口内部：工具栏 → 双栏工作区（Source / Export）→ 状态栏。
    颜色、字体、字号只取 Classicy 主题 token；规则全部限定在 .pt-conv 内，
@@ -232,7 +232,7 @@
   color: var(--ptc-muted);
 }
 
-/* 凹陷白纸属性表（demo .listbox 的三层外阴影） */
+/* 凹陷白纸属性表（.listbox 的三层外阴影） */
 .pt-conv-facts {
   background: var(--ptc-paper);
   border: 1px solid var(--ptc-ink);

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { fetchHealth, login } from '../api';
-import macos9Icon from '../../demo/platinum-ui/img/icons/macos9.svg?url';
-import desktopPattern from '../../demo/platinum-ui/img/mac-os-default.png?url';
+import macos9Icon from '../assets/icons/macos9.svg?url';
+import desktopPattern from '../assets/mac-os-default.png?url';
 
 /**
- * 登录页视觉 100% 复刻 demo/platinum-ui/login.html：
+ * 登录页视觉按 Platinum 窗口铬规范实现：
  * 同一套 Platinum 窗口铬、字段排版、复选框、按钮组与状态行，样式集中在本文件自有
  * 命名空间（.wd-login-*），不覆盖任何 .classicy* 选择器。业务行为仍是真实的
  * /api/health 探测 + /api/login 登录。
@@ -22,8 +22,8 @@ type StatusKind = '' | 'err' | 'ok';
 type InvalidField = 'user' | 'pass' | null;
 const HINT = 'Press Return to log in';
 
-// 直接照搬 demo 的共享样式块（tokens/chrome/controls/checkbox）与 login.css，
-// 仅把选择器换到项目自有命名空间，避免与 Classicy 内部样式互相影响。
+// 共享样式块（tokens/chrome/controls/checkbox）与 login 布局的选择器统一放在
+// 项目自有命名空间，避免与 Classicy 内部样式互相影响。
 const LOGIN_CSS = `
 body:has(.wd-login-page) { margin: 0; padding: 0; }
 .wd-login-page, .wd-login-page * { box-sizing: border-box; }
@@ -88,7 +88,7 @@ body:has(.wd-login-page) { margin: 0; padding: 0; }
 .wd-login-head h1 small .wd-login-state.wd-login-checking { color: #555; }
 .wd-login-head h1 small .wd-login-state.wd-login-offline { color: #7a1010; }
 
-/* fields (login.css + demo.css .field) */
+/* fields */
 .wd-login-form { border-top: 1px solid var(--wd-g600); box-shadow: inset 0 1px 0 #fff; padding-top: 16px; }
 .wd-login-fields { display: flex; flex-direction: column; gap: 12px; }
 .wd-login-field { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; }
