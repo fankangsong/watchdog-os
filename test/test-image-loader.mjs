@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 图片加载调度回归测试（src/imageLoader.ts）：零依赖（esbuild 仅作 TS 转译，缺失时 SKIP）。
+/* 图片加载调度回归测试（web/utils/imageLoader.ts）：零依赖（esbuild 仅作 TS 转译，缺失时 SKIP）。
    守护「预览图片请求挤占同源连接、关窗后无法取消」的修复：
      1. 并发闸门：同时在飞请求数 <= 3，其余排队；
      2. cancelScope：abort 在飞请求 + reject 排队请求 + revoke objectURL；
@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SRC = path.join(ROOT, 'src', 'imageLoader.ts');
+const SRC = path.join(ROOT, 'web', 'utils', 'imageLoader.ts');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'srv-image-loader-'));
 
 let passed = 0;
@@ -58,11 +58,11 @@ export function __reset() { globalThis.__unauthCalls = 0; }
   );
   const out = path.join(TMP, 'imageLoader.mjs');
   const esbuild = await loadEsbuild();
-  // alias 不接受相对路径，用 onResolve 把 ./session 重定向到桩
+  // alias 不接受相对路径，用 onResolve 把 session 模块重定向到桩（目录重组后为 ../common/session）
   const sessionStub = {
     name: 'session-stub',
     setup(build) {
-      build.onResolve({ filter: /^\.\/session$/ }, () => ({ path: stub }));
+      build.onResolve({ filter: /^(?:\.\.?\/)+(?:common\/)?session$/ }, () => ({ path: stub }));
     },
   };
   await esbuild.build({

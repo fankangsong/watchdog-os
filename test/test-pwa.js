@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* PWA 冒烟测试：零依赖。spawn server/index.js 子进程（BASE_PATH=/tkp 验证子路径部署），
+/* PWA 冒烟测试：零依赖。spawn server/index.js 子进程（配置 basePath=/tkp 验证子路径部署），
  * 逐项验证 manifest / Service Worker / 图标 / 缓存头 / HTML 注入 / 越权防护后自清理。
  *
  * 依赖构建产物 dist/（manifest、sw.js、icons 由 vite 的 pwa 插件生成）：
@@ -10,14 +10,21 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
+const { createTestConfig, serverEnv, DEFAULT_PASSWORD, DEFAULT_JWT_SECRET } = require('./helpers/test-config');
 
 const PORT = 3215;
 const BASE = `http://127.0.0.1:${PORT}`;
-const PREFIX = '/tkp'; // 与 BASE_PATH 一致：验证 basePath 子路径下的 PWA 路径
+const PREFIX = '/tkp'; // 与 system.server.basePath 一致：验证 basePath 子路径下的 PWA 路径
 const ROOT = path.join(__dirname, '..');
-const PASSWORD = process.env.PASSWORD || 'test123';
-/* JWT 签名密钥为必配项（≥32 字节），自起服务时必须注入，否则服务端 fail-fast 退出 */
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
+/* 临时配置：含访问密码与 ≥32 字节 JWT 密钥；显式关闭终端，避免测试服务去抢生产 ttyd 的
+   7681 端口刷 [ttyd] 错误日志（与 PWA 无关，且干扰判断） */
+const tc = createTestConfig({
+  system: {
+    server: { port: PORT, host: '127.0.0.1', basePath: PREFIX },
+    auth: { password: DEFAULT_PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
+  },
+  apps: { terminal: { enabled: false } },
+});
 
 let passed = 0;
 let failed = 0;
@@ -33,7 +40,7 @@ function ok(name, cond, extra = '') {
 
 async function waitHealth() {
   // 首采样可能较慢（printer/docker/df 初始采集），窗口放宽到 30s
-  // ⚠️ 必须带 BASE_PATH 前缀：否则 /api/health 不匹配 /tkp/api/ 会被 404
+  // ⚠️ 必须带 basePath 前缀：否则 /api/health 不匹配 /tkp/api/ 会被 404
   for (let i = 0; i < 150; i++) {
     try {
       const r = await fetch(`${BASE}${PREFIX}/api/health`);
@@ -69,21 +76,13 @@ function rawGet(hostPort, rawPath) {
   const missing = need.filter((f) => !fs.existsSync(path.join(ROOT, 'dist', f)));
   if (missing.length > 0) {
     console.log(`SKIP PWA（缺少构建产物：${missing.join(', ')}；请先 npm run build）`);
+    tc.cleanup();
     process.exit(0);
   }
 
-  const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  const child = spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(PORT),
-      PASSWORD,
-      JWT_SECRET,
-      BASE_PATH: PREFIX,
-      // 显式关闭终端：.env 里 TERMINAL_ENABLED=true 会让测试服务去抢生产 ttyd 的
-      // 7681 端口，刷一串 [ttyd] 错误日志（与 PWA 无关，且干扰判断）
-      TERMINAL_ENABLED: 'false',
-    },
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   try {
@@ -162,6 +161,7 @@ function rawGet(hostPort, rawPath) {
     ok('无斜杠 BASE 302 到 BASE/', noSlash.status === 302 && (noSlash.headers.get('location') || '') === PREFIX + '/', `status=${noSlash.status}`);
   } finally {
     child.kill();
+    tc.cleanup();
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

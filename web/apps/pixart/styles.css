@@ -1,0 +1,324 @@
+/* ---------- PixArt — Platinum 内容区 ----------
+   工具栏 / 左画廊 + 右检视器 / 状态栏；颜色与字号只取 Classicy 主题 token，
+   全部规则限定在 .pt-px 内，不写 .classicy* 选择器；
+   无 hover 态，仅按下 :active，焦点环 2px，1px 线归属盒子 border。 */
+
+.pt-px {
+  --pt-px-ink: var(--color-black);
+  --pt-px-paper: var(--color-window-document);
+  --pt-px-canvas: var(--color-system-01);
+  --pt-px-chrome: var(--color-system-02);
+  --pt-px-edge: var(--color-system-03);
+  --pt-px-shade: var(--color-system-04);
+  --pt-px-muted: var(--color-system-05);
+  --pt-px-text2: var(--color-system-06);
+  --pt-px-focus: var(--color-outline);
+  --pt-px-secondary: calc(var(--ui-font-size) - 1px);
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  background: var(--pt-px-canvas);
+  color: var(--pt-px-ink);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.45;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.pt-px button {
+  font-family: inherit;
+}
+
+.pt-px button:focus-visible {
+  outline: 2px solid var(--pt-px-focus);
+  outline-offset: 1px;
+}
+
+/* ---------- 顶部工具栏：33px = 6px 面 + 20px 控件 + 1px 黑线 ---------- */
+.pt-px-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  background: var(--pt-px-chrome);
+  border-bottom: 1px solid var(--pt-px-ink);
+  box-shadow:
+    inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent),
+    inset -1px 0 0 var(--pt-px-shade);
+}
+
+.pt-px-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.pt-px-toolbar-title {
+  font-weight: 700;
+}
+
+/* 20px 高斜面按钮（与 Layout 工具栏按钮同构）；svg 由 ClassicyPixelArt 渲染 */
+.pt-px-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  height: 20px;
+  padding: 2px 10px;
+  border: 1px solid var(--pt-px-ink);
+  border-radius: 3px;
+  background: var(--pt-px-chrome);
+  color: var(--pt-px-ink);
+  font-size: var(--ui-font-size);
+  line-height: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: default;
+  box-shadow:
+    inset 1px 1px 0 var(--pt-px-chrome),
+    inset -1px -1px 0 var(--pt-px-muted),
+    inset 2px 2px 0 var(--color-white),
+    inset -2px -2px 0 var(--pt-px-shade);
+}
+
+.pt-px-btn:active:not(:disabled) {
+  background: var(--pt-px-text2);
+  color: var(--color-white);
+  box-shadow:
+    inset 1px 1px 0 var(--pt-px-muted),
+    inset -1px -1px 0 var(--pt-px-shade),
+    inset 2px 2px 0 var(--pt-px-text2),
+    inset -2px -2px 0 var(--pt-px-muted);
+}
+
+.pt-px-btn:disabled {
+  color: var(--pt-px-muted);
+  border-color: var(--pt-px-shade);
+  box-shadow: none;
+}
+
+.pt-px-btn svg {
+  display: block;
+  flex: none;
+}
+
+/* ---------- 主体：左画廊 + 右检视器 ---------- */
+.pt-px-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.pt-px-gallery {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pt-px-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+}
+
+/* glyph 卡片：原生尺寸渲染 + 名称；选中描墨边，按下压底色 */
+.pt-px-cell {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 6px 8px;
+  border: 1px solid var(--pt-px-edge);
+  background: var(--pt-px-paper);
+  font: inherit;
+  color: inherit;
+  cursor: default;
+}
+
+.pt-px-cell:active {
+  background: var(--pt-px-canvas);
+}
+
+.pt-px-cell[aria-pressed='true'] {
+  border-color: var(--pt-px-ink);
+  background: var(--pt-px-chrome);
+  box-shadow: inset 1px 1px 0 var(--color-white);
+}
+
+.pt-px-cell-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+}
+
+.pt-px-cell-art svg {
+  display: block;
+}
+
+.pt-px-cell-name {
+  font-size: var(--pt-px-secondary);
+  color: var(--pt-px-text2);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.pt-px-cell[aria-pressed='true'] .pt-px-cell-name {
+  color: var(--pt-px-ink);
+  font-weight: 700;
+}
+
+.pt-px-cell-key {
+  font-family: var(--pt-px-mono, monospace);
+  font-size: calc(var(--ui-font-size) - 2px);
+}
+
+.pt-px-sysart {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pt-px-sysart-title {
+  font-weight: 700;
+  font-size: var(--pt-px-secondary);
+  color: var(--pt-px-text2);
+}
+
+/* ---------- 右侧检视器 ---------- */
+.pt-px-inspector {
+  flex: none;
+  width: 252px;
+  box-sizing: border-box;
+  border-left: 1px solid var(--pt-px-ink);
+  background: var(--pt-px-paper);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
+}
+
+.pt-px-inspector-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+}
+
+.pt-px-zoom {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.pt-px-zoom-btn {
+  box-sizing: border-box;
+  min-width: 26px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--pt-px-edge);
+  background: var(--pt-px-chrome);
+  color: inherit;
+  font-size: var(--pt-px-secondary);
+  line-height: 14px;
+  cursor: default;
+}
+
+.pt-px-zoom-btn:active {
+  background: var(--pt-px-canvas);
+}
+
+.pt-px-zoom-btn[aria-pressed='true'] {
+  border-color: var(--pt-px-ink);
+  font-weight: 700;
+}
+
+/* 放大预览：整数倍 transform 缩放，transform-origin 左上，容器按倍数预留尺寸 */
+.pt-px-preview {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 150px;
+  box-sizing: border-box;
+  border: 1px solid var(--pt-px-edge);
+  background: var(--pt-px-canvas);
+  padding: 10px;
+  overflow: hidden;
+}
+
+.pt-px-preview-frame {
+  flex: none;
+}
+
+.pt-px-preview-scale {
+  transform-origin: top left;
+}
+
+.pt-px-preview-empty {
+  font-size: var(--pt-px-secondary);
+  color: var(--pt-px-muted);
+  text-align: center;
+}
+
+.pt-px-meta {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pt-px-size {
+  font-family: var(--pt-px-mono, monospace);
+  font-size: var(--pt-px-secondary);
+  color: var(--pt-px-text2);
+}
+
+.pt-px-source {
+  margin: 0;
+  flex: 1;
+  min-height: 60px;
+  overflow: auto;
+  box-sizing: border-box;
+  border: 1px solid var(--pt-px-edge);
+  background: var(--pt-px-canvas);
+  padding: 8px;
+  font-family: var(--pt-px-mono, monospace);
+  font-size: calc(var(--ui-font-size) - 2px);
+  line-height: 1.5;
+  color: var(--pt-px-text);
+  white-space: pre;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* ---------- 状态栏：1px 黑线在上 ---------- */
+.pt-px-status {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--pt-px-ink);
+  background: var(--pt-px-chrome);
+  font-size: var(--pt-px-secondary);
+  color: var(--pt-px-text2);
+}

@@ -23,14 +23,23 @@ const BASE_NO_TOOLS = `http://127.0.0.1:${PORT_NO_TOOLS}`;
 const TMP = path.join(os.tmpdir(), 'srv-archive-test-' + Date.now());
 const TMP_NO_TOOLS = path.join(os.tmpdir(), 'srv-archive-notools-' + Date.now());
 const ROOT = path.join(__dirname, '..');
-const PASSWORD = process.env.PASSWORD || 'test123';
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
+const { createTestConfig, serverEnv, DEFAULT_PASSWORD, DEFAULT_JWT_SECRET } = require('./helpers/test-config');
+const PASSWORD = DEFAULT_PASSWORD;
 
-/* archive.js 在 require 阶段会加载 config.js（缺 PASSWORD / JWT_SECRET 直接 exit），
-   所以必须先注入测试用环境变量，再 require。 */
-process.env.PASSWORD = process.env.PASSWORD || PASSWORD;
-process.env.JWT_SECRET = process.env.JWT_SECRET || JWT_SECRET;
-const { __test: archiveInternals } = require('../server/api/archive');
+/* archive.js 在 require 阶段会加载 config.js（缺访问密码 / JWT 密钥直接 exit），
+   所以必须先创建含密码与 ≥32 字节密钥的临时配置并设置 WATCHDOG_HOME，再 require。 */
+const inProcConfig = createTestConfig({
+  system: {
+    server: { port: PORT, host: '127.0.0.1', basePath: '/' },
+    auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
+  },
+  apps: { files: { fsRoots: [TMP] } },
+});
+process.env.WATCHDOG_HOME = inProcConfig.dir;
+require('tsx/cjs'); // 让 CJS 测试进程可直接 require 后端 .ts 源码
+const { __test: archiveInternals } = require('../server/api/archive.ts');
+/* 子进程服务实例的配置目录，finally 统一清理 */
+const tcs = [inProcConfig];
 
 let passed = 0;
 let failed = 0;
@@ -175,18 +184,18 @@ async function waitHealth(base) {
   return false;
 }
 
-function startServer(port, fsRoot, extraEnv = {}) {
-  return spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(port),
-      PASSWORD,
-      JWT_SECRET,
-      FS_ROOTS: fsRoot,
-      BASE_PATH: '/',
-      ...extraEnv,
+function startServer(port, fsRoot, archiveConfig = null) {
+  const tc = createTestConfig({
+    system: {
+      server: { port, host: '127.0.0.1', basePath: '/' },
+      auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
     },
+    apps: { files: { fsRoots: [fsRoot], ...(archiveConfig ? { archive: archiveConfig } : {}) } },
+  });
+  tcs.push(tc);
+  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
+    cwd: ROOT,
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'inherit'],
   });
 }
@@ -657,9 +666,9 @@ async function waitSlotFree(cookie, archiveAbs, dest) {
 
     /* ---- 工具缺失（第二实例，路径指向不存在的文件） ---- */
     childNoTools = startServer(PORT_NO_TOOLS, TMP_NO_TOOLS, {
-      ARCHIVE_TAR_PATH: path.join(TMP_NO_TOOLS, 'no-tar'),
-      ARCHIVE_UNZIP_PATH: path.join(TMP_NO_TOOLS, 'no-unzip'),
-      ARCHIVE_ZIP_PATH: path.join(TMP_NO_TOOLS, 'no-zip'),
+      tarPath: path.join(TMP_NO_TOOLS, 'no-tar'),
+      unzipPath: path.join(TMP_NO_TOOLS, 'no-unzip'),
+      zipPath: path.join(TMP_NO_TOOLS, 'no-zip'),
     });
     ok('no-tools server health', await waitHealth(BASE_NO_TOOLS));
     const nt = await login(BASE_NO_TOOLS);
@@ -671,7 +680,7 @@ async function waitSlotFree(cookie, archiveAbs, dest) {
     );
     ok('no-tools 有安装提示', typeof ntCaps.can.extractZip.hint === 'string' && ntCaps.can.extractZip.hint.length > 0);
 
-    // 归档必须落在第二实例自己的 FS_ROOTS 内，否则会先被 403 挡掉
+    // 归档必须落在第二实例自己的 fsRoots 内，否则会先被 403 挡掉
     const ntZip = path.join(TMP_NO_TOOLS, 'sample.zip');
     fs.copyFileSync(zipAbs, ntZip);
     const ntExtract = await post(`${BASE_NO_TOOLS}/api/fs/archive/extract`, nt.cookie, { path: ntZip });
@@ -698,6 +707,7 @@ async function waitSlotFree(cookie, archiveAbs, dest) {
         /* 忽略 */
       }
     }
+    for (const tc of tcs) tc.cleanup();
     console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`);
     process.exit(failed === 0 ? 0 : 1);
   }

@@ -1,0 +1,565 @@
+/* ---------- Terminal ---------- */
+/* 窗口铬与控件外观全部由 Classicy 主题负责；本段只画 App 自有布局。
+   xterm 画布是规范允许的例外：黑底 + ANSI 色 + 用户选择的字体。 */
+.wd-term-ctx {
+  display: flex;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+
+.wd-term-ui {
+  --wd-term-face: var(--color-window-document);
+  --wd-term-paper: var(--color-white);
+  --wd-term-ink: var(--color-black);
+  --wd-term-muted: var(--color-system-05);
+  --wd-term-edge: var(--color-system-04);
+  --wd-term-hl: var(--color-highlight);
+  --wd-term-hl-ink: var(--color-highlight-text);
+  --wd-term-green: var(--color-theme-06);
+  --wd-term-secondary: calc(var(--ui-font-size) - 1px);
+
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  color: var(--wd-term-ink);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.wd-term-ui.night {
+  --wd-term-face: #3b3b3b;
+  --wd-term-paper: #2b2b2b;
+  --wd-term-ink: #e2e2e2;
+  --wd-term-muted: #b8b8b8;
+  --wd-term-edge: #1c1c1c;
+  --wd-term-hl: #3d3dad;
+  --wd-term-hl-ink: #ffffff;
+}
+
+.wd-term-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--control-padding-tight);
+  padding: 4px var(--control-padding);
+  border-bottom: 1px solid var(--wd-term-edge);
+  background: var(--wd-term-face);
+}
+
+.wd-term-toolbar-sp,
+.wd-term-status-sp { flex: 1 1 auto; }
+
+.wd-term-main {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wd-term-sess {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--wd-term-edge);
+  background: var(--wd-term-face);
+  box-sizing: border-box;
+}
+
+.wd-term-sess-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background: var(--wd-term-paper);
+  border: 1px solid var(--wd-term-edge);
+  margin: var(--control-padding-tight);
+  margin-bottom: 0;
+}
+
+.wd-term-sess-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 3px;
+  font-size: var(--wd-term-secondary);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.wd-term-sess-row.sel {
+  background: var(--wd-term-hl);
+  color: var(--wd-term-hl-ink);
+}
+
+.wd-term-sess-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wd-term-sess-meta {
+  flex: 0 0 auto;
+  color: var(--wd-term-muted);
+  font-size: var(--ui-font-size-caption);
+}
+
+.wd-term-sess-row.sel .wd-term-sess-meta,
+.wd-term-sess-row.sel .wd-term-mark { color: currentColor; }
+
+.wd-term-sess-subs { margin-left: 2px; }
+
+.wd-term-mark {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.wd-term-mark.live { background: var(--wd-term-green); }
+.wd-term-mark.subs {
+  background: transparent;
+  border: 1px solid var(--wd-term-green);
+}
+
+.wd-term-ui.reduce-motion .wd-term-mark { animation: none; }
+
+.wd-term-sess-actions {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: center;
+  gap: var(--control-padding);
+  padding: var(--control-padding-tight);
+}
+
+.wd-term-sess.tight .wd-term-sess-actions { gap: 2px; padding: 2px; }
+
+.wd-term-sess-grip {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.wd-term-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  overflow-x: auto;
+  padding: 2px var(--control-padding-tight);
+  border-bottom: 1px solid var(--wd-term-edge);
+  background: var(--wd-term-face);
+}
+
+.wd-term-tab {
+  flex: 0 0 auto;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border: 1px solid var(--wd-term-edge);
+  background: var(--wd-term-paper);
+  color: var(--wd-term-ink);
+  font: inherit;
+  font-size: var(--wd-term-secondary);
+  cursor: default;
+}
+
+.wd-term-tab.on { background: var(--wd-term-hl); color: var(--wd-term-hl-ink); }
+.wd-term-tab.new { min-width: 28px; }
+
+.wd-term-pane-host {
+  display: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wd-term-pane-host.active { display: block; }
+
+.wd-term-canvas {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--wd-term-screen-bg, #000);
+  overflow: hidden;
+}
+
+.wd-term-canvas .xterm { height: 100%; }
+.wd-term-canvas .xterm-viewport { scrollbar-width: none; }
+.wd-term-canvas .xterm-viewport::-webkit-scrollbar { display: none; }
+.wd-term-canvas.show-bar .xterm-viewport { scrollbar-width: auto; }
+.wd-term-canvas.show-bar .xterm-viewport::-webkit-scrollbar { display: block; }
+
+.wd-term-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--control-padding);
+  padding: var(--window-padding-size);
+  box-sizing: border-box;
+  text-align: center;
+  background: var(--wd-term-face);
+  color: var(--wd-term-ink);
+}
+
+.wd-term-overlay-msg { overflow-wrap: anywhere; }
+
+/* 右键粘贴读不到剪贴板时的短暂提示：绝对定位，不参与终端画布的 flex 布局。 */
+.wd-term-paste-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  z-index: 3;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border: 1px solid var(--wd-term-edge);
+  background: var(--wd-term-face);
+  color: var(--wd-term-ink);
+  font-size: var(--ui-font-size-caption);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.wd-term-keyrow {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 4px var(--control-padding);
+  border-top: 1px solid var(--wd-term-edge);
+  background: var(--wd-term-face);
+}
+
+.wd-term-keyrow > * { flex: 1 1 0; min-width: 0; }
+
+.wd-term-status {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--control-padding);
+  /* 右侧留出 grow box 的位置，避免状态文字被遮住。 */
+  padding: 3px 22px 3px var(--control-padding);
+  border-top: 1px solid var(--wd-term-edge);
+  background: var(--wd-term-face);
+  font-size: var(--ui-font-size-caption);
+  color: var(--wd-term-ink);
+}
+
+.wd-term-conn { display: inline-flex; align-items: center; gap: 4px; }
+.wd-term-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wd-term-green);
+}
+.wd-term-dot.off { background: var(--wd-term-muted); }
+.wd-term-lines { color: var(--wd-term-muted); }
+.wd-term-figures {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 设置窗只负责留白，标签对齐、字号与按钮行全部由 Classicy form 网格负责。 */
+.wd-term-set-form { padding: var(--window-padding-size); }
+
+/* 多行文本块放进 form 行后撑满可用宽度（不改 .classicy* 内部视觉）。 */
+.wd-term-set-row > .pt-settings-block {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.wd-term-set-form > .pt-settings-error,
+.wd-term-set-form > .pt-settings-restart {
+  margin-top: var(--control-padding);
+}
+
+/* 查找 utility 窗内容区：窗口铬由 Classicy 负责，内容为
+   20px 文本框 + 30×20 glyph 按钮（12px 像素字形走 currentColor）；
+   颜色与字体全部取主题 token，不覆盖 .classicy* 内部视觉。 */
+.wd-term-find-body {
+  --wd-term-find-ink: var(--color-black);
+  --wd-term-find-face: var(--color-system-02);
+  --wd-term-find-edge: var(--color-system-04);
+  --wd-term-find-shade: var(--color-system-05);
+  --wd-term-find-dark: var(--color-system-06);
+  --wd-term-find-deep: var(--color-system-07);
+  --wd-term-find-outline: var(--color-outline, var(--color-theme-04));
+  --wd-term-find-secondary: calc(var(--ui-font-size) - 1px);
+
+  box-sizing: border-box;
+  padding: var(--window-padding-size);
+  color: var(--wd-term-find-ink);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 输入框与按钮共用 20px 高度和 4px 间距，保证底边、顶边对齐。 */
+.wd-term-find-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Platinum 20px 文本框：白底、1px 黑框、外置左上暗 / 右下亮的三层 1px 沉框。 */
+.wd-term-find-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 2px 5px;
+  background: var(--color-window-document);
+  color: var(--wd-term-find-ink);
+  border: 1px solid var(--wd-term-find-ink);
+  border-radius: 0;
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 14px;
+  box-shadow:
+    -1px -1px 0 var(--wd-term-find-shade), -1px 0 0 var(--wd-term-find-shade), 0 -1px 0 var(--wd-term-find-shade),
+    1px 1px 0 var(--color-white), 1px 0 0 var(--color-white), 0 1px 0 var(--color-white);
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+.wd-term-find-input::placeholder { color: var(--wd-term-find-shade); opacity: 1; }
+.wd-term-find-input:focus { outline: 2px solid var(--wd-term-find-outline); outline-offset: 0; }
+
+/* 30×20 glyph 按钮：12px 像素艺术在按钮文字色内居中，按下变白、禁用平面化。 */
+.wd-term-find-glyph {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex: none;
+  width: 30px;
+  height: 20px;
+  padding: 0;
+  background: var(--wd-term-find-face);
+  color: var(--wd-term-find-ink);
+  border: 1px solid var(--wd-term-find-ink);
+  border-radius: 3px;
+  font: inherit;
+  cursor: default;
+  box-shadow:
+    inset 1px 1px 0 var(--wd-term-find-face), inset -1px -1px 0 var(--wd-term-find-shade),
+    inset 2px 2px 0 var(--color-white), inset -2px -2px 0 var(--wd-term-find-edge);
+}
+.wd-term-find-glyph:active:not(:disabled) {
+  background: var(--wd-term-find-shade);
+  color: var(--color-white);
+  box-shadow:
+    inset 1px 1px 0 var(--wd-term-find-deep), inset -1px -1px 0 var(--wd-term-find-edge),
+    inset 2px 2px 0 var(--wd-term-find-shade), inset -2px -2px 0 var(--wd-term-find-dark);
+}
+.wd-term-find-glyph:disabled {
+  background: var(--wd-term-find-face);
+  color: var(--wd-term-find-shade);
+  border-color: var(--wd-term-find-shade);
+  box-shadow: none;
+}
+.wd-term-find-glyph:focus { outline: none; }
+.wd-term-find-glyph:focus-visible { outline: 2px solid var(--wd-term-find-outline); outline-offset: 1px; }
+.wd-term-find-glyph svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+}
+@media (min-resolution: 1.01dppx) and (max-resolution: 1.99dppx) {
+  .wd-term-find-glyph svg { shape-rendering: geometricPrecision; }
+}
+
+.wd-term-find-meta {
+  margin-top: var(--window-padding-size);
+  min-height: 14px;
+  font-size: var(--wd-term-find-secondary);
+  line-height: 14px;
+  color: var(--wd-term-find-shade);
+}
+.wd-term-find-meta.none { color: var(--color-error); }
+
+.wd-term-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--control-padding);
+  min-height: var(--control-height);
+}
+
+.wd-term-setting-name { flex: 0 0 auto; }
+.wd-term-stepper { display: inline-flex; align-items: center; gap: 4px; }
+.wd-term-step-val { min-width: 48px; text-align: center; }
+.wd-term-cursor-colors { display: inline-flex; gap: 4px; }
+
+.wd-term-swatch {
+  width: 16px;
+  min-width: 16px !important;
+  padding: 0 !important;
+  background: var(--wd-swatch);
+}
+
+.wd-term-swatch.on { outline: 2px solid var(--wd-term-hl); outline-offset: 1px; }
+
+.wd-term-node {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--wd-term-secondary);
+  color: var(--wd-term-muted);
+}
+
+.wd-term-sess-strip {
+  flex: 0 0 auto;
+  height: 12px;
+  border-bottom: 1px solid var(--wd-term-edge);
+}
+
+/* 终端屏幕是内容区里唯一自带底色的“画面”：四套 ANSI 配色只在主题层定义，
+   组件 JSX 只切 data-theme，不写死颜色。 */
+.wd-term-screen,
+.wd-term-canvas {
+  --wd-term-screen-bg: #000;
+  --wd-term-screen-fg: #fff;
+  --wd-term-screen-prompt: #33cc66;
+  --wd-term-screen-dir: #66ccff;
+  --wd-term-screen-dim: #808080;
+  --wd-term-screen-error: #ff6666;
+  --wd-term-screen-hit: #ffcc00;
+  --wd-term-screen-hit-ink: #000;
+  --wd-term-screen-hit-cur: #ff6600;
+  --wd-term-screen-hit-cur-ink: #fff;
+
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--wd-term-screen-bg);
+  color: var(--wd-term-screen-fg);
+  line-height: 1.25;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+
+.wd-term-screen[data-theme='light'],
+.wd-term-canvas[data-theme='light'] {
+  --wd-term-screen-bg: #fff;
+  --wd-term-screen-fg: #000;
+  --wd-term-screen-prompt: #1f9e33;
+  --wd-term-screen-dir: #1f4d99;
+  --wd-term-screen-dim: #666;
+  --wd-term-screen-error: #7a1010;
+}
+
+.wd-term-screen[data-theme='amber'],
+.wd-term-canvas[data-theme='amber'] {
+  --wd-term-screen-bg: #1a1200;
+  --wd-term-screen-fg: #ffcc33;
+  --wd-term-screen-prompt: #ff9933;
+  --wd-term-screen-dir: #ffe699;
+  --wd-term-screen-dim: #997733;
+  --wd-term-screen-error: #ff9966;
+  --wd-term-screen-hit: #fff;
+  --wd-term-screen-hit-ink: #1a1200;
+  --wd-term-screen-hit-cur-ink: #1a1200;
+}
+
+.wd-term-screen[data-theme='green'],
+.wd-term-canvas[data-theme='green'] {
+  --wd-term-screen-bg: #001a00;
+  --wd-term-screen-fg: #33cc66;
+  --wd-term-screen-prompt: #99ff99;
+  --wd-term-screen-dir: #aaffaa;
+  --wd-term-screen-dim: #4d994d;
+  --wd-term-screen-error: #ff9999;
+  --wd-term-screen-hit: #fff;
+  --wd-term-screen-hit-ink: #001a00;
+  --wd-term-screen-hit-cur-ink: #001a00;
+}
+
+.wd-term-screen-scroll {
+  position: absolute;
+  inset: 6px 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.wd-term-line {
+  min-height: 1.25em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wd-term-input-line { display: flex; align-items: baseline; }
+
+.wd-term-screen-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  caret-color: var(--wd-term-screen-fg);
+  font: inherit;
+  line-height: inherit;
+}
+
+.wd-term-tone-plain,
+.wd-term-tone-command { color: inherit; }
+.wd-term-tone-dim { color: var(--wd-term-screen-dim); }
+.wd-term-tone-prompt { color: var(--wd-term-screen-prompt); }
+.wd-term-tone-dir,
+.wd-term-tone-bold { color: var(--wd-term-screen-dir); }
+.wd-term-tone-error { color: var(--wd-term-screen-error); }
+
+.wd-term-hit {
+  background: var(--wd-term-screen-hit);
+  color: var(--wd-term-screen-hit-ink);
+}
+
+.wd-term-hit.cur {
+  background: var(--wd-term-screen-hit-cur);
+  color: var(--wd-term-screen-hit-cur-ink);
+  outline: 1px solid var(--wd-term-screen-fg);
+}

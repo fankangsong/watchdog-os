@@ -1,13 +1,12 @@
 node_modules/
+# TS/TSX 统一编译产物：dist/client（前端）+ dist/server（后端），均不入库
 dist/
 .env
+config.yaml
 config.json
 data/
 *.log
 .DS_Store
-tools/ttyd.exe
-# 图标生成器的预览产物，可随时重新生成（tools/pixel-icon.py）
-tools/preview/
 # 页面无障碍快照可能含已填写的明文口令，禁止入库
 login.yaml
 
@@ -15,6 +14,7 @@ login.yaml
 .codebuddy
 .workbuddy/
 .playwright-cli/
+openspec/
 # CDP 探针产物：chrome profile（可能落有会话 Cookie）与页面截图，禁止入库
 .probe/
 # 含敏感凭据的本地文件，禁止入库
@@ -24,3 +24,12 @@ login.yaml
 
 # bank-ledger：银行流水原始数据、数据库与报表含个人信息，禁止入库
 bank-ledger
+data
+*.log
+
+tmp/
+
+*.pid
+# 参考仓库（本地调研用浅克隆）
+.ref/
+.screenshots

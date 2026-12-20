@@ -9,15 +9,16 @@
 const { spawn } = require('child_process');
 const http = require('http');
 const path = require('path');
+const { createTestConfig, serverEnv, DEFAULT_PASSWORD, DEFAULT_JWT_SECRET } = require('./helpers/test-config');
 
 const W_PORT = 3217; // watchdog server
 const M_PORT = 3216; // mock hermes
 const W_BASE = `http://127.0.0.1:${W_PORT}`;
 /* 项目根：入口脚本与子进程 cwd 都必须指向它（config.js 的 diskMounts 缺省值取自 process.cwd()） */
 const ROOT = path.join(__dirname, '..');
-const PASSWORD = process.env.PASSWORD || 'test123';
-/* JWT 签名密钥为必配项（≥32 字节），自起服务时必须注入，否则服务端 fail-fast 退出 */
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
+const PASSWORD = DEFAULT_PASSWORD;
+/* 每个服务实例一份临时配置目录，测试结束统一清理 */
+const tcs = [];
 
 let passed = 0;
 let failed = 0;
@@ -100,18 +101,18 @@ const mock = http.createServer((req, res) => {
   res.end(JSON.stringify({ error: 'not found' }));
 });
 
-function startServer(extraEnv) {
-  return spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(W_PORT),
-      PASSWORD,
-      JWT_SECRET,
-      BASE_PATH: '/',
-      TERMINAL_ENABLED: 'false',
-      ...extraEnv,
+function startServer(hermes) {
+  const tc = createTestConfig({
+    system: {
+      server: { port: W_PORT, host: '127.0.0.1', basePath: '/' },
+      auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
     },
+    apps: { chat: { hermes }, terminal: { enabled: false } },
+  });
+  tcs.push(tc);
+  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
+    cwd: ROOT,
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'inherit'],
   });
 }
@@ -159,10 +160,10 @@ async function lastMock() {
 
   /* 实例 A：apiServerKey 已配置 */
   let server = startServer({
-    HERMES_ENABLED: '1',
-    HERMES_BASE_URL: `http://127.0.0.1:${M_PORT}`,
-    HERMES_API_KEY: 'fallback-key',
-    HERMES_API_SERVER_KEY: 'server-key',
+    enabled: true,
+    baseUrl: `http://127.0.0.1:${M_PORT}`,
+    apiKey: 'fallback-key',
+    apiServerKey: 'server-key',
   });
   ok('server up', await waitHealth());
   const auth = await login();
@@ -223,9 +224,9 @@ async function lastMock() {
 
   /* 实例 B：apiServerKey 未配置 → 回退 apiKey */
   server = startServer({
-    HERMES_ENABLED: '1',
-    HERMES_BASE_URL: `http://127.0.0.1:${M_PORT}`,
-    HERMES_API_KEY: 'fallback-key',
+    enabled: true,
+    baseUrl: `http://127.0.0.1:${M_PORT}`,
+    apiKey: 'fallback-key',
   });
   ok('server B up', await waitHealth());
   const auth2 = await login();
@@ -239,10 +240,12 @@ async function lastMock() {
   ok('mock down -> 503', r.status === 503, `status=${r.status}`);
 
   await stopServer(server);
+  for (const tc of tcs) tc.cleanup();
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })().catch((e) => {
   console.error('FATAL', e);
+  for (const tc of tcs) tc.cleanup();
   process.exit(1);
 });

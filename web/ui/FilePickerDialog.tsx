@@ -1,0 +1,244 @@
+// 通用文件选择对话框：白名单根内单列浏览目录，选中文件后双击 / Choose 确认。
+// Shortcuts（脚本选择）与 Converter（HEIC 选择）共用，目录数据源由调用方经 load 注入。
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { ClassicyButton, ClassicyFormButtonRow, ClassicyWindow } from '@classicy/classicy';
+import './FilePickerDialog.css';
+
+export interface FilePickerEntry {
+  name: string;
+  path: string;
+  type: 'dir' | 'file';
+  selectable: boolean;
+}
+
+export interface FilePickerListing<T extends FilePickerEntry> {
+  path: string;
+  parent: string | null;
+  entries: T[];
+}
+
+function Glyph({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      width={12}
+      height={12}
+      viewBox="0 0 12 12"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {children}
+    </svg>
+  );
+}
+
+function FolderGlyph() {
+  return (
+    <Glyph>
+      <path fill="currentColor" fillRule="evenodd" d="M1 3h4l1 1h5v6H1zM2 5h8v4H2z" />
+    </Glyph>
+  );
+}
+
+function FolderUpGlyph() {
+  return (
+    <Glyph>
+      <path
+        fill="currentColor"
+        d="M5 1h2v6H5zM4 2h1v1H4zM3 3h1v1H3zM2 4h1v1H2zM7 2h1v1H7zM8 3h1v1H8zM9 4h1v1H9zM4 9h4v1H4z"
+      />
+    </Glyph>
+  );
+}
+
+function FileGlyph() {
+  return (
+    <Glyph>
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d="M3 1h5l2 2v9H3zM4 2h3v3h3v7H4zM5 7h5v1H5zM5 9h5v1H5zM5 11h3v1H5z"
+      />
+    </Glyph>
+  );
+}
+
+export function FilePickerDialog<T extends FilePickerEntry>({
+  id,
+  appId,
+  title,
+  icon,
+  initialPath,
+  load,
+  meta,
+  iconFor,
+  emptyText,
+  hint,
+  onChoose,
+  onClose,
+  onError,
+  initialSize = [480, 360],
+}: {
+  id: string;
+  appId: string;
+  title: string;
+  icon?: string;
+  /** 初始目录（空串表示根列表，由 load 自行解释） */
+  initialPath: string;
+  load: (path: string) => Promise<FilePickerListing<T>>;
+  /** 行右侧说明（如解释器 / 文件大小） */
+  meta?: (entry: T) => string;
+  /** 行图标（默认文件夹 / 文件字形） */
+  iconFor?: (entry: T) => ReactNode;
+  emptyText: string;
+  /** 选中项提示；没有可选文件时传 null */
+  hint: (selected: T | null) => string;
+  onChoose: (entry: T) => void;
+  onClose: () => void;
+  onError?: (message: string) => void;
+  initialSize?: [number, number];
+}) {
+  const [currentPath, setCurrentPath] = useState(initialPath);
+  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [entries, setEntries] = useState<T[]>([]);
+  const [parentPath, setParentPath] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError('');
+    void (async () => {
+      try {
+        const r = await load(currentPath);
+        if (!alive) return;
+        setEntries(r.entries);
+        setParentPath(r.parent);
+      } catch (e) {
+        if (!alive) return;
+        const msg = e instanceof Error ? e.message : String(e);
+        setError(msg);
+        onError?.(msg);
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [currentPath, load, onError]);
+
+  // Esc 取消选择（与文件选择行为一致）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const selectedEntry = entries.find((entry) => entry.path === selectedPath) ?? null;
+  const selectableEntry = selectedEntry?.type === 'file' && selectedEntry.selectable ? selectedEntry : null;
+
+  const enterDirectory = (entry: T) => {
+    setCurrentPath(entry.path);
+    setSelectedPath(null);
+  };
+
+  const activateEntry = (entry: T) => {
+    if (entry.type === 'dir') enterDirectory(entry);
+    else if (entry.selectable) onChoose(entry);
+  };
+
+  const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, entry: T) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    activateEntry(entry);
+  };
+
+  return (
+    <ClassicyWindow
+      id={id}
+      appId={appId}
+      title={title}
+      icon={icon}
+      modal
+      closable={false}
+      zoomable={false}
+      collapsable={false}
+      resizable={false}
+      initialSize={initialSize}
+      initialPosition={['center', 'center']}
+    >
+      <div className="pt-fp">
+        <div className="pt-fp-bar">
+          <button
+            type="button"
+            className="pt-fp-tool-btn"
+            aria-label="Up one folder"
+            title="Up one folder"
+            disabled={parentPath === null}
+            onClick={() => {
+              if (parentPath !== null) {
+                setCurrentPath(parentPath);
+                setSelectedPath(null);
+              }
+            }}
+          >
+            <FolderUpGlyph />
+          </button>
+          <span className="pt-fp-path" aria-label="Current folder">
+            {currentPath || 'Roots'}
+          </span>
+        </div>
+
+        <div className="pt-fp-list" role="listbox" aria-label="Files and folders">
+          {loading ? (
+            <div className="pt-fp-empty">Loading folder…</div>
+          ) : error ? (
+            <div className="pt-fp-empty">{error}</div>
+          ) : entries.length > 0 ? (
+            entries.map((entry) => {
+              const metaText = meta?.(entry);
+              return (
+                <button
+                  key={entry.path}
+                  type="button"
+                  role="option"
+                  aria-selected={entry.path === selectedPath}
+                  className={`pt-fp-row${entry.path === selectedPath ? ' sel' : ''}`}
+                  onClick={() => setSelectedPath(entry.path)}
+                  onDoubleClick={() => activateEntry(entry)}
+                  onKeyDown={(event) => handleRowKeyDown(event, entry)}
+                >
+                  {iconFor ? iconFor(entry) : entry.type === 'dir' ? <FolderGlyph /> : <FileGlyph />}
+                  <span className="pt-fp-name">{entry.name}</span>
+                  {metaText ? <span className="pt-fp-meta">{metaText}</span> : null}
+                </button>
+              );
+            })
+          ) : (
+            <div className="pt-fp-empty">{emptyText}</div>
+          )}
+        </div>
+
+        <div className="pt-fp-hint">{hint(selectableEntry)}</div>
+
+        <ClassicyFormButtonRow>
+          <ClassicyButton onClickFunc={onClose}>Cancel</ClassicyButton>
+          <ClassicyButton
+            isDefault
+            disabled={!selectableEntry}
+            onClickFunc={() => selectableEntry && onChoose(selectableEntry)}
+          >
+            Choose
+          </ClassicyButton>
+        </ClassicyFormButtonRow>
+      </div>
+    </ClassicyWindow>
+  );
+}

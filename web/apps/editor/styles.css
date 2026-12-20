@@ -1,0 +1,535 @@
+/* Editor 内容区：工具栏 / 查找条 / 凹陷书写面 / 分段状态栏。
+   颜色与字号只取 Classicy 主题 token；
+   窗口外壳、菜单栏、滚动条、对话框由 Classicy 原生负责。 */
+
+.wd-editor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+/* ---------- 工具栏：g300 面 + 一条黑接缝（.app-bar：7px 10px 内距 / 8px 10px 间距 / 20px 控件，总高 35px） ---------- */
+.pt-editor-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 7px 10px;
+  background: var(--color-system-02);
+  border-bottom: 1px solid var(--color-black);
+  box-shadow: inset 1px 1px 0 var(--color-white);
+}
+
+/* 左：文本 push 按钮 + 1px 分隔线（10px 间距，同 .app-bar）；右：字段各自 20px 行盒，10px 组距 / 4px 内距 */
+.pt-editor-tools,
+.pt-editor-fields {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.pt-editor-tools { gap: 10px; }
+.pt-editor-fields { gap: 10px; }
+.pt-editor-field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+}
+
+/* HIG 凸起文本按钮：20px 高 / 2px 13px 内距 / 12px 粗体 14px 行高 / 四层斜面 */
+.pt-editor-tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 2px 13px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-black);
+  border-radius: 3px;
+  background: var(--color-system-02);
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  font-weight: bold;
+  line-height: 14px;
+  white-space: nowrap;
+  cursor: default;
+  box-shadow:
+    inset 1px 1px 0 var(--color-system-02), inset -1px -1px 0 var(--color-system-06),
+    inset 2px 2px 0 var(--color-white), inset -2px -2px 0 var(--color-system-05);
+}
+
+.pt-editor-tool:focus-visible {
+  outline: 2px solid var(--color-outline);
+  outline-offset: 1px;
+}
+
+.pt-editor-tool:active:not(:disabled) {
+  background: var(--color-system-06);
+  color: var(--color-white);
+  box-shadow:
+    inset 1px 1px 0 var(--color-system-05), inset -1px -1px 0 var(--color-system-04),
+    inset 2px 2px 0 var(--color-system-06), inset -2px -2px 0 var(--color-system-05);
+}
+
+.pt-editor-tool:disabled {
+  cursor: default;
+  background: var(--color-system-02);
+  border-color: var(--color-system-06);
+  color: var(--color-system-05);
+  box-shadow: none;
+}
+
+/* 复选框：12px 白框 + 10px 像素勾 + 5px 标签间距，
+   标签沿用正文 12px/1.45（与工具栏其余控件同字号） */
+.pt-editor-check {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.45;
+  color: var(--color-black);
+  cursor: default;
+}
+
+.pt-editor-check input {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  flex: none;
+  margin: 0;
+  width: 12px;
+  height: 12px;
+  background: var(--color-window-document);
+  border: 1px solid var(--color-black);
+  border-radius: 0;
+  box-shadow: inset 1px 1px 0 var(--color-system-06), 1px 1px 0 var(--color-white);
+}
+
+.pt-editor-check input:checked {
+  background-color: var(--color-window-document);
+  background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" shape-rendering="crispEdges"><path fill="black" d="M1 4h1v1H1zM2 5h1v1H2zM3 6h1v1H3zM4 7h1v1H4zM5 6h1v1H5zM6 5h1v1H6zM7 4h1v1H7zM8 3h1v1H8zM8 2h1v1H8zM2 4h1v1H2zM3 5h1v1H3zM4 6h1v1H4zM5 5h1v1H5zM6 4h1v1H6zM7 3h1v1H7z"/></svg>');
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.pt-editor-check input:focus { outline: none; }
+.pt-editor-check input:focus-visible { outline: 2px solid var(--color-outline); }
+
+.pt-editor-sep {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  background: var(--color-system-06);
+  box-shadow: 1px 0 0 var(--color-white);
+}
+
+.pt-editor-spacer {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pt-editor-bar-label {
+  flex: none;
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size-small);
+  line-height: 20px;
+  color: var(--color-system-05);
+}
+
+/* 弹出菜单：HIG fig. 2-7。
+   19px 黑框 + 白/灰内高光，21px 箭头井，原生 select 透明覆盖。
+   文本用 12px/17px 且左右 padding 6/27，垂直落在框正中。 */
+.pt-editor-popup {
+  position: relative;
+  display: block;
+  flex: none;
+  height: 19px;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid var(--color-black);
+  border-radius: 3px;
+  background: var(--color-system-02);
+}
+
+.pt-editor-popup::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(100% - 21px);
+  box-sizing: border-box;
+  border-top: 1px solid var(--color-white);
+  border-left: 1px solid var(--color-white);
+  border-bottom: 1px solid var(--color-system-05);
+}
+
+.pt-editor-popup-lang { width: 130px; }
+.pt-editor-popup-size { width: 78px; }
+
+.pt-editor-popup select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0 27px 0 6px;
+  margin: 0;
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pt-editor-popup select:focus { outline: none; }
+.pt-editor-popup select:focus-visible { outline: 2px solid var(--color-outline); outline-offset: -2px; }
+
+.pt-editor-well {
+  position: absolute;
+  right: 0;
+  top: 1px;
+  bottom: 0;
+  width: 21px;
+  border-left: 1px solid var(--color-system-05);
+  pointer-events: none;
+}
+
+.pt-editor-well i {
+  position: absolute;
+  left: 1px;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  border-right: 1px solid var(--color-system-06);
+  border-bottom: 1px solid var(--color-system-06);
+}
+
+.pt-editor-well i::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-top: 1px solid var(--color-white);
+  border-left: 1px solid var(--color-white);
+  border-right: 1px solid var(--color-system-05);
+  border-bottom: 1px solid var(--color-system-05);
+  background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="7" height="10" shape-rendering="crispEdges"><path fill="black" d="M3 0h1v1H3zM2 1h3v1H2zM1 2h5v1H1zM0 3h7v1H0zM0 6h7v1H0zM1 7h5v1H1zM2 8h3v1H2zM3 9h1v1H3z"/></svg>') 4px 1px no-repeat;
+}
+
+/* ---------- 查找条：窗口 chrome 的第二行，不是浮层 ---------- */
+.pt-editor-find {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--control-padding-tight) var(--control-padding);
+  padding: var(--control-padding-tight) var(--control-padding);
+  background: var(--color-system-02);
+  border-bottom: 1px solid var(--color-black);
+  box-shadow: inset 1px 1px 0 var(--color-white);
+  padding:0  10px;
+}
+
+.pt-editor-find-label {
+  flex: none;
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size-small);
+  color: var(--color-system-05);
+}
+
+.pt-editor-find-input {
+  flex: 0 1 220px;
+  min-width: 90px;
+  height: 20px;
+  padding: 2px 5px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-black);
+  background: var(--color-window-document);
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  box-shadow:
+    -1px -1px 0 var(--color-system-06), -1px 0 0 var(--color-system-06), 0 -1px 0 var(--color-system-06),
+    1px 1px 0 var(--color-white), 1px 0 0 var(--color-white), 0 1px 0 var(--color-white);
+}
+
+.pt-editor-find-input:focus-visible {
+  outline: 2px solid var(--color-outline);
+  outline-offset: 0;
+}
+
+.pt-editor-find-count {
+  flex: none;
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size-small);
+  color: var(--color-system-05);
+  white-space: nowrap;
+}
+
+/* 替换面板沿用查找条的 chrome（同一 .pt-editor-find 面/接缝/内距），
+   两行：Find 行与查找条一致，Replace 行同样 20px 输入与按钮。 */
+.pt-editor-replace {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.pt-editor-replace-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--control-padding-tight) var(--control-padding);
+}
+
+.pt-editor-replace-row .pt-editor-find-label {
+  flex: 0 0 48px;
+}
+
+/* ---------- 书写面：白纸陷进灰框，装订线是一条固定 1px 线 ---------- */
+.pt-editor-surface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  margin: var(--control-padding);
+  overflow: hidden;
+  background: var(--color-window-document);
+  border: 1px solid var(--color-black);
+  box-shadow:
+    -1px -1px 0 var(--color-system-04), -1px 0 0 var(--color-system-04), 0 -1px 0 var(--color-system-04),
+    1px 1px 0 var(--color-white), 1px 0 0 var(--color-white), 0 1px 0 var(--color-white);
+}
+
+.pt-editor-surface .cm-editor {
+  height: 100%;
+}
+
+.pt-editor-surface .cm-editor.cm-focused {
+  outline: none;
+}
+
+/* 只保留书写面的几何约束；背景 / 文字 / 行号 / 光标颜色交给所选 CodeMirror 主题 */
+.pt-editor-surface .cm-editor .cm-gutters {
+  border-right: 1px solid var(--color-system-04);
+}
+
+.pt-editor-surface .cm-editor .cm-lineNumbers .cm-gutterElement {
+  min-width: 44px;
+  padding: 0 8px 0 6px;
+}
+
+.pt-editor-surface .cm-editor .cm-pt-find {
+  background: var(--color-highlight);
+  color: var(--color-highlight-text);
+}
+
+/* ---------- 状态栏：Demo 的五段信息，顺序与 10px 间隙照抄 ---------- */
+.pt-editor-status {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 15px;
+  padding: 2px var(--control-padding);
+  overflow: hidden;
+  background: var(--color-system-02);
+  border-top: 1px solid var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size-small);
+  color: var(--color-black);
+}
+
+.pt-editor-status > span {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pt-editor-pos {
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-editor-subtle {
+  color: var(--color-system-05);
+}
+
+.pt-editor-error {
+  color: var(--color-error);
+}
+
+.pt-editor-status > .pt-editor-mod {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-error);
+}
+
+/* ---------- 恢复草稿提示条 / 空态 / 预览 ---------- */
+.wd-editor-banner {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--control-padding);
+  padding: var(--control-padding-tight) var(--control-padding);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size-small);
+  color: var(--color-black);
+  background: var(--color-system-02);
+  border: 1px solid var(--color-system-04);
+}
+
+.wd-editor-banner-warn { border-color: var(--color-error); }
+
+.wd-editor-banner-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wd-editor-banner-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--control-padding);
+}
+
+.wd-editor-empty {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--control-padding);
+  padding: var(--window-padding-size);
+  text-align: center;
+  color: var(--color-system-05);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+}
+
+.wd-editor-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--control-padding);
+}
+
+.wd-editor-preview {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wd-editor-preview-scroll {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+
+.wd-editor-preview .wd-md-preview {
+  height: auto;
+  overflow: visible;
+  /* 文档预览也走 Platinum 的系统字体与 12/1.45 行高，不用文档衬线体 */
+  font-family: var(--ui-font);
+  line-height: 1.45;
+}
+
+.wd-editor-preview .wd-md-preview h1,
+.wd-editor-preview .wd-md-preview h2,
+.wd-editor-preview .wd-md-preview h3,
+.wd-editor-preview .wd-md-preview h4 {
+  font-family: var(--ui-font);
+  font-weight: bold;
+}
+
+.wd-editor-preview .wd-md-preview h1 {
+  font-size: var(--ui-font-size-large);
+  line-height: 22px;
+}
+
+.wd-editor-preview .wd-md-preview h2,
+.wd-editor-preview .wd-md-preview h3,
+.wd-editor-preview .wd-md-preview h4 {
+  font-size: var(--ui-font-size);
+}
+
+.wd-editor-preview .wd-md-preview a {
+  color: var(--color-black);
+  text-decoration: underline;
+}
+
+/* 桌面全局把 li::marker 染成淡紫，白纸上几乎看不见 */
+.wd-editor-preview .wd-md-preview li::marker {
+  color: var(--color-black);
+}
+
+.wd-editor-preview .wd-md-preview code,
+.wd-editor-preview .wd-md-preview pre {
+  font-size: var(--ui-font-size);
+}
+
+.wd-editor-plain {
+  margin: 0;
+  padding: var(--window-padding-size);
+  box-sizing: border-box;
+  font-family: var(--mono-font);
+  font-size: var(--mono-font-size);
+  line-height: 1.45;
+  color: var(--color-black);
+  background: var(--color-window-document);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wd-editor-code {
+  flex: 1 1 auto;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.wd-draft-meta {
+  color: var(--color-system-05);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size-small);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 窄屏：分隔线让位，次要状态字段收起 ---------- */
+@media (max-width: 720px) {
+  .pt-editor-toolbar,
+  .pt-editor-find { gap: 4px 6px; }
+  .pt-editor-sep { display: none; }
+  .pt-editor-fields { gap: 6px; }
+  .pt-editor-surface { margin: 6px; }
+  .pt-editor-status .pt-editor-optional { display: none; }
+}

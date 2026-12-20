@@ -4,21 +4,23 @@
    落盘位置与格式 / 源文件 disk 状态 / 重启清理（保留期 + 条数 + 残留 .tmp）。
 
    与 test-prefs-api.js 的差异：草稿目录体积可能很大且属于用户数据，因此**不碰真实数据**——
-   全程用 DRAFT_DIR 指向临时目录，finally 递归删除。 */
+   全程把 apps.editor.drafts.dir 指向临时目录，finally 递归删除。 */
 'use strict';
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { createTestConfig, serverEnv, DEFAULT_PASSWORD, DEFAULT_JWT_SECRET } = require('./helpers/test-config');
 
 const PORT = 3217;
 const BASE = `http://127.0.0.1:${PORT}`;
 const TMP = path.join(os.tmpdir(), 'srv-drafts-test-' + Date.now());
 const DRAFT_DIR = path.join(TMP, 'drafts');
 const ROOT = path.join(__dirname, '..');
-const PASSWORD = process.env.PASSWORD || 'test123';
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
+const PASSWORD = DEFAULT_PASSWORD;
+/* 每次启动都新建隔离配置目录；服务退出后统一清理 */
+const tcs = [];
 
 let passed = 0;
 let failed = 0;
@@ -45,19 +47,19 @@ async function waitHealth() {
   return false;
 }
 
-/** 起一个服务实例；draftsEnv 覆盖草稿相关配置（重启清理测试用） */
-function startServer(draftsEnv = {}) {
-  return spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(PORT),
-      PASSWORD,
-      JWT_SECRET,
-      BASE_PATH: '/',
-      DRAFT_DIR,
-      ...draftsEnv,
+/** 起一个服务实例；drafts 覆盖 apps.editor.drafts 配置（重启清理测试用） */
+function startServer(drafts = {}) {
+  const tc = createTestConfig({
+    system: {
+      server: { port: PORT, host: '127.0.0.1', basePath: '/' },
+      auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
     },
+    apps: { editor: { drafts: { dir: DRAFT_DIR, maxEntries: 50, retentionDays: 30, ...drafts } } },
+  });
+  tcs.push(tc);
+  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
+    cwd: ROOT,
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'inherit'],
   });
 }
@@ -65,7 +67,12 @@ function startServer(draftsEnv = {}) {
 async function stopServer(child) {
   child.kill('SIGTERM');
   for (let i = 0; i < 50; i++) {
-    if (child.exitCode !== null || child.signalCode) return;
+    if (child.exitCode !== null || child.signalCode) break;
+    await sleep(100);
+  }
+  // tsx 启动/退出较慢：等端口真正释放，避免重启后 waitHealth 命中旧进程
+  for (let i = 0; i < 100; i++) {
+    try { await fetch(`${BASE}/api/health`); } catch { return; }
     await sleep(100);
   }
 }
@@ -254,10 +261,17 @@ function writeRawDraft(id, meta, content) {
     fs.writeFileSync(path.join(DRAFT_DIR, 'deadbeef.' + process.pid + '.1.tmp'), 'partial', 'utf8');
 
     await stopServer(child);
-    child = startServer({ DRAFT_RETENTION_DAYS: '30', DRAFT_MAX_ENTRIES: '3' });
+    child = startServer({ retentionDays: 30, maxEntries: 3 });
     ok('server health after restart', await waitHealth());
 
-    const afterGc = await (await fetch(`${BASE}/api/drafts`, { headers: H })).json();
+    // startDrafts() 是 listen 后的 fire-and-forget 异步清理；tsx 启动时 health 可能先于清理完成，
+    // 轮询直到条目数收敛（<=3）再断言，避免竞态导致的偶发失败。
+    let afterGc;
+    for (let i = 0; i < 30; i++) {
+      afterGc = await (await fetch(`${BASE}/api/drafts`, { headers: H })).json();
+      if (afterGc.drafts.length <= 3) break;
+      await sleep(100);
+    }
     const ids = afterGc.drafts.map((d) => d.id);
     ok('expired draft pruned', !ids.includes('1'.repeat(40)), ids.length + ' left');
     ok('maxEntries enforced', ids.length === 3, String(ids.length));
@@ -273,6 +287,7 @@ function writeRawDraft(id, meta, content) {
     } catch (e) {
       console.error('清理临时目录失败:', e.message);
     }
+    for (const tc of tcs) tc.cleanup();
   }
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

@@ -1,0 +1,149 @@
+/* Icons 应用布局：外壳由 Classicy 负责，这里只画内容区 */
+.pt-ic-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  background: var(--color-system-01);
+}
+
+.pt-ic-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  background: var(--color-system-02);
+  border-bottom: 1px solid var(--color-black);
+}
+
+.pt-ic-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--ui-font-size-small);
+  line-height: 16px;
+}
+
+.pt-ic-field select,
+.pt-ic-field input {
+  box-sizing: border-box;
+  height: 20px;
+  max-width: 180px;
+  padding: 0 5px;
+  border: 1px solid var(--color-black);
+  border-radius: 0;
+  background: var(--color-window-document);
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+}
+
+.pt-ic-search {
+  flex: 1 1 auto;
+}
+
+.pt-ic-search input {
+  width: 100%;
+  max-width: none;
+}
+
+.pt-ic-zoom-controls {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pt-ic-zoom-value {
+  min-width: 42px;
+  text-align: center;
+  font-size: var(--ui-font-size-small);
+  line-height: 16px;
+  color: var(--color-system-05);
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-ic-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.pt-ic-pane {
+  flex: 1 1 60%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-window-document);
+  border-right: 1px solid var(--color-black);
+}
+
+.pt-ic-pane-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 20px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  background: var(--color-system-02);
+  border-bottom: 1px solid var(--color-black);
+  font-size: var(--ui-font-size-small);
+  line-height: 14px;
+}
+
+.pt-ic-pane-head span {
+  color: var(--color-system-05);
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-ic-gallery-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px;
+  overflow: auto;
+}
+
+.pt-ic-inspector {
+  flex: 0 0 220px;
+  min-width: 190px;
+  max-width: 280px;
+  border-right: 0;
+}
+
+.pt-ic-inspector .pt-icon-inspect {
+  margin: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pt-ic-empty {
+  padding: 24px 8px;
+  text-align: center;
+  font-size: var(--ui-font-size-small);
+  color: var(--color-system-05);
+}
+
+@media (max-width: 720px) {
+  .pt-ic-body {
+    flex-direction: column;
+  }
+
+  .pt-ic-pane {
+    flex: 1 1 auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-black);
+  }
+
+  .pt-ic-inspector {
+    flex: 0 0 240px;
+    max-width: none;
+  }
+}

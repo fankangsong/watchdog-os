@@ -1,0 +1,96 @@
+/* ---------- Markdown preview ---------- */
+
+.wd-md-preview {
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--window-padding-size);
+  overflow: auto;
+  font-family: var(--body-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.65;
+  color: var(--color-black);
+  background: var(--color-window-document);
+}
+
+.wd-md-preview h1,
+.wd-md-preview h2,
+.wd-md-preview h3,
+.wd-md-preview h4 {
+  margin: 14px 0 8px;
+  line-height: 1.3;
+  font-family: var(--header-font);
+}
+
+.wd-md-preview h1 {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--color-system-04);
+  font-size: var(--ui-font-size-xlarge);
+}
+
+.wd-md-preview h2 {
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--color-system-03);
+  font-size: var(--ui-font-size-large);
+}
+
+.wd-md-preview h3 { font-size: var(--ui-font-size); }
+.wd-md-preview h4 { font-size: var(--ui-font-size-small); }
+.wd-md-preview p { margin: 6px 0; }
+.wd-md-preview a { color: var(--color-highlight); }
+
+.wd-md-preview code {
+  font-family: var(--mono-font);
+  font-size: var(--mono-font-size);
+}
+
+.wd-md-preview pre {
+  padding: var(--control-padding) var(--window-padding-size);
+  overflow: auto;
+  background: var(--color-system-01);
+  border: 1px solid var(--color-system-03);
+  color: var(--color-black);
+  font-family: var(--mono-font);
+  font-size: var(--mono-font-size);
+}
+
+.wd-md-preview pre code {
+  padding: 0;
+  background: none;
+  position: relative;
+}
+
+.wd-md-preview .wd-md-code-wrap { position: relative; }
+
+.wd-md-preview .wd-md-copy-host {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+
+.wd-md-preview blockquote {
+  margin: 6px 0;
+  padding: 2px 12px;
+  border-left: 3px solid var(--color-system-04);
+  color: var(--color-system-05);
+}
+
+.wd-md-preview ul,
+.wd-md-preview ol {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+
+.wd-md-preview table {
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+
+.wd-md-preview th,
+.wd-md-preview td {
+  padding: 4px 10px;
+  border: 1px solid var(--color-system-04);
+}
+
+.wd-md-preview th { background: var(--color-system-02); }
+.wd-md-preview img { max-width: 100%; }
+.wd-md-preview hr { border: none; border-top: 1px solid var(--color-system-04); }

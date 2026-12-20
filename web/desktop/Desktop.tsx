@@ -1,0 +1,175 @@
+import { lazy, Suspense, useCallback, useEffect } from 'react';
+import {
+  ClassicyAppManagerProvider,
+  ClassicyDesktop,
+  ClassicyIcons,
+  dispatch,
+  registerClassicySystemArt,
+  useAppManager,
+} from '@classicy/classicy';
+import type { ClassicyStore } from '@classicy/classicy';
+import watchdogLogo from '../assets/icons/watchdog-logo.svg?no-inline';
+import signOutIcon from '../assets/icons/sign-out.svg?no-inline';
+import { logout } from '../api';
+import { HostFsLazyLoader } from '../common/bridges/hostFsAdapter';
+import { MonitorApp } from '../apps/monitor';
+import { FinderApp } from '../apps/finder';
+import { EditorApp } from '../apps/editor';
+import { PrinterApp } from '../apps/printer';
+import { ChatApp } from '../apps/chat';
+import { ConverterApp } from '../apps/converter';
+import { LedgerApp } from '../apps/ledger';
+import { TerminalApp } from '../apps/terminal';
+import { ShortcutsApp } from '../apps/shortcuts';
+import { IconsApp } from '../apps/icons';
+
+const APPLE_MENU_LOGOUT_ID = 'sp-menu-logout';
+
+// 通用布局 / 像素画示例应用仅在 pnpm dev（Vite 开发服务器）挂载；
+// 条件动态 import 让生产构建在替换 import.meta.env.DEV=false 后整段消除，不产出该 chunk。
+const DevLayoutApp = import.meta.env.DEV
+  ? lazy(() => import('../apps/layout').then((mod) => ({ default: mod.LayoutApp })))
+  : null;
+const DevPixArtApp = import.meta.env.DEV
+  ? lazy(() => import('../apps/pixart').then((mod) => ({ default: mod.PixArtApp })))
+  : null;
+
+// 菜单栏左上角的图标由 Platinum 的 system art `appleMenu` 绘制。
+// 用同包 id 重新注册即可覆盖，换成与 PWA/favicon 同源的 WatchDog OS 狗头 LOGO；
+// 模块顶层注册，保证桌面首帧就显示品牌 LOGO，不会先闪一下 Apple 图标。
+registerClassicySystemArt('platinum', { appleMenu: watchdogLogo });
+
+/**
+ * classicy 内置文件管理器（Finder.app）已重新接入宿主机文件系统：
+ * 桌面图标「Macintosh HD」（DOM 上是 `#Finder.app.shortcut`）由内置 Finder 自行创建，
+ * HostFsLazyLoader 在登录后的桌面挂载时注册 FS 适配器并把 FS_ROOTS 同步为真实目录树，
+ * 与自研 Files（srv-finder.app）并存、各有分工，图标保留不再清理。
+ */
+
+// Zustand v5 将 setState 等 API 挂在 create 返回的 hook 函数对象上，
+// 而 useAppManager() 调用得到的是状态本身；这里显式收敛成所需的写入接口。
+type AppleMenuStoreApi = {
+  setState: (updater: (state: ClassicyStore) => ClassicyStore | Partial<ClassicyStore>) => void;
+};
+
+/**
+ * 进入桌面前调用：classicy 会把上次打开的应用持久化进 localStorage，
+ * 这里在任何应用组件挂载、effect 发请求或弹出配置窗口之前，先同步关闭全部已恢复的应用，
+ * 保证进入桌面不自动启动任何应用（只有用户主动打开应用时才检查配置并弹引导）。
+ */
+export function resetRestoredDesktopApps(): void {
+  const apps = useAppManager.getState().System.Manager.Applications.apps as unknown as Record<
+    string,
+    { id?: string; open?: boolean; extension?: boolean }
+  >;
+  for (const app of Object.values(apps)) {
+    if (app.open && !app.extension && app.id && app.id !== 'Finder.app') {
+      dispatch({ type: 'ClassicyAppClose', app: { id: app.id } });
+    }
+  }
+}
+
+// 在左上角苹果 LOGO 下拉菜单（系统菜单）中追加「退出登录」。
+// 必须由组件重建：systemMenu 会被 classicy 持久化到 localStorage，
+// 函数无法序列化；刷新后残留的空壳项点击没有任何处理函数（表现为「点 Sign Out 没反应」）。
+function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
+  const setAppleMenuState = useAppManager as unknown as AppleMenuStoreApi;
+  // Classicy 的 ClassicyDesktopAppMenuAdd 用 push 追加应用项，晚于本组件注册的应用
+  // 会把 Sign Out 挤离末位；订阅菜单本身，变化后重新把 Sign Out 收口到最后。
+  const systemMenu = useAppManager((s) => s.System.Manager.Desktop.systemMenu);
+
+  const handleLogout = useCallback(async () => {
+    try {
+      await logout();
+    } catch {
+      // 登出接口失败也照常收尾（如 token 已过期 / 后端不可达）：本地会话必须清干净
+    }
+    // onLogout = endSession：清本地会话存储 + 整页重载回登录页
+    onLogout();
+  }, [onLogout]);
+
+  useEffect(() => {
+    setAppleMenuState.setState((s) => {
+      const menu = s.System.Manager.Desktop.systemMenu;
+      // ⚠️ 这里**不能**写成「已存在同 id 项就跳过」：classicy 会把 systemMenu 持久化进
+      // localStorage（classicyDesktopState），而函数无法被 JSON 序列化——刷新后残留项只剩
+      // { id, title }，点击没有任何处理函数（表现为「点 Sign Out 没反应」）。
+      // 因此每次挂载都先剔除旧项（连同尾部的分隔线），再用带 onClickFunc 的新项重建，
+      // 并始终追加在末尾（分隔线之后）；菜单被应用追加项改动后会再次收口。
+      const cleaned = menu.filter((i) => i.id !== APPLE_MENU_LOGOUT_ID);
+      while (cleaned.length > 0 && cleaned[cleaned.length - 1].id === 'spacer') cleaned.pop();
+      const next = [
+        ...cleaned,
+        { id: 'spacer' },
+        {
+          id: APPLE_MENU_LOGOUT_ID,
+          title: 'Sign Out',
+          icon: signOutIcon,
+          keyboardShortcut: '⇧⌘Q',
+          onClickFunc: handleLogout,
+        },
+      ];
+      const unchanged =
+        menu.length === next.length &&
+        menu.every((item, i) => item.id === next[i].id) &&
+        menu[menu.length - 1]?.onClickFunc === handleLogout &&
+        menu[menu.length - 1]?.keyboardShortcut === '⇧⌘Q';
+      if (unchanged) return s;
+      return {
+        System: {
+          ...s.System,
+          Manager: {
+            ...s.System.Manager,
+            Desktop: {
+              ...s.System.Manager.Desktop,
+              systemMenu: next,
+            },
+          },
+        },
+      };
+    });
+  }, [setAppleMenuState, handleLogout, systemMenu]);
+
+  return null;
+}
+
+// 桌面：系统监控 / Finder（文件管理器）/ 文本编辑器 / 打印机 / 聊天 / HEIC 转换器 / 财务账本 / 终端 / 快捷指令 / 图标库
+// （Layout 与 PixArt 为 dev-only 应用，仅 pnpm dev 挂载，见上方 DevLayoutApp / DevPixArtApp）
+export function Desktop({ onLogout }: { onLogout: () => void }) {
+  return (
+    <ClassicyAppManagerProvider
+      // disableSimpleText
+      // disablePDFViewer
+      // disableMoviePlayer
+      // disablePictureViewer
+      // disableHyperCard
+      // disableWebViewer
+      // defaultMuted
+    >
+      <ClassicyDesktop startupScreen={false} startupLogo={ClassicyIcons.system.macosSvg}>
+        <HostFsLazyLoader />
+        <MonitorApp onLogout={onLogout} />
+        <FinderApp onLogout={onLogout} />
+        <EditorApp onLogout={onLogout} />
+        <PrinterApp onLogout={onLogout} />
+        <ChatApp onLogout={onLogout} />
+        <ConverterApp onLogout={onLogout} />
+        <LedgerApp onLogout={onLogout} />
+        <TerminalApp />
+        <ShortcutsApp onLogout={onLogout} />
+        <IconsApp />
+        {DevLayoutApp && (
+          <Suspense fallback={null}>
+            <DevLayoutApp />
+          </Suspense>
+        )}
+        {DevPixArtApp && (
+          <Suspense fallback={null}>
+            <DevPixArtApp />
+          </Suspense>
+        )}
+      </ClassicyDesktop>
+      <SystemMenuExtras onLogout={onLogout} />
+    </ClassicyAppManagerProvider>
+  );
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 编辑器偏好纯逻辑回归（src/editorPrefs.ts）：零依赖，用 Node 22+ 的原生 TS 类型擦除直接跑。
+/* 编辑器偏好纯逻辑回归（web/common/stores/editorPrefs.ts）：零依赖，用 Node 22+ 的原生 TS 类型擦除直接跑。
    守护「改了 Word Wrap / Show Preview / 主题，下次打开还在」这条链路里最容易错的三件事：
      1. 首屏兜底解析（localStorage 损坏 / 非法枚举不能污染偏好）；
      2. 服务端值合并（缺键保留本地、非法值回退默认、用户刚改过的字段不能被 hydration 弹回去）；
@@ -27,9 +27,9 @@ function ok(name, cond, extra = '') {
 let mod;
 try {
   /* 复制成 .mts 并补全相对导入扩展名：Node 的 ESM 解析不像打包器那样能省略扩展名 */
-  fs.copyFileSync(path.join(ROOT, 'src', 'editorThemes.ts'), path.join(TMP, 'editorThemes.mts'));
+  fs.copyFileSync(path.join(ROOT, 'web', 'common', 'stores', 'editorThemes.ts'), path.join(TMP, 'editorThemes.mts'));
   const src = fs
-    .readFileSync(path.join(ROOT, 'src', 'editorPrefs.ts'), 'utf8')
+    .readFileSync(path.join(ROOT, 'web', 'common', 'stores', 'editorPrefs.ts'), 'utf8')
     .replace(/from '\.\/editorThemes'/g, "from './editorThemes.mts'");
   fs.writeFileSync(path.join(TMP, 'editorPrefs.mts'), src, 'utf8');
   mod = await import(pathToFileURL(path.join(TMP, 'editorPrefs.mts')).href);

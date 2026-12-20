@@ -1,0 +1,11 @@
+{
+  "cssPeek.peekFromLanguages": [
+    "html",
+    "javascript",
+    "javascriptreact",
+    "typescript",
+    "typescriptreact"
+  ],
+  "cssPeek.peekToExclude": ["**/node_modules/**", "**/dist/**"],
+  "cssPeek.trace": "workspace"
+}

@@ -1,23 +1,21 @@
 #!/usr/bin/env node
 /**
- * 生成新的 JWT_SECRET 并写回 .env（密钥轮换）。
+ * 生成新的 JWT 签名密钥并写回 ~/.watchdog-os/config.yaml（密钥轮换）。
  *
  * 用法：
- *   node scripts/rotate-jwt-secret.mjs              # 生成并写入 .env
+ *   node scripts/rotate-jwt-secret.mjs              # 生成并写入 config.yaml
  *   node scripts/rotate-jwt-secret.mjs --dry-run    # 只生成并展示，不改文件
  *   npm run secret:rotate
  *
  * 行为：
  *   1. 生成 crypto.randomBytes(32) 的 hex 串（64 字符 = 32 字节），满足
- *      server/config.js 对 JWT_SECRET「≥32 字节」的启动校验；
- *   2. .env 存在 → 就地替换所有 JWT_SECRET 行的值，保留键名、缩进、引号风格、
- *      行尾注释与文件换行风格（CRLF / LF）；
- *      .env 不存在 → 以 .env.example 为模板创建（权限 600）；
- *      没有 JWT_SECRET 行 → 追加到文件末尾；
- *   3. 先写同目录临时文件再 rename，避免写到一半留下损坏的 .env。
+ *      server/config.ts 对 system.auth.jwtSecret「≥32 字节」的启动校验；
+ *   2. 只替换 system.auth.jwtSecret 的值，保留缩进、引号风格、行尾注释与换行风格；
+ *      配置文件不存在 → 报错并提示先完成首次安装引导；
+ *   3. 先写同目录临时文件再 rename，保持 0600 权限，避免写到一半留下损坏文件。
  *
  * 注意：
- *   - 轮换密钥会让所有已签发的会话令牌立即失效（用户需重新登录），不影响 PASSWORD；
+ *   - 轮换密钥会让所有已签发的会话令牌立即失效（用户需重新登录），不影响密码；
  *   - 生效需要重启服务（systemd: ./run.sh restart）；
  *   - 脚本不打印完整密钥，避免终端日志 / 截图泄露。
  */
@@ -31,15 +29,13 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ENV_FILE = path.join(repoRoot, '.env');
-const ENV_EXAMPLE_FILE = path.join(repoRoot, '.env.example');
-
-const KEY = 'JWT_SECRET';
-/** 与 server/config.js 的下限一致（32 字节），hex 编码后为 64 字符 */
+const CONFIG_DIR = process.env.WATCHDOG_HOME
+  ? path.resolve(process.env.WATCHDOG_HOME)
+  : path.join(os.homedir(), '.watchdog-os');
+const CONFIG_FILE = path.join(CONFIG_DIR, 'config.yaml');
 const SECRET_BYTES = 32;
 
 const USAGE = `用法：node scripts/rotate-jwt-secret.mjs [--dry-run]
@@ -47,33 +43,8 @@ const USAGE = `用法：node scripts/rotate-jwt-secret.mjs [--dry-run]
   --dry-run   只生成并校验新密钥，不写文件
   -h, --help  显示本帮助
 
-生成 ${SECRET_BYTES} 字节随机密钥（hex，${SECRET_BYTES * 2} 字符），写入项目根目录 .env 的 ${KEY} 字段。
-.env 不存在时以 .env.example 为模板创建（权限 600）。`;
-
-/** 解析字段值：去掉成对引号与行尾注释（仅识别无引号值中的 ' #'） */
-function parseValue(raw) {
-  let value = raw.trim();
-  if (value.startsWith('"') || value.startsWith("'")) {
-    const quote = value[0];
-    const end = value.indexOf(quote, 1);
-    return end === -1 ? value.slice(1) : value.slice(1, end);
-  }
-  const hash = value.indexOf(' #');
-  if (hash !== -1) value = value.slice(0, hash);
-  return value.trim();
-}
-
-/** 拆出行内值的引号风格与行尾注释，供写回时原样保留 */
-function analyzeValue(raw) {
-  const value = raw.trimStart();
-  if (value.startsWith('"') || value.startsWith("'")) {
-    const quote = value[0];
-    const end = value.indexOf(quote, 1);
-    return { quote, comment: end === -1 ? '' : value.slice(end + 1) };
-  }
-  const hash = value.indexOf(' #');
-  return { quote: '', comment: hash === -1 ? '' : value.slice(hash) };
-}
+生成 ${SECRET_BYTES} 字节随机密钥（hex，${SECRET_BYTES * 2} 字符），写入
+${CONFIG_FILE} 的 system.auth.jwtSecret 字段。`;
 
 function mask(value) {
   if (!value) return '(未配置)';
@@ -81,13 +52,24 @@ function mask(value) {
   return `${value.slice(0, 4)}…${value.slice(-4)}`;
 }
 
-/** 原子写入 .env；失败时退化为直接覆盖，绝不先删原文件 */
-function writeEnv(content) {
-  const tmp = `${ENV_FILE}.tmp-${process.pid}`;
+/** 解析旧的 jwtSecret 值（用于展示） */
+function parseOldValue(rest) {
+  const t = rest.trim();
+  if (t.startsWith('"') || t.startsWith("'")) {
+    const q = t[0];
+    const end = t.indexOf(q, 1);
+    return end === -1 ? t.slice(1) : t.slice(1, end);
+  }
+  const hash = t.indexOf(' #');
+  return (hash === -1 ? t : t.slice(0, hash)).trim();
+}
+
+function writeConfig(content) {
+  const tmp = `${CONFIG_FILE}.tmp-${process.pid}`;
   let mode = 0o600;
-  if (existsSync(ENV_FILE)) {
+  if (existsSync(CONFIG_FILE)) {
     try {
-      mode = statSync(ENV_FILE).mode & 0o777;
+      mode = statSync(CONFIG_FILE).mode & 0o777;
     } catch {
       // 读不到权限就沿用 600
     }
@@ -95,36 +77,28 @@ function writeEnv(content) {
   try {
     writeFileSync(tmp, content, { encoding: 'utf8', mode });
     try {
-      chmodSync(tmp, mode);
+      chmodSync(tmp, 0o600);
     } catch {
       // Windows 上 chmod 近似无效，忽略
     }
     try {
-      renameSync(tmp, ENV_FILE);
+      renameSync(tmp, CONFIG_FILE);
     } catch {
-      // Windows 上目标被占用时 rename 可能 EPERM：直接覆盖写（非原子但不会丢文件）
-      writeFileSync(ENV_FILE, content, { encoding: 'utf8' });
+      // Windows 上目标被占用时 rename 可能 EPERM：直接覆盖写并清理临时文件
+      writeFileSync(CONFIG_FILE, content, { encoding: 'utf8' });
+      try {
+        chmodSync(CONFIG_FILE, 0o600);
+      } catch { /* ignore */ }
       try {
         unlinkSync(tmp);
-      } catch {
-        // 残留临时文件不影响正确性
-      }
+      } catch { /* 残留临时文件不影响正确性 */ }
     }
   } catch (err) {
     try {
       unlinkSync(tmp);
-    } catch {
-      // 临时文件可能不存在
-    }
-    console.error(`❌ 写入 ${ENV_FILE} 失败：${err.message}`);
+    } catch { /* ignore */ }
+    console.error(`❌ 写入 ${CONFIG_FILE} 失败：${err.message}`);
     process.exit(1);
-  }
-}
-
-function warnMissingPassword(text) {
-  const m = /^\s*PASSWORD\s*=(.*)$/m.exec(text);
-  if (!m || !parseValue(m[1])) {
-    console.error('⚠️  PASSWORD 仍为空，服务会拒绝启动：请在 .env 中设置访问密码。');
   }
 }
 
@@ -143,48 +117,59 @@ function main() {
   }
 
   const secret = randomBytes(SECRET_BYTES).toString('hex');
+  console.log('');
+  console.log(`🔑 新 JWT Secret：${mask(secret)}（${SECRET_BYTES} 字节，hex ${secret.length} 字符）`);
+  console.log(`   目标：${CONFIG_FILE}`);
 
-  const fromTemplate = !existsSync(ENV_FILE);
-  let text = '';
-  if (fromTemplate) {
-    if (existsSync(ENV_EXAMPLE_FILE)) text = readFileSync(ENV_EXAMPLE_FILE, 'utf8');
-  } else {
-    text = readFileSync(ENV_FILE, 'utf8');
+  if (!existsSync(CONFIG_FILE)) {
+    if (dryRun) {
+      console.log('   --dry-run：配置文件尚不存在（首次运行服务时由 Setup Assistant 创建）');
+      return;
+    }
+    console.error('❌ 未找到 config.yaml：请先启动服务完成首次安装引导，或参照 config.example.yaml 创建配置。');
+    process.exit(1);
   }
 
+  const text = readFileSync(CONFIG_FILE, 'utf8');
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  const lineRe = new RegExp(`^(\\s*(?:export\\s+)?${KEY}\\s*=)([^\\r\\n]*)(\\r?)$`, 'gm');
+  const lineRe = /^(\s*jwtSecret\s*:\s*)(.*?)(\r?)$/gm;
   let oldValue = '';
   let replaced = 0;
   let out = text.replace(lineRe, (_line, prefix, rest, cr) => {
+    if (/^\s/.test(prefix) === false) return _line;
     const lead = (rest.match(/^\s*/) ?? [''])[0];
-    const { quote, comment } = analyzeValue(rest);
-    if (!oldValue) oldValue = parseValue(rest);
+    const trimmed = rest.slice(lead.length);
+    let quote = '';
+    let comment = '';
+    if (trimmed.startsWith('"') || trimmed.startsWith("'")) {
+      quote = trimmed[0];
+      const end = trimmed.indexOf(quote, 1);
+      comment = end === -1 ? '' : trimmed.slice(end + 1);
+    } else {
+      const hash = trimmed.indexOf(' #');
+      comment = hash === -1 ? '' : trimmed.slice(hash);
+    }
+    if (!oldValue) oldValue = parseOldValue(rest);
     replaced += 1;
-    return `${prefix}${lead}${quote}${secret}${quote}${comment}${cr}`;
+    return `${prefix}${quote}${secret}${quote}${comment}${cr}`;
   });
 
   if (replaced === 0) {
-    if (out.length > 0 && !/\r?\n$/.test(out)) out += eol;
-    if (out.length > 0) out += eol;
-    out += `# 由 scripts/rotate-jwt-secret.mjs 生成${eol}${KEY}=${secret}${eol}`;
+    console.error('❌ 未找到 system.auth.jwtSecret 字段，请检查 config.yaml 结构（可参考 config.example.yaml）。');
+    process.exit(1);
   }
 
-  console.log('');
-  console.log(`🔑 新 ${KEY}：${mask(secret)}（${SECRET_BYTES} 字节，hex ${secret.length} 字符）`);
   console.log(`   原值：${mask(oldValue)}`);
-  console.log(`   目标：${ENV_FILE}${fromTemplate ? '（自 .env.example 新建）' : ''}`);
-  console.log(`   动作：${replaced > 0 ? `替换 ${replaced} 处` : '追加新行'}`);
+  console.log(`   动作：替换 ${replaced} 处 system.auth.jwtSecret`);
 
   if (dryRun) {
     console.log('   --dry-run：未写入文件');
     return;
   }
 
-  writeEnv(out);
+  writeConfig(out.endsWith('\n') ? out : out + eol);
   console.log('✅ 已写入。');
   console.log('   轮换密钥会让所有已签发的令牌失效（用户需重新登录），重启服务后生效。');
-  warnMissingPassword(out);
 }
 
 main();

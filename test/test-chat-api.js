@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /* Hermes 聊天代理 API 冒烟测试：零依赖。先起本地「模拟 hermes」OpenAI 兼容上游（node:http），
- * 再 spawn server/index.js 子进程（HERMES_* 环境变量注入），依次验证：
+ * 再 spawn server/index.js 子进程（apps.chat.hermes 配置注入），依次验证：
  * 未鉴权 401 / status 信息接口（不含 apiKey）/ 非流式透传 + model 注入 / 流式 SSE 透传 /
  * 上游错误透传 / 未启用 503 / 上游不可达 503 / 上游超时 504。 */
 'use strict';
 const { spawn } = require('child_process');
 const http = require('http');
 const path = require('path');
+const { createTestConfig, serverEnv, DEFAULT_PASSWORD, DEFAULT_JWT_SECRET } = require('./helpers/test-config');
 
 const PORT = 3215;
 const MOCK_PORT = 3216;
@@ -16,9 +17,9 @@ const API_KEY = 'test-key-123';
 const UNREACHABLE = 'http://127.0.0.1:59997'; // 无监听端口 → 连接拒绝
 /* 项目根：入口脚本与子进程 cwd 都必须指向它（config.js 的 diskMounts 缺省值取自 process.cwd()） */
 const ROOT = path.join(__dirname, '..');
-const PASSWORD = process.env.PASSWORD || 'test123';
-/* JWT 签名密钥为必配项（≥32 字节），自起服务时必须注入，否则服务端 fail-fast 退出 */
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
+const PASSWORD = DEFAULT_PASSWORD;
+/* 每个服务实例一份临时配置目录，测试结束统一清理 */
+const tcs = [];
 
 let passed = 0;
 let failed = 0;
@@ -43,11 +44,19 @@ async function waitHealth() {
   return false;
 }
 
-function startServer(extraEnv) {
-  // 入口脚本用项目根的绝对路径启动，cwd 固定为项目根；显式 BASE_PATH=/ 保证路由可预测
-  return spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+function startServer(hermes) {
+  const tc = createTestConfig({
+    system: {
+      server: { port: PORT, host: '127.0.0.1', basePath: '/' },
+      auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
+    },
+    apps: { chat: { hermes } },
+  });
+  tcs.push(tc);
+  // 入口脚本用项目根的绝对路径启动，cwd 固定为项目根；配置里 basePath=/ 保证路由可预测
+  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(PORT), PASSWORD, JWT_SECRET, BASE_PATH: '/', ...extraEnv },
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'inherit'],
   });
 }
@@ -80,7 +89,7 @@ const mock = http.createServer((req, res) => {
       return res.end(JSON.stringify({ error: { message: 'mock upstream boom' } }));
     }
     if (j.slow) {
-      // 故意拖延 2s：配合 HERMES_TIMEOUT_MS=300 触发服务端 504
+      // 故意拖延 2s：配合 apps.chat.hermes.timeoutMs=300 触发服务端 504
       return setTimeout(() => {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ ok: true, late: true }));
@@ -128,10 +137,10 @@ async function postCompletions(H, payload) {
 
   /* ---- 实例 1：已启用，上游指向模拟 hermes ---- */
   let child = startServer({
-    HERMES_ENABLED: '1',
-    HERMES_BASE_URL: MOCK_BASE,
-    HERMES_API_KEY: API_KEY,
-    HERMES_MODEL: 'mock-injected-model',
+    enabled: true,
+    baseUrl: MOCK_BASE,
+    apiKey: API_KEY,
+    model: 'mock-injected-model',
   });
   try {
     ok('server health', await waitHealth());
@@ -144,6 +153,7 @@ async function postCompletions(H, payload) {
 
     const st = await (await fetch(`${BASE}/api/chat/status`, { headers: H })).json();
     ok('status enabled+baseUrl', st.enabled === true && st.baseUrl === MOCK_BASE, JSON.stringify(st));
+    ok('status complete config needsSetup=false', st.needsSetup === false && Array.isArray(st.missing) && st.missing.length === 0, JSON.stringify(st));
     ok('status no apiKey leak', !JSON.stringify(st).includes(API_KEY), '');
 
     /* ---- 非流式透传 + model 注入 ---- */
@@ -186,13 +196,97 @@ async function postCompletions(H, payload) {
     child.kill('SIGTERM');
   }
 
-  /* ---- 实例 2：未启用 → 503（status 仍 200）；显式禁用，隔离本机 .env 的 HERMES_ENABLED=true ---- */
-  child = startServer({ HERMES_ENABLED: '0' });
+  /* ---- 实例 1b：启用但缺 API Key → needsSetup=true（启动引导必需项） ---- */
+  child = startServer({ enabled: true, baseUrl: MOCK_BASE, apiKey: '' });
+  try {
+    ok('server1b health', await waitHealth());
+    const H1b = await login();
+    const st1b = await (await fetch(`${BASE}/api/chat/status`, { headers: H1b })).json();
+    ok(
+      'missing apiKey => needsSetup + missing hermes.apiKey',
+      st1b.needsSetup === true && st1b.missing.includes('hermes.apiKey') && !st1b.missing.includes('hermes.baseUrl') && !st1b.missing.includes('hermes.model'),
+      JSON.stringify(st1b)
+    );
+  } finally {
+    child.kill('SIGTERM');
+  }
+
+  /* ---- 实例 1c：API Key 含非法头字符（中文/空白）→ 加载时告警忽略并视为缺失，代理不再 500 ---- */
+  child = startServer({ enabled: true, baseUrl: MOCK_BASE, apiKey: '请填写Hermes的API Key' });
+  try {
+    ok('server1c health', await waitHealth());
+    const H1c = await login();
+    const st1c = await (await fetch(`${BASE}/api/chat/status`, { headers: H1c })).json();
+    ok(
+      'invalid apiKey => needsSetup + missing hermes.apiKey',
+      st1c.needsSetup === true && st1c.missing.includes('hermes.apiKey'),
+      JSON.stringify(st1c)
+    );
+    const sess1c = await fetch(`${BASE}/api/chat/sessions?limit=50`, { headers: H1c });
+    const sess1cBody = await sess1c.json().catch(() => ({}));
+    ok(
+      'invalid apiKey sessions not 500',
+      sess1c.status !== 500 && !String(sess1cBody.error || '').includes('Invalid character'),
+      `status=${sess1c.status} body=${JSON.stringify(sess1cBody)}`
+    );
+    const opt1c = await fetch(`${BASE}/api/chat/model-options`, { headers: H1c });
+    ok('invalid apiKey model-options not 500', opt1c.status !== 500, `status=${opt1c.status}`);
+  } finally {
+    child.kill('SIGTERM');
+  }
+
+  /* ---- 实例 1d：apiServerKey 含非法字符 → 加载时忽略并回退有效 apiKey ---- */
+  child = startServer({
+    enabled: true,
+    baseUrl: MOCK_BASE,
+    apiKey: API_KEY,
+    apiServerKey: '监听 服务器密钥',
+  });
+  try {
+    ok('server1d health', await waitHealth());
+    const H1d = await login();
+    const st1d = await (await fetch(`${BASE}/api/chat/status`, { headers: H1d })).json();
+    ok('invalid apiServerKey ignored => needsSetup=false', st1d.needsSetup === false, JSON.stringify(st1d));
+    const sess1d = await fetch(`${BASE}/api/chat/sessions?limit=50`, { headers: H1d });
+    ok('invalid apiServerKey sessions not 500', sess1d.status !== 500, `status=${sess1d.status}`);
+  } finally {
+    child.kill('SIGTERM');
+  }
+
+  /* ---- 实例 1e：API Key 误填成 http(s) URL → 加载时忽略并视为缺失 ---- */
+  child = startServer({
+    enabled: true,
+    baseUrl: MOCK_BASE,
+    apiKey: 'http://localhost:5173/api/chat/sessions?limit=50',
+  });
+  try {
+    ok('server1e health', await waitHealth());
+    const H1e = await login();
+    const st1e = await (await fetch(`${BASE}/api/chat/status`, { headers: H1e })).json();
+    ok(
+      'URL-like apiKey => needsSetup + missing hermes.apiKey',
+      st1e.needsSetup === true && st1e.missing.includes('hermes.apiKey'),
+      JSON.stringify(st1e)
+    );
+    const sess1e = await fetch(`${BASE}/api/chat/sessions?limit=50`, { headers: H1e });
+    const sess1eBody = await sess1e.json().catch(() => ({}));
+    ok(
+      'URL-like apiKey sessions not 500',
+      sess1e.status !== 500 && !String(sess1eBody.error || '').includes('Invalid character'),
+      `status=${sess1e.status} body=${JSON.stringify(sess1eBody)}`
+    );
+  } finally {
+    child.kill('SIGTERM');
+  }
+
+  /* ---- 实例 2：未启用 → 503（status 仍 200） ---- */
+  child = startServer({ enabled: false });
   try {
     ok('server2 health', await waitHealth());
     const H2 = await login();
     const st2 = await (await fetch(`${BASE}/api/chat/status`, { headers: H2 })).json();
     ok('disabled status enabled=false', st2.enabled === false, `enabled=${st2.enabled}`);
+    ok('disabled status needsSetup + missing enabled', st2.needsSetup === true && st2.missing.includes('hermes.enabled'), JSON.stringify(st2));
     const r4 = await postCompletions(H2, { messages: [] });
     const j4 = await r4.json().catch(() => ({}));
     ok('disabled 503', r4.status === 503 && j4.error === 'Hermes chat disabled', `status=${r4.status}`);
@@ -201,7 +295,7 @@ async function postCompletions(H, payload) {
   }
 
   /* ---- 实例 3：上游不可达（连接拒绝）→ 503 ---- */
-  child = startServer({ HERMES_ENABLED: '1', HERMES_BASE_URL: UNREACHABLE, HERMES_API_KEY: API_KEY });
+  child = startServer({ enabled: true, baseUrl: UNREACHABLE, apiKey: API_KEY });
   try {
     ok('server3 health', await waitHealth());
     const H3 = await login();
@@ -214,10 +308,10 @@ async function postCompletions(H, payload) {
 
   /* ---- 实例 4：上游超时 → 504 ---- */
   child = startServer({
-    HERMES_ENABLED: '1',
-    HERMES_BASE_URL: MOCK_BASE,
-    HERMES_API_KEY: API_KEY,
-    HERMES_TIMEOUT_MS: '300',
+    enabled: true,
+    baseUrl: MOCK_BASE,
+    apiKey: API_KEY,
+    timeoutMs: 300,
   });
   try {
     ok('server4 health', await waitHealth());
@@ -232,11 +326,13 @@ async function postCompletions(H, payload) {
   // 清理：关闭模拟上游（含 keep-alive 残留连接）并退出
   try { mock.closeAllConnections?.(); } catch { /* 忽略 */ }
   await new Promise((r) => mock.close(r));
+  for (const tc of tcs) tc.cleanup();
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })().catch((e) => {
   console.error('测试执行失败:', e);
   try { mock.closeAllConnections?.(); mock.close(); } catch { /* 忽略 */ }
+  for (const tc of tcs) tc.cleanup();
   process.exit(1);
 });

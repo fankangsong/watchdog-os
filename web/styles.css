@@ -1,0 +1,37 @@
+/* Project-owned, namespaced helpers for first-batch Classicy apps.
+   Colors, typography, and spacing come only from the active Classicy theme tokens. */
+
+.wd-selectable,
+.wd-selectable * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.wd-muted { color: var(--color-system-05); }
+.wd-ok { color: var(--color-theme-06); }
+.wd-warn { color: var(--color-alert); }
+.wd-error { color: var(--color-error); }
+.wd-small { font-size: var(--ui-font-size-small); }
+.wd-caption { font-size: var(--ui-font-size-caption); }
+.wd-strong { font-weight: 700; }
+.wd-break { overflow-wrap: anywhere; word-break: break-word; }
+.wd-empty {
+  margin: 0;
+  padding: var(--control-padding);
+  color: var(--color-system-05);
+  font-size: var(--ui-font-size-small);
+}
+
+.wd-form-message {
+  margin: 0;
+  color: var(--color-system-05);
+  font-size: var(--ui-font-size-small);
+}
+
+.wd-form-note {
+  padding-top: var(--control-padding-tight);
+  border-top: 1px solid var(--color-system-04);
+  font-size: var(--ui-font-size-caption);
+  color: var(--color-system-05);
+  overflow-wrap: anywhere;
+}

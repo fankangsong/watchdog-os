@@ -1,0 +1,569 @@
+/* Converter — Platinum 内容区样式
+   窗口壳、菜单栏、按钮/弹出菜单/警告框的外观全部由 Classicy 原生负责；
+   本文件只画窗口内部：工具栏 → 双栏工作区（Source / Export）→ 状态栏。
+   颜色、字体、字号只取 Classicy 主题 token；规则全部限定在 .pt-conv 内，
+   不写 .classicy* / #classicy 选择器。 */
+
+.pt-conv {
+  --ptc-ink: var(--color-black);
+  --ptc-paper: var(--color-window-document);
+  --ptc-face: var(--color-system-01);
+  --ptc-chrome: var(--color-system-02);
+  --ptc-edge: var(--color-system-03);
+  --ptc-shade: var(--color-system-04);
+  --ptc-muted: var(--color-system-05);
+  --ptc-faint: var(--color-system-06);
+  --ptc-text: var(--color-system-07);
+  --ptc-err: var(--color-error);
+  --ptc-ok: var(--color-theme-06);
+  --ptc-barber-1: var(--color-theme-01);
+  --ptc-barber-2: var(--color-theme-05);
+  --ptc-border: var(--color-window-border);
+  --ptc-small: calc(var(--ui-font-size) - 1px);
+  --ptc-tiny: calc(var(--ui-font-size) - 2px);
+  --ptc-mono: var(--mono-font);
+
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  color: var(--ptc-ink);
+  background: var(--ptc-face);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.45;
+  container-type: inline-size;
+  container-name: pt-conv;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pt-conv [hidden] { display: none !important; }
+
+.pt-conv button:focus-visible {
+  outline: 2px solid var(--color-outline, var(--color-theme-04));
+  outline-offset: 1px;
+}
+
+/* ---- 工具栏：Quality 弹出菜单 + 格式提示，一条黑线与工作区分开 ---- */
+.pt-conv-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 8px;
+  background: var(--ptc-chrome);
+  border-bottom: 1px solid var(--ptc-ink);
+  box-shadow:
+    inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent),
+    inset -1px 0 0 var(--ptc-shade);
+}
+.pt-conv-toolbar-sp { flex: 1 1 auto; min-width: 0; }
+.pt-conv-toolbar-hint {
+  flex: none;
+  font-family: var(--ptc-mono);
+  font-size: var(--ptc-tiny);
+  line-height: 15px;
+  color: var(--ptc-muted);
+  white-space: nowrap;
+}
+
+/* ---- 内容：双栏工作区（Source | Export） ---- */
+.pt-conv-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px;
+  background: var(--ptc-face);
+}
+.pt-conv-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+/* 面板：1px 黑框 + 内凹倒角；头部 g300 面 + 黑线；主体可滚动 */
+.pt-conv-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ptc-face);
+  border: 1px solid var(--ptc-ink);
+  box-shadow:
+    inset 1px 1px 0 var(--ptc-shade),
+    inset -1px -1px 0 var(--color-white);
+}
+.pt-conv-pane-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--ptc-chrome);
+  border-bottom: 1px solid var(--ptc-ink);
+  box-shadow:
+    inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent),
+    inset -1px 0 0 var(--ptc-shade);
+}
+.pt-conv-step {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  background: var(--ptc-ink);
+  color: var(--ptc-paper);
+  font-family: var(--ptc-mono);
+  font-size: var(--ptc-tiny);
+  font-weight: bold;
+  line-height: 1;
+}
+.pt-conv-pane-title {
+  flex: none;
+  font-weight: bold;
+  line-height: 16px;
+}
+.pt-conv-pane-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ptc-mono);
+  font-size: var(--ptc-tiny);
+  line-height: 15px;
+  color: var(--ptc-muted);
+}
+.pt-conv-pane-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 10px;
+  overflow: auto;
+}
+
+/* ---- Source 空闲态：图标徽章 + 标题 + 说明 + 默认按钮 ---- */
+.pt-conv-landing {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 4px;
+  text-align: center;
+}
+.pt-conv-landing-badge {
+  box-sizing: border-box;
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+  background: var(--ptc-paper);
+  border: 1px solid var(--ptc-ink);
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--color-black) 20%, transparent);
+}
+.pt-conv-landing-icon {
+  width: 32px;
+  height: 32px;
+  display: block;
+  image-rendering: pixelated;
+}
+.pt-conv-landing-title { font-weight: bold; line-height: 16px; }
+.pt-conv-landing-text {
+  max-width: 27em;
+  font-size: var(--ptc-small);
+  line-height: 16px;
+  color: var(--ptc-muted);
+}
+
+/* ---- Source 已选态：文件头 + 白纸属性表 + 底部操作 ---- */
+.pt-conv-source {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pt-conv-file-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.pt-conv-file-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: block;
+  image-rendering: pixelated;
+}
+.pt-conv-file-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pt-conv-file-name {
+  font-weight: bold;
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pt-conv-file-kind {
+  font-size: var(--ptc-small);
+  line-height: 15px;
+  color: var(--ptc-muted);
+}
+
+/* 凹陷白纸属性表（.listbox 的三层外阴影） */
+.pt-conv-facts {
+  background: var(--ptc-paper);
+  border: 1px solid var(--ptc-ink);
+  box-shadow:
+    -1px -1px 0 var(--ptc-muted), -1px 0 0 var(--ptc-muted), 0 -1px 0 var(--ptc-muted),
+    1px 1px 0 var(--color-white), 1px 0 0 var(--color-white), 0 1px 0 var(--color-white);
+}
+.pt-conv-fact {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--ptc-edge);
+}
+.pt-conv-fact:last-child { border-bottom: 0; }
+.pt-conv-fact-k {
+  flex: none;
+  width: 58px;
+  font-size: var(--ptc-small);
+  line-height: 15px;
+  color: var(--ptc-muted);
+}
+.pt-conv-fact-v {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ptc-mono);
+  font-size: var(--ptc-small);
+  line-height: 15px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.pt-conv-warn {
+  padding: 5px 8px;
+  background: var(--ptc-paper);
+  border: 1px solid var(--ptc-edge);
+  font-size: var(--ptc-small);
+  line-height: 15px;
+  color: var(--ptc-err);
+}
+
+.pt-conv-source-actions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ptc-edge);
+}
+
+/* ---- Export 空闲态：JPG 图章 + 说明 ---- */
+.pt-conv-export-idle {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 4px;
+  text-align: center;
+}
+.pt-conv-stamp {
+  box-sizing: border-box;
+  width: 64px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ptc-paper);
+  border: 1px solid var(--ptc-ink);
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--color-black) 20%, transparent);
+  font-family: var(--ptc-mono);
+  font-size: var(--ptc-small);
+  font-weight: bold;
+  letter-spacing: 1px;
+  color: var(--ptc-muted);
+}
+.pt-conv-idle-title { font-weight: bold; line-height: 16px; }
+.pt-conv-idle-text {
+  max-width: 27em;
+  font-size: var(--ptc-small);
+  line-height: 16px;
+  color: var(--ptc-muted);
+}
+
+/* ---- Export 进行中态：白金理发店条纹（中间态动画，16px tile 步进） ---- */
+.pt-conv-job {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+}
+.pt-conv-job-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.pt-conv-job-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pt-conv-job-name {
+  font-weight: bold;
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pt-conv-job-sub {
+  font-size: var(--ptc-small);
+  line-height: 15px;
+  color: var(--ptc-muted);
+}
+.pt-conv-barber {
+  box-sizing: border-box;
+  width: 100%;
+  height: 12px;
+  overflow: hidden;
+  background: var(--ptc-paper);
+  border: 1px solid var(--ptc-ink);
+  box-shadow:
+    -1px -1px 0 var(--ptc-muted),
+    1px 1px 0 var(--color-white);
+}
+.pt-conv-barber::before {
+  content: "";
+  display: block;
+  width: calc(100% + 16px);
+  height: 100%;
+  background: repeating-linear-gradient(115deg, var(--ptc-barber-1) 0 8px, var(--ptc-barber-2) 8px 16px);
+  animation: pt-conv-barber 1s steps(8) infinite;
+}
+@keyframes pt-conv-barber {
+  to { transform: translateX(-16px); }
+}
+.pt-conv-job-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pt-conv-job-stage {
+  min-width: 0;
+  font-size: var(--ptc-small);
+  line-height: 15px;
+  color: var(--ptc-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Export 完成态：输出文件 + 可复制导出地址 + 下载 ---- */
+.pt-conv-result {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pt-conv-result-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.pt-conv-result-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pt-conv-result-name {
+  font-weight: bold;
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pt-conv-result-sub {
+  font-size: var(--ptc-small);
+  line-height: 15px;
+  color: var(--ptc-muted);
+}
+.pt-conv-result-tag {
+  flex: none;
+  font-size: var(--ptc-small);
+  line-height: 15px;
+  font-weight: bold;
+  color: var(--ptc-ok);
+}
+.pt-conv-result-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.pt-conv-result-label {
+  font-size: var(--ptc-small);
+  line-height: 15px;
+  font-weight: bold;
+}
+.pt-conv-addr-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+/* 凹陷白纸字段：可选中文本，长路径换行完整展示 */
+.pt-conv-addr {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 68px;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 3px 5px;
+  background: var(--ptc-paper);
+  border: 1px solid var(--ptc-ink);
+  box-shadow:
+    -1px -1px 0 var(--ptc-muted), -1px 0 0 var(--ptc-muted), 0 -1px 0 var(--ptc-muted),
+    1px 1px 0 var(--color-white), 1px 0 0 var(--color-white), 0 1px 0 var(--color-white);
+  font-family: var(--ptc-mono);
+  font-size: var(--ptc-small);
+  line-height: 15px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+.pt-conv-result-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--ptc-edge);
+}
+.pt-conv-result-feedback {
+  min-width: 0;
+  font-size: var(--ptc-small);
+  line-height: 15px;
+  color: var(--ptc-muted);
+  overflow-wrap: anywhere;
+}
+.pt-conv-result-feedback.ok { color: var(--ptc-ok); }
+.pt-conv-result-feedback.err { color: var(--ptc-err); }
+
+/* ---- 状态栏：15px（1px 黑顶线 + 14px 面），左上下文 / 右全局 ---- */
+.pt-conv-status {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--control-padding);
+  box-sizing: border-box;
+  height: 15px;
+  padding: 0 22px 0 var(--control-padding);
+  border-top: 1px solid var(--ptc-border);
+  background: var(--ptc-chrome);
+  box-shadow:
+    inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent),
+    inset -1px -1px 0 var(--ptc-shade);
+  font-size: var(--ptc-small);
+  overflow: clip;
+}
+.pt-conv-status-sp { flex: 1 1 auto; }
+.pt-conv-status-left { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-conv-status-right { flex: none; color: var(--ptc-muted); }
+.pt-conv-status-err { color: var(--ptc-err); }
+
+/* ---- 设置窗口内容（外壳与控件由 Classicy 负责） ---- */
+.pt-conv-set {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: var(--window-padding-size);
+}
+.pt-conv-set-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: var(--control-padding);
+}
+
+/* ---- 帮助窗口内容 ---- */
+.pt-conv-help {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  padding: var(--control-padding) calc(var(--control-padding) * 1.5);
+  line-height: 1.6;
+}
+.pt-conv-help-title { font-weight: bold; margin: var(--control-padding) 0 4px; }
+.pt-conv-help-steps,
+.pt-conv-help-notes { margin: 0 0 var(--control-padding); padding-left: calc(var(--control-padding) * 2.5); }
+.pt-conv-help-steps li,
+.pt-conv-help-notes li { margin-bottom: 2px; }
+.pt-conv-help-kbd {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px var(--control-padding);
+  font-size: var(--ptc-small);
+  color: var(--ptc-muted);
+}
+
+/* ---- 窄容器：双栏改上下堆叠（工作区可滚动），隐藏次要格式提示 ---- */
+@container pt-conv (max-width: 620px) {
+  .pt-conv-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(220px, auto) minmax(220px, auto);
+    align-content: start;
+    overflow: auto;
+  }
+}
+@container pt-conv (max-width: 380px) {
+  .pt-conv-toolbar-hint { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-conv-barber::before { animation: none; }
+}

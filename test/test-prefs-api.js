@@ -8,16 +8,23 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { createTestConfig, serverEnv, DEFAULT_PASSWORD, DEFAULT_JWT_SECRET } = require('./helpers/test-config');
 
 const PORT = 3216;
 const BASE = `http://127.0.0.1:${PORT}`;
 const TMP = path.join(os.tmpdir(), 'srv-prefs-test-' + Date.now());
 /* 项目根：入口脚本与子进程 cwd 都必须指向它（config.js 的 diskMounts 缺省值取自 process.cwd()） */
 const ROOT = path.join(__dirname, '..');
-const PASSWORD = process.env.PASSWORD || 'test123';
-/* JWT 签名密钥为必配项（≥32 字节），自起服务时必须注入，否则服务端 fail-fast 退出 */
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
-/* 用户数据文件：偏好与收藏夹共用，测试前后快照恢复，不污染开发者真实数据 */
+const PASSWORD = DEFAULT_PASSWORD;
+/* 临时 WATCHDOG_HOME 配置；fsRoots 限定到临时目录，让 favorites 的越权路径在 Windows / POSIX 上都可稳定触发 */
+const tc = createTestConfig({
+  system: {
+    server: { port: PORT, host: '127.0.0.1', basePath: '/' },
+    auth: { password: PASSWORD, username: '', jwtSecret: DEFAULT_JWT_SECRET },
+  },
+  apps: { files: { fsRoots: [TMP] } },
+});
+/* 用户数据文件：偏好与收藏夹共用（lib/userdata 固定写真实用户目录），测试前后快照恢复，不污染开发者真实数据 */
 const DATA_FILE = path.join(os.homedir(), '.watchdog-os', 'data.json');
 
 let passed = 0;
@@ -53,17 +60,9 @@ const jput = (url, body, H) =>
     snapshot = fs.readFileSync(DATA_FILE, 'utf8');
   } catch { /* 原本不存在 */ }
 
-  const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
-    // FS_ROOTS 限定到临时目录：让 favorites 的越权路径在 Windows / POSIX 上都可稳定触发
+  const child = spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
     cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(PORT),
-      PASSWORD,
-      JWT_SECRET,
-      FS_ROOTS: TMP,
-      BASE_PATH: '/',
-    },
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   try {
@@ -273,6 +272,48 @@ const jput = (url, body, H) =>
     const gm = await (await fetch(`${BASE}/api/prefs/editor`, { headers: H })).json();
     ok('showPreview false survives partial PUT', gm.editor.showPreview === false, JSON.stringify(gm.editor));
 
+    // ---- terminal 作用域（Terminal Save 落盘到 data.json 的 terminal 键）----
+    const t0 = await (await fetch(`${BASE}/api/prefs/terminal`, { headers: H })).json();
+    ok('terminal GET default object', !!t0 && typeof t0.terminal === 'object' && t0.terminal !== null, JSON.stringify(t0.terminal));
+
+    const t1 = await (
+      await jput(`${BASE}/api/prefs/terminal`, { terminal: { font: 'meslo', theme: 'amber', fontSize: 14, copyOnSelect: true } }, H)
+    ).json();
+    ok(
+      'terminal PUT settings',
+      t1.ok === true && t1.terminal.font === 'meslo' && t1.terminal.theme === 'amber' &&
+        t1.terminal.fontSize === 14 && t1.terminal.copyOnSelect === true,
+      JSON.stringify(t1.terminal)
+    );
+    const tg = await (await fetch(`${BASE}/api/prefs/terminal`, { headers: H })).json();
+    ok('terminal GET back', tg.terminal.theme === 'amber' && tg.terminal.fontSize === 14, JSON.stringify(tg.terminal));
+
+    // 白名单：非法枚举字符串 / 越界字号 / 非布尔被忽略，已存值不被改坏
+    const t2 = await (
+      await jput(`${BASE}/api/prefs/terminal`, { terminal: { theme: 123, font: 'x'.repeat(40), fontSize: 99, copyOnSelect: 'yes' } }, H)
+    ).json();
+    ok(
+      'terminal whitelist filters invalid',
+      t2.terminal.theme === 'amber' && t2.terminal.font === 'meslo' && t2.terminal.fontSize === 14 && t2.terminal.copyOnSelect === true,
+      JSON.stringify(t2.terminal)
+    );
+
+    let diskTerminal = null;
+    try {
+      diskTerminal = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    } catch { /* 不存在时保持 null */ }
+    ok(
+      'terminal saved to ~/.watchdog-os/data.json',
+      !!diskTerminal && !!diskTerminal.terminal && diskTerminal.terminal.theme === 'amber' && diskTerminal.terminal.fontSize === 14,
+      DATA_FILE
+    );
+    ok(
+      'editor / finder survive terminal write',
+      !!diskTerminal && !!diskTerminal.editor && diskTerminal.editor.showPreview === false &&
+        !!diskTerminal.finder && diskTerminal.finder.showHiddenFiles === true,
+      DATA_FILE
+    );
+
     // 未知路径 / 方法 → 404
     const nf = await fetch(`${BASE}/api/prefs/unknown`, { headers: H });
     ok('unknown path 404', nf.status === 404, `status=${nf.status}`);
@@ -295,6 +336,7 @@ const jput = (url, body, H) =>
       console.error('恢复 data.json 失败:', e.message);
     }
     child.kill('SIGTERM');
+    tc.cleanup();
   }
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

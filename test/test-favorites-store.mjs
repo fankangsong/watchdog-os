@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 收藏夹 store 竞态回归测试（src/favoritesStore.ts）：零依赖（esbuild 仅作 TS 转译，缺失时 SKIP）。
+/* 收藏夹 store 竞态回归测试（web/common/stores/favoritesStore.ts）：零依赖（esbuild 仅作 TS 转译，缺失时 SKIP）。
    复现并守护 docs/tasks.md 的「添加到收藏夹会覆盖上一次添加的目录」：
    根因是变更操作不与「首次加载」互等、提交不串行、加载期间的过期 GET 响应后会落地覆盖新状态，
    导致 PUT 全量列表时丢条目（服务端 favorites 为全量替换语义，丢条目即覆盖）。
@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const STORE_SRC = path.join(ROOT, 'src', 'favoritesStore.ts');
+const STORE_SRC = path.join(ROOT, 'web', 'common', 'stores', 'favoritesStore.ts');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'srv-fav-store-'));
 
 let passed = 0;

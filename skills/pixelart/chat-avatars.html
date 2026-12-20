@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chat 头像 · Pixel Art</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { min-height:100vh; background:#1a1a2e; color:#ddd; font-family:'Courier New',monospace;
+         display:flex; flex-direction:column; align-items:center; gap:36px; padding:40px 16px; }
+  h1 { font-size:16px; letter-spacing:3px; color:#fff; }
+  .row { display:flex; gap:56px; align-items:flex-start; flex-wrap:wrap; justify-content:center; }
+  .block { display:flex; flex-direction:column; align-items:center; gap:14px; }
+  .label { font-size:12px; color:#8f8fb0; letter-spacing:1px; }
+  /* 大图：逐像素 div；透明格露出棋盘格背景 */
+  .grid { display:grid;
+          background:repeating-conic-gradient(#20203a 0 25%, #2a2a48 0 50%); }
+  .grid i { display:block; }
+  /* 实际尺寸：24px 底片（模拟应用内 .wd-chat-avatar）+ 多种主题底色 */
+  .chips { display:flex; gap:16px; align-items:center; }
+  .chip { width:24px; height:24px; padding:3px; border:1px solid #262626;
+          box-shadow: inset 1px 1px 0 rgba(255,255,255,.85), inset -1px -1px 0 rgba(0,0,0,.4); }
+  .chip svg { display:block; width:16px; height:16px; }
+  .swatches { display:flex; gap:6px; flex-wrap:wrap; max-width:260px; justify-content:center; }
+  .sw { display:flex; align-items:center; gap:4px; font-size:10px; color:#8f8fb0; }
+  .sw b { width:10px; height:10px; display:inline-block; border:1px solid #000; }
+  .note { font-size:11px; color:#666688; text-align:center; line-height:1.8; }
+</style>
+</head>
+<body>
+<h1>CHAT AVATARS · 16×16</h1>
+<div id="root"></div>
+<p class="note">左：10× 逐像素视图（棋盘格 = 透明区）。右：1:1 实际尺寸 × 多种主题底片。<br>
+应用内落点：web/apps/chat/index.tsx · ChatAvatar（底片为 --color-theme-01，可随主题变化）</p>
+<script>
+const USER = {
+  name: '用户 USER',
+  palette: {
+    '.': 'transparent',
+    h: '#6e543c', // 发丝高光
+    H: '#4a3828', // 头发
+    S: '#e8b088', // 皮肤
+    s: '#c89068', // 皮肤阴影
+    E: '#262626', // 眼睛
+    M: '#a05a50', // 嘴
+    b: '#6666cc', // 衣服高光
+    B: '#444488', // 衣服
+    d: '#333366', // 衣服阴影
+  },
+  rows: [
+    '................',
+    '.....hhhhhh.....',
+    '....hHHHHHHH....',
+    '....HHHHHHHH....',
+    '....HSSSSSSH....',
+    '....HSESSESH....',
+    '....HSSSSssH....',
+    '.....SSMMss.....',
+    '......ssss......',
+    '.......ss.......',
+    '....bBBBBBBd....',
+    '...bBBBBBBBBd...',
+    '..bBBBBBBBBBBd..',
+    '.bBBBBBBBBBBBBd.',
+    '.bBBBBBBBBBBBBd.',
+    '.bBBBBBBBBBBBBd.',
+  ],
+};
+
+const HERMES = {
+  name: 'Hermes Agent',
+  palette: {
+    '.': 'transparent',
+    O: '#262626', // 描边 / 眼
+    E: '#262626', // 眼睛
+    C: '#6666cc', // 壳体
+    c: '#ccccff', // 屏幕底 / 天线光点 / 壳体高光
+    F: '#ffffff', // 屏幕顶部高光
+    f: '#aaaadd', // 屏幕底部暗部
+    D: '#444488', // 天线杆 / 侧耳 / 暗部 / 嘴
+    M: '#444488', // 嘴
+  },
+  rows: [
+    '................',
+    '................',
+    '.......cc.......',
+    '.......DD.......',
+    '....OOOOOOOO....',
+    '...OcCCCCCCDO...',
+    '...OCFFFFFFDO...',
+    '.DDOCEEccEEDODD.',
+    '.DDOCEEccEEDODD.',
+    '.DDOCccMMccDODD.',
+    '...OCffffffDO...',
+    '...OcCCCCCCDO...',
+    '...OCCCCCCCDO...',
+    '....OOOOOOOO....',
+    '................',
+    '................',
+  ],
+};
+
+/* 与应用内一致：按颜色聚合 1px 矩形为单个 path */
+function pixelPaths(art) {
+  const byColor = new Map();
+  art.rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const fill = art.palette[row[x]];
+      if (!fill || fill === 'transparent') continue;
+      if (!byColor.has(fill)) byColor.set(fill, []);
+      byColor.get(fill).push('M' + x + ' ' + y + 'h1v1h-1z');
+    }
+  });
+  return [...byColor].map(([fill, ds]) => ({ fill, d: ds.join('') }));
+}
+
+function svgMarkup(art, size) {
+  const paths = pixelPaths(art)
+    .map((p) => '<path fill="' + p.fill + '" d="' + p.d + '"/>')
+    .join('');
+  return '<svg viewBox="0 0 16 16" width="' + size + '" height="' + size +
+    '" shapeRendering="crispEdges" shape-rendering="crispEdges" aria-hidden="true">' + paths + '</svg>';
+}
+
+function gridMarkup(art, scale) {
+  let cells = '';
+  art.rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const c = art.palette[row[x]];
+      cells += '<i style="width:' + scale + 'px;height:' + scale + 'px;background:' +
+        (c === 'transparent' ? 'transparent' : c) + '"></i>';
+    }
+  });
+  return '<div class="grid" style="grid-template-columns:repeat(16,' + scale +
+    'px);background-size:' + (scale * 2) + 'px ' + (scale * 2) + 'px">' + cells + '</div>';
+}
+
+function swatches(art) {
+  return '<div class="swatches">' + Object.entries(art.palette)
+    .filter(([, v]) => v !== 'transparent')
+    .map(([k, v]) => '<span class="sw"><b style="background:' + v + '"></b>' + k + ' ' + v + '</span>')
+    .join('') + '</div>';
+}
+
+function block(art) {
+  const chipColors = ['#d9d9d9', '#6666cc', '#333333', '#e8d8b0'];
+  return '<div class="block">' +
+    '<div class="label">' + art.name + '</div>' +
+    gridMarkup(art, 10) +
+    '<div class="chips">' + chipColors.map((c) =>
+      '<div class="chip" style="background:' + c + '">' + svgMarkup(art, 16) + '</div>').join('') +
+    '</div>' +
+    swatches(art) +
+    '</div>';
+}
+
+document.getElementById('root').innerHTML =
+  '<div class="row">' + block(USER) + block(HERMES) + '</div>';
+</script>
+</body>
+</html>

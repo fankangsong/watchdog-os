@@ -2,7 +2,7 @@
 /*
  * 记住密码（设备指纹绑定）登录 API 冒烟测试：零依赖，自起自停 server 子进程。
  * 覆盖：用户名校验、remember token 7 天有效期、JWT 三因子（无明文密码）、
- *       设备绑定（匹配/不匹配/缺失）、向后兼容、审计脱敏、不回传 token。
+ *       设备绑定（匹配/不匹配/缺失）、向后兼容、不回传 token。
  */
 'use strict';
 const { spawn } = require('child_process');
@@ -14,12 +14,12 @@ const PORT = 3227;
 const BASE = `http://127.0.0.1:${PORT}`;
 const ROOT = path.join(__dirname, '..');
 const TMP = path.join(os.tmpdir(), 'wd-remember-test-' + Date.now());
-const LOG_DIR = path.join(TMP, 'login-log');
-const PASSWORD = process.env.PASSWORD || 'test123';
-const JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-0123456789abcdef0123456789';
+const { createTestConfig, serverEnv, DEFAULT_PASSWORD, DEFAULT_JWT_SECRET } = require('./helpers/test-config');
+const PASSWORD = DEFAULT_PASSWORD;
 // 用户名完全由部署配置决定：测试用自定义值，证明代码里没有内置默认账号名
 const USERNAME = 'ops-user-01';
 const DEVICE_ID = 'device-alpha-0001';
+const tcs = [];
 
 let passed = 0;
 let failed = 0;
@@ -35,20 +35,16 @@ function ok(name, cond, extra = '') {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function startServer() {
-  return spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(PORT),
-      PASSWORD,
-      JWT_SECRET,
-      LOGIN_USERNAME: USERNAME,
-      BASE_PATH: '/',
-      LOGIN_LOG_ENABLED: 'true',
-      LOGIN_LOG_DIR: LOG_DIR,
-      LOGIN_LOG_401_DEDUPE_SEC: '0',
-      LOGIN_LOG_BRUTE_THRESHOLD: '100',
+  const tc = createTestConfig({
+    system: {
+      server: { port: PORT, host: '127.0.0.1', basePath: '/' },
+      auth: { password: PASSWORD, username: USERNAME, jwtSecret: DEFAULT_JWT_SECRET },
     },
+  });
+  tcs.push(tc);
+  return spawn(process.execPath, ['--import', 'tsx', path.join(ROOT, 'server', 'index.ts')], {
+    cwd: ROOT,
+    env: serverEnv(tc),
     stdio: ['ignore', 'ignore', 'inherit'],
   });
 }
@@ -88,33 +84,20 @@ function payload(token) {
 function tokenOf(setCookie) {
   return (setCookie.split(';')[0].match(/^sp_token=(.+)$/) || [])[1] || '';
 }
-function readLogLines() {
-  if (!fs.existsSync(LOG_DIR)) return [];
-  const out = [];
-  for (const name of fs.readdirSync(LOG_DIR)) {
-    if (!/^\d{4}-\d{2}-\d{2}\.jsonl$/.test(name)) continue;
-    for (const line of fs.readFileSync(path.join(LOG_DIR, name), 'utf8').split('\n')) {
-      if (!line.trim()) continue;
-      try { out.push(JSON.parse(line)); } catch { /* 忽略半行 */ }
-    }
-  }
-  return out;
-}
-
 (async () => {
   let child = startServer();
   let exited = null;
   child.on('exit', (code) => { if (exited === null) exited = code; });
   try {
     ok('server health', await waitHealth());
-    const probe = await fetch(`${BASE}/api/audit/login-log`);
+    const probe = await fetch(`${BASE}/api/metrics`);
     if (exited !== null || probe.status !== 401) {
       throw new Error(`端口 ${PORT} 上的服务不是本次实例（child exit=${exited}, probe=${probe.status}）`);
     }
 
     /* --- 0. 源码无内置默认用户名 --- */
-    const configSrc = fs.readFileSync(path.join(ROOT, 'server', 'config.js'), 'utf8');
-    ok('#0 config.js 未写死 admin 作为默认用户名',
+    const configSrc = fs.readFileSync(path.join(ROOT, 'server', 'config.ts'), 'utf8');
+    ok('#0 config.ts 未写死 admin 作为默认用户名',
       !/LOGIN_USERNAME['"]\s*,\s*['"]admin['"]/.test(configSrc) && !/username:\s*['"]admin['"]/.test(configSrc),
       (configSrc.match(/username:.*LOGIN_USERNAME.*/) || [''])[0]);
 
@@ -198,16 +181,6 @@ function readLogLines() {
     guarded = await req('/api/metrics', {}, `sp_token=${uaToken}; sp_did=${DEVICE_ID}`);
     ok('#16 换 UA 仍 200', guarded.status === 200, `status=${guarded.status}`);
 
-    /* --- 14. 审计脱敏与 reason --- */
-    const lines = readLogLines();
-    const reasons = lines.map((l) => l.reason);
-    ok('#14 审计 reason=bad-username', reasons.includes('bad-username'), reasons.join(','));
-    ok('#14 审计 reason=missing-device', reasons.includes('missing-device'), reasons.join(','));
-    const dump = JSON.stringify(lines);
-    ok('#14 审计不含密码/sp_token/pwd/dfp',
-      !dump.includes(PASSWORD) && !dump.includes('sp_token') && !dump.includes('"pwd"') && !dump.includes('"dfp"'),
-      dump.slice(0, 200));
-
     console.log(`\n结果: ${passed} 通过, ${failed} 失败`);
   } finally {
     if (child && exited === null) {
@@ -216,6 +189,7 @@ function readLogLines() {
       if (exited === null) child.kill('SIGKILL');
     }
     try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* 清理失败忽略 */ }
+    for (const tc of tcs) tc.cleanup();
   }
   process.exit(failed ? 1 : 0);
 })().catch((err) => {
