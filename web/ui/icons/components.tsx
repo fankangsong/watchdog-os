@@ -1,5 +1,12 @@
 import type { ReactNode } from 'react';
 import { GlyphIcon, type GlyphName } from './glyphs';
+import {
+  PIXEL_ART_GRID,
+  PIXEL_ART_STYLE_LABELS,
+  PIXEL_ART_ZOOM_STEPS,
+  type PixelArtEntry,
+  type PixelArtPath,
+} from './pixelart';
 import { ICON_SCENARIOS, type IconEntry } from './registry';
 
 export function IconImage({
@@ -161,6 +168,102 @@ export function IconInspector({ entry, zoom }: { entry: IconEntry | null; zoom: 
         <IconButton entry={entry} title="Pressed" className="open" pressed />
         <IconButton entry={entry} title="Disabled" disabled />
         <IconButton entry={entry} title="Focus ring" className="is-focus" />
+      </div>
+    </div>
+  );
+}
+
+/** 内联渲染 pixelarticons 的 <path>：24 网格、currentColor、crispEdges */
+export function PixelArtSvg({
+  paths,
+  size,
+  className,
+}: {
+  paths: PixelArtPath[];
+  size: number;
+  className?: string;
+}) {
+  return (
+    <svg
+      className={className ? `pt-pixelart ${className}` : 'pt-pixelart'}
+      width={size}
+      height={size}
+      viewBox={`0 0 ${PIXEL_ART_GRID} ${PIXEL_ART_GRID}`}
+      fill="currentColor"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {paths.map((path, index) => (
+        <path key={index} d={path.d} opacity={path.opacity} />
+      ))}
+    </svg>
+  );
+}
+
+export function PixelArtGallery({
+  entries,
+  selectedName,
+  onSelect,
+}: {
+  entries: PixelArtEntry[];
+  selectedName: string | null;
+  onSelect: (name: string) => void;
+}) {
+  return (
+    <div className="pt-icon-gallery" role="listbox" aria-label="Pixelarticons">
+      {entries.map((entry) => (
+        <button
+          key={entry.name}
+          type="button"
+          role="option"
+          aria-selected={entry.name === selectedName}
+          className={`pt-icon-tile${entry.name === selectedName ? ' sel' : ''}`}
+          title={entry.name}
+          onClick={() => onSelect(entry.name)}
+        >
+          <span className="pt-icon-tile-art">
+            <PixelArtSvg paths={entry.paths} size={PIXEL_ART_GRID} />
+          </span>
+          <span className="pt-icon-tile-label">{entry.name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function PixelArtInspector({ entry, zoom }: { entry: PixelArtEntry | null; zoom: number }) {
+  if (!entry) {
+    return (
+      <div className="pt-icon-inspect pt-icon-inspect-empty">
+        <b>No Icon Selected</b>
+        <span>Choose an icon from the gallery.</span>
+      </div>
+    );
+  }
+
+  const usage = `import { ${entry.component} } from 'pixelarticons/react'\n\n<${entry.component} width={${PIXEL_ART_GRID}} height={${PIXEL_ART_GRID}} />`;
+
+  return (
+    <div className="pt-icon-inspect">
+      <div className="pt-icon-zoom">
+        <PixelArtSvg paths={entry.paths} size={zoom} />
+      </div>
+      <div className="pt-icon-meta">
+        <b>{entry.component}</b>
+        <span>
+          {PIXEL_ART_STYLE_LABELS[entry.style]} · {PIXEL_ART_GRID} × {PIXEL_ART_GRID} pixels · Preview {zoom}px
+        </span>
+        <code>pixelarticons/svg/{entry.name}.svg</code>
+      </div>
+      <pre className="pt-icon-usage">{usage}</pre>
+      <div className="pt-icon-samples" aria-label="Actual sizes">
+        {PIXEL_ART_ZOOM_STEPS.map((size) => (
+          <span key={size} className="pt-icon-sample">
+            <PixelArtSvg paths={entry.paths} size={size} />
+            <i>{size}</i>
+          </span>
+        ))}
       </div>
     </div>
   );

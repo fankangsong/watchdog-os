@@ -49,6 +49,7 @@ watchdog-os 2.0.0（MIT）：系统监控面板 + Classicy 桌面（Monitor / Fi
 - 1px 线必须是独立 box 的 border；canvas 按整设备像素绘制，禁止拉伸；验收 1 / 1.25 / 1.5 / 2 倍，遵守 `prefers-reduced-motion`。没有 hover 态，只有按下 `:active`（菜单行等明确例外除外）。
 - 菜单：应用只提供 `appMenu` 且用 `useMemo`，系统渲染菜单栏。Sign Out 仅由 `Desktop.tsx` 注入；Help 经 `useClassicyHelpMenu` 注册。菜单项 id 为 `<app前缀>-m-<命令>`，分隔线 `{ id: 'spacer' }`；英文 Title Case、动词开头，弹对话框的命令加 `…`、破坏性命令先确认；切换态用 `checked`（同菜单所有项显式声明）；快捷键用 `⌘`/`⇧`/`⌥`/`⌃` 字形；不可用项置 `disabled` 而非隐藏。
 - PWA：`pwa/` 的 manifest 与 `sw.js` 必须在 basePath 根且内部用相对 URL `./`；后端零鉴权放行，manifest / sw.js 设 `no-cache`；`web/utils/pwa.ts` 仅生产注册。改图标或 manifest 后必须重新 build。
+- 图标：通用自绘图标在 `web/ui/icons/`（`registry.ts` + `glyphs.tsx` + `assets/`）；Pixelarticons 从 `pixelarticons/react` 具名导入（禁止从包根导入，包根依赖 Node fs），用 `web/ui/icons/pixelart.tsx` 的 `PixelArtIcon` 统一默认 24×24 与 `crispEdges`，尺寸优先取 24 的整数倍（24 / 48 / 96），20px 状态栏等小槽位可用 12px（24 网格偶像素图标仍落在整像素上），颜色随 `currentColor`。Icons 应用内 Pixelarticons 全量数据由 `pixelartData.ts` 动态懒加载，不进入首屏。
 
 ## 验证
 

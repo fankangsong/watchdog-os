@@ -10,6 +10,8 @@ import {
   useClassicyEditMenu,
 } from '@classicy/classicy';
 import type { ClassicyMenuItem } from '@classicy/classicy';
+import { AArrowDown, AArrowUp } from 'pixelarticons/react';
+import { PixelArtIcon } from '../../ui/icons/pixelart';
 import {
   deleteChatSession,
   fetchChatModelOptions,
@@ -1297,26 +1299,26 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                   </div>
                 </div>
 
-                {/* Platinum 状态栏：15px、纯文本、只显示有值的 token 统计。 */}
+                {/* Platinum 状态栏：15px、纯文本、只显示有值的 token 统计；input/output 仅用图标 + 颜色区分。 */}
                 <div className="statusbar" id="chat-status">
                   {tokenStats
                     .filter((s): s is { label: string; value: number; title: string; icon?: 'in' | 'out' } => s.value !== undefined)
                     .map((s) => (
-                      <span key={s.label} className="wd-chat-status-stat" title={s.title}>
+                      <span
+                        key={s.label}
+                        className={`wd-chat-status-stat${s.icon ? ` ${s.icon}` : ''}`}
+                        title={s.title}
+                        aria-label={s.icon ? `${s.label} tokens` : undefined}
+                      >
                         {s.icon && (
-                          // 12×12 像素图标：in = 箭头落入托盘（输入），out = 箭头升出托盘（输出）
-                          <svg className="wd-chat-status-icon" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
-                            <path
-                              fill="currentColor"
-                              d={
-                                s.icon === 'in'
-                                  ? 'M5 1h2v3H5zM2 4h8v1H2zM3 5h6v1H3zM4 6h4v1H4zM5 7h2v1H5zM1 8h1v2H1zM10 8h1v2h-1zM1 10h10v1H1z'
-                                  : 'M5 1h2v1H5zM4 2h4v1H4zM3 3h6v1H3zM2 4h8v1H2zM5 5h2v5H5zM1 8h1v2H1zM10 8h1v2h-1zM1 10h10v1H1z'
-                              }
-                            />
-                          </svg>
+                          // pixelarticons：in = a-arrow-up（输入），out = a-arrow-down（输出）
+                          <PixelArtIcon
+                            icon={s.icon === 'in' ? AArrowUp : AArrowDown}
+                            size={12}
+                            className="wd-chat-status-icon"
+                          />
                         )}
-                        <span className="wd-chat-status-label">{s.label}</span>
+                        {!s.icon && <span className="wd-chat-status-label">{s.label}</span>}
                         <span className="wd-chat-status-value">{s.value}</span>
                       </span>
                     ))}

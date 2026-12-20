@@ -31,6 +31,13 @@
   image-rendering: pixelated;
 }
 
+/* Pixelarticons：24×24 网格内联 SVG，硬边渲染，颜色随 currentColor */
+.pt-pixelart {
+  display: block;
+  flex: none;
+  shape-rendering: crispEdges;
+}
+
 .pt-icon-gallery-list {
   display: flex;
   flex-direction: column;
@@ -182,6 +189,21 @@
   font-family: var(--mono-font);
   color: var(--pt-icon-text2);
   overflow-wrap: anywhere;
+}
+
+.pt-icon-usage {
+  margin: 0;
+  padding: 4px 6px;
+  background: var(--pt-icon-face);
+  border: 1px solid var(--pt-icon-edge);
+  color: var(--pt-icon-ink);
+  font-family: var(--mono-font);
+  font-size: var(--pt-icon-caption);
+  line-height: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .pt-icon-samples,

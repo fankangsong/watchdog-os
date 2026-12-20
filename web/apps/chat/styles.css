@@ -691,6 +691,10 @@
 .wd-chat-ui .wd-chat-status-icon { flex: none; display: block; width: 12px; height: 12px; color: var(--wd-shade); }
 .wd-chat-ui .wd-chat-status-label { color: var(--wd-shade); }
 .wd-chat-ui .wd-chat-status-value { font-variant-numeric: tabular-nums; }
+.wd-chat-ui .wd-chat-status-stat.in .wd-chat-status-icon,
+.wd-chat-ui .wd-chat-status-stat.in .wd-chat-status-value { color: var(--color-theme-04); }
+.wd-chat-ui .wd-chat-status-stat.out .wd-chat-status-icon,
+.wd-chat-ui .wd-chat-status-stat.out .wd-chat-status-value { color: var(--color-theme-06); }
 
 /* ---------- usage dashboard ---------- */
 .wd-chat-ui .wd-usage-toolbar {
