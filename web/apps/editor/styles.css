@@ -524,6 +524,44 @@
   overflow-wrap: anywhere;
 }
 
+/* Open File 对话框：外部标签 + 路径输入与 Browse 按钮同行双居中 */
+.pt-editor-path-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pt-editor-path-label {
+  font-size: var(--ui-font-size);
+  line-height: normal;
+  color: var(--color-black);
+}
+
+.pt-editor-path-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pt-editor-path-row .pt-editor-path-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Recent Files 容器固定 8 行高度（与 visibleRows 上限一致），条目少时不留空、多时内部滚动 */
+.pt-editor-recent-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pt-editor-recent {
+  height: calc(var(--control-row-height) * 8 + var(--window-border-size) * 2);
+}
+
 /* ---------- 窄屏：分隔线让位，次要状态字段收起 ---------- */
 @media (max-width: 720px) {
   .pt-editor-toolbar,

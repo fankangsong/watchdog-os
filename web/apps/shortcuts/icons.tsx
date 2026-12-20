@@ -99,43 +99,13 @@ export function ScriptIcon({ size = 16, className }: PixelIconProps) {
   );
 }
 
-/* 12px currentColor glyph：Run / Stop 切换、Edit、Delete */
+/* 12px currentColor glyph：Library 侧栏 Running 过滤项 */
 export function RunIcon({ size = 12, className }: PixelIconProps) {
   return (
     <PixelSvg size={size} className={className}>
       <path
         fill="currentColor"
         d="M4 3h2v1H4zM4 4h3v1H4zM4 5h4v1H4zM4 6h5v1H4zM4 7h4v1H4zM4 8h3v1H4zM4 9h2v1H4z"
-      />
-    </PixelSvg>
-  );
-}
-
-export function StopIcon({ size = 12, className }: PixelIconProps) {
-  return (
-    <PixelSvg size={size} className={className}>
-      <path fill="currentColor" d="M3 3h6v6H3z" />
-    </PixelSvg>
-  );
-}
-
-export function EditIcon({ size = 12, className }: PixelIconProps) {
-  return (
-    <PixelSvg size={size} className={className}>
-      <path
-        fill="currentColor"
-        d="M8 1h2v2H8zM7 3h2v1H7zM6 4h2v1H6zM5 5h2v1H5zM4 6h2v1H4zM3 7h2v1H3zM2 8h2v1H2zM2 9h1v1H2zM1 10h1v1H1z"
-      />
-    </PixelSvg>
-  );
-}
-
-export function TrashIcon({ size = 12, className }: PixelIconProps) {
-  return (
-    <PixelSvg size={size} className={className}>
-      <path
-        fill="currentColor"
-        d="M4 1h4v1H4zM1 2h10v1H1zM2 3h2v8H2zM8 3h2v8H8zM4 4h1v5H4zM7 4h1v5H7zM4 10h4v1H4z"
       />
     </PixelSvg>
   );

@@ -155,7 +155,75 @@
 - 边界：彩色图片图标不走它（§12 的 32px SVG 资产 + `ClassicyIcon`）；
   可选中 / 拖拽的 Finder 图标同样是 `ClassicyIcon`。
 
-## 14. 验证基线
+## 14. 对齐原则
+
+- **总则：用布局属性对齐，不靠魔法数字。** 对齐一律交给 flex / grid 的
+  `align-items` / `justify-content` / `gap`，禁止用 `vertical-align`、
+  目测 `margin-top`、`position: relative; top/left` 微调图标或文字。
+  同一父容器内间距只用一个 `gap` 值（优先 Classicy 的
+  `--control-padding-tight` / `--control-padding` / `--layout-item-gap` /
+  `--button-gap` / `--control-label-gap`，或应用自有 `--pt-<app>-*` 变量）。
+
+- **图标 + 文本（按钮、标签、菜单项）：水平垂直双居中。**
+  容器 `display: inline-flex; align-items: center; justify-content: center`，
+  图标与文字之间用 `gap`（约 4–6px）而非空格或 margin。
+  图标 `flex: none`、按整数像素尺寸渲染（12 / 24px），不随文字压缩、
+  不参与基线对齐；按钮高度 20px 时图标与文本中心与按钮中心重合。
+  纯图标按钮固定宽高正方形 + 双居中，不靠 `padding` 凑居中。
+
+- **文本 + 表单控件左右排版（输入框 + 按钮、前缀说明 + 输入等）：同行双居中。**
+  行容器 `display: flex; align-items: center`（控件高统一 20px，中心落在
+  同一条水平线上）；横向用 `gap` 分隔。
+  可伸缩控件 `flex: 1 1 auto; min-width: 0`，固定按钮 / 图标按钮 `flex: none`；
+  多行控件（textarea、带 hint 的块）整行改为 `align-items: flex-start`，
+  让文本与控件首行对齐，不强行垂直居中。
+
+- **左 label + 右控件（设置表单）：左对齐 + 同列同线。**
+  行用两列网格：`display: grid; grid-template-columns: max-content minmax(0, 1fr)`
+  （或统一固定标签列宽，如 92–110px），`align-items: center`，单一 `column-gap`
+  （对齐 Classicy 官方 `ClassicyControlGroup layout="form"` 的 `max-content 1fr`）。
+  左侧 label 左对齐（不右对齐）、单行不换行；右侧控件左对齐，
+  同一组内所有控件左边缘落在同一条垂直线上，宽度走 §9 的三档控件宽，
+  不随内容长度抖动。单行控件与 label 垂直中心对齐；多行控件（textarea）
+  标签顶部与控件顶线对齐（`align-items: start`）。
+  错误 / 提示文本放在控件列内（`grid-column: 2`），不占用 label 列。
+
+- **表单操作按钮：右对齐。**
+  底部按钮区 `display: flex; justify-content: flex-end; gap: var(--button-gap)`
+  （即 `ClassicyFormButtonRow` 语义）。顺序固定为次操作在左、主操作（default /
+  submit）在最右；确认类对话框同理：Cancel 在左、确认在右。
+  按钮区不居中、不与表单分散对齐；仅有一个按钮时同样靠右。
+
+- **例外：纯文本键值行可用基线对齐。**
+  两侧都是文本（如 CUPS 信息 `.pt-cups-row`）时允许 `align-items: baseline`
+  + 两列网格，保证字号不同的文本底部基线一致；一旦涉及输入框、按钮等控件，
+  回到上面的中心对齐规则。
+
+## 15. 容器原则
+
+- **滚动容器撑满固定高度容器，四周留白等比一致。**
+  固定高度容器（主窗口内容区、侧栏、底部面板等）用
+  `display: flex; flex-direction: column`；滚动容器（`ClassicyScrollArea`）
+  设 `flex: 1 1 auto; min-height: 0` 撑满剩余高度，不写死高度、
+  不用 `height: calc(… - 标题条)` 预留空间（参考 `.pt-ly-main` / `.pt-ly-main-scroll`）。
+  滚动内容内层 `box-sizing: border-box; min-height: 100%` + 四边同一内边距
+  （如 `padding: 12px`），内容不足时仍铺满可视区、超出时滚动条贴容器边缘，
+  上下左右留白一致（收敛为 `--pt-<app>-pad` 局部变量，不散落多个数字）。
+  滚动容器的 padding 加在内容内层而非滚动容器本身，
+  避免滚动条与内容之间出现错位留白。
+
+- **容器内边距统一，文本 / 表单 / 卡片不贴边。**
+  容器（窗口内容区、面板、分组框、卡片、对话框、占位块）内所有内容
+  必须落在 padding 之内，不紧贴边框或窗口边缘：
+  - 每个容器只用一个统一内边距值，优先四边同值；确需不对称时水平 / 垂直各自成对
+    （如分组框 `12px 10px 10px`、表单左右 `12px`，见 §9），且同一应用内保持一致；
+  - 间距用父容器 `gap` 表达，不在子元素上各写 `margin` 拼留白，
+    避免相邻元素间距叠加失控；
+  - 嵌套容器（面板内有卡片、卡片内有表单）每层各自保留内边距，
+    不因外层已留白而取消内层留白；选中 / 高亮背景可铺到容器内边距，
+    但文本内容仍保持对齐线（§14）。
+
+## 16. 验证基线
 
 - `pnpm typecheck` + `pnpm build` 必跑；dev-only 应用 grep 生产产物确认无残留
   （应用 id、命名空间类名、专属资源均不应出现）。

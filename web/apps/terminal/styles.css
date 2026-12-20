@@ -285,19 +285,119 @@
   white-space: nowrap;
 }
 
-/* 设置窗只负责留白，标签对齐、字号与按钮行全部由 Classicy form 网格负责。 */
-.wd-term-set-form { padding: var(--window-padding-size); }
-
-/* 多行文本块放进 form 行后撑满可用宽度（不改 .classicy* 内部视觉）。 */
-.wd-term-set-row > .pt-settings-block {
-  flex: 1 1 auto;
+/* ---------- Terminal Settings：参考 Layout Settings 的控制面板范式 ----------
+   灰底内容区、ClassicyTabs 页签区分模块、左标签列 + 紧凑控件列；窗口不滚动，
+   动作行贴底。Classicy 原生输入 / 弹出菜单 / 复选框 / 按钮视觉仍由框架负责。 */
+.wd-term-set-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
   min-width: 0;
-  margin-bottom: 0;
+  padding: 12px 12px 10px;
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
 }
 
-.wd-term-set-form > .pt-settings-error,
-.wd-term-set-form > .pt-settings-restart {
-  margin-top: var(--control-padding);
+.wd-term-set-form .pt-settings-error {
+  overflow-wrap: anywhere;
+}
+
+.wd-term-set-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wd-term-set-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wd-term-set-label {
+  flex: 0 0 128px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 20px;
+  min-width: 0;
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  font-weight: 400;
+  line-height: normal;
+  white-space: nowrap;
+}
+
+.wd-term-set-field {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.wd-term-set-control {
+  flex: none;
+  min-width: 0;
+}
+
+.wd-term-set-control-sm { width: 110px; }
+.wd-term-set-control-md { width: 160px; }
+.wd-term-set-control-wide { width: 220px; }
+
+.wd-term-set-hint {
+  color: var(--color-system-05);
+  font-size: var(--ui-font-size-small);
+  line-height: normal;
+}
+
+.wd-term-set-error {
+  color: var(--color-error);
+  font-size: var(--ui-font-size-small);
+  line-height: normal;
+  overflow-wrap: anywhere;
+}
+
+.wd-term-set-check-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.wd-term-set-check {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 22px;
+}
+
+.wd-term-set-textarea {
+  width: 100%;
+  max-height: none;
+  resize: none;
+}
+
+.wd-term-set-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wd-term-set-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--button-gap);
+  min-width: 0;
 }
 
 /* 查找 utility 窗内容区：窗口铬由 Classicy 负责，内容为

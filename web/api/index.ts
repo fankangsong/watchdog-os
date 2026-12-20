@@ -407,6 +407,58 @@ export const draftsDeleteById = (id: string) =>
 export const draftsDeleteAll = () =>
   request<{ ok: true; deleted: number }>('./api/drafts', { method: 'DELETE' });
 
+/* ---------- Editor 导出（Pandoc，/api/editor/export*）---------- */
+
+/** 服务端探测结果：pandoc 是否可用、版本、PDF 引擎与可选格式 / 主题 */
+export interface EditorExportStatus {
+  available: boolean;
+  path: string;
+  version: string;
+  error: string;
+  pdfEngine: string;
+  formats: Array<{ id: string; label: string; ext: string; available: boolean; note: string }>;
+  themes: Array<{ id: string; label: string; description: string }>;
+}
+
+export interface EditorExportRequest {
+  /** 当前编辑器正文（含未保存改动） */
+  content: string;
+  /** 当前打开文件路径（可选；用于相对图片资源与默认输出位置） */
+  sourcePath?: string;
+  format: string;
+  theme: string;
+  outputPath: string;
+  overwrite?: boolean;
+}
+
+export interface EditorExportResult {
+  ok: true;
+  path: string;
+  name: string;
+  size: number;
+  format: string;
+  theme: string;
+}
+
+async function editorExportRequest<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, init);
+  if (r.status === 401) throw unauthorized();
+  const data = (await r.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!r.ok) throw new Error(data?.error || `HTTP ${r.status}`);
+  return data as T;
+}
+
+export const fetchEditorExportStatus = (refresh = false) =>
+  editorExportRequest<EditorExportStatus>(`./api/editor/export/status${refresh ? '?refresh=1' : ''}`);
+
+export const exportEditorDocument = (body: EditorExportRequest, signal?: AbortSignal) =>
+  editorExportRequest<EditorExportResult>('./api/editor/export', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  });
+
 /** 图片内联预览地址；download=1 时走附件下载（HttpOnly Cookie 鉴权天然可用） */
 export const fsRawUrl = (path: string, download = false) =>
   `./api/fs/raw?path=${enc(path)}${download ? '&download=1' : ''}`;
@@ -2056,6 +2108,7 @@ export interface FilesAppConfig {
 
 export interface EditorAppConfig {
   drafts: { dir: string; maxEntries: number; retentionDays: number };
+  export: { pandocPath: string; timeoutMs: number };
 }
 
 export interface ConverterAppConfig {
@@ -2097,6 +2150,8 @@ export interface TerminalAppConfig {
   ttydArgs: string[];
   cwd: string;
   wsl: boolean;
+  heartbeatEnabled: boolean;
+  heartbeatIntervalMs: number;
 }
 
 export interface ShortcutsAppConfig {

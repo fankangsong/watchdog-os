@@ -264,11 +264,135 @@ function proxyTerminalToken(req: Req, res: Res): void {
 
 /**
  * WebSocket 升级代理：/api/terminal/ws → ttyd /ws
- * 校验鉴权后，改写请求行/Host 并以裸 TCP 管道双向转发，
- * 无需实现 WS 帧编解码（对上下游完全透明）。
+ * 校验鉴权后，改写请求行/Host 并向 ttyd / 浏览器双向转发原始字节（不解析载荷）。
+ *
+ * 保活心跳：空闲终端若链路上有反代 / 隧道，常被 60~100s 的 idle timeout 掐断。
+ * 这里按 apps.terminal.heartbeatEnabled / heartbeatIntervalMs 定期向浏览器发送
+ * 空载荷 Ping 帧（RFC 6455，服务端→客户端不加掩码），浏览器会自动回 Pong 并经管道
+ * 回传 ttyd，双向都有流量。上行字节按 WS 帧边界跟踪，Ping 只落在帧与帧之间，
+ * 不会插进正在转发的帧中间破坏帧结构。开关与间隔每轮读取 cfg，配置热更新后即时生效。
  */
+
+/** RFC 6455 服务端→客户端空载荷 Ping 帧：FIN=1 + opcode=0x9，len=0 */
+const WS_PING_FRAME = Buffer.from([0x89, 0x00]);
+/** 握手响应头异常膨胀时的兜底上限 */
+const MAX_UPSTREAM_HANDSHAKE_BYTES = 64 * 1024;
+/** 心跳关闭期间轮询配置开关的间隔（热开启后无需重连） */
+const HEARTBEAT_DISABLED_RECHECK_MS = 5000;
+
+/** 读取 WS 帧头完整字节数（RFC 6455）；已读字节不足时返回 0 */
+function wsHeaderLength(buf: Buffer, len: number): number {
+  if (len < 2) return 0;
+  const len7 = buf[1] & 0x7f;
+  const ext = len7 === 126 ? 2 : len7 === 127 ? 8 : 0;
+  const masked = (buf[1] & 0x80) !== 0;
+  return 2 + ext + (masked ? 4 : 0);
+}
+
+/** 已完整读取帧头时，计算整帧字节数（帧头 + 载荷） */
+function wsFrameLength(buf: Buffer, headerLen: number): number {
+  const len7 = buf[1] & 0x7f;
+  let payload = len7;
+  if (len7 === 126) payload = buf.readUInt16BE(2);
+  else if (len7 === 127) payload = Number(buf.readBigUInt64BE(2));
+  return headerLen + payload;
+}
+
 function proxyTerminalWs(req: Req, clientSocket: Socket, search: string): void {
-  const upstream = net.connect(cfg.terminal.ttydPort, '127.0.0.1', () => {
+  let upstream: Socket | null = null;
+  let closed = false;
+  let heartbeatTimer: NodeJS.Timeout | null = null;
+  let handshakeDone = false; // 上游 101 响应头已转发，后续字节按 WS 帧解析
+  let handshakeBuf = Buffer.alloc(0);
+  // 服务端→客户端帧边界状态：frameRemain>0 表示当前帧还差多少字节到达边界
+  let frameRemain = 0;
+  const hdrBuf = Buffer.alloc(14);
+  let hdrLen = 0;
+  let pingPending = false; // 到点发 Ping 但处在帧中间：等帧边界再发
+
+  const atBoundary = (): boolean => frameRemain === 0 && hdrLen === 0;
+
+  /** 仅按长度跟踪帧边界，不解析载荷；与转发使用同一份字节流 */
+  const trackFrames = (chunk: Buffer): void => {
+    let off = 0;
+    while (off < chunk.length) {
+      if (frameRemain > 0) {
+        const take = Math.min(frameRemain, chunk.length - off);
+        frameRemain -= take;
+        off += take;
+        continue;
+      }
+      hdrBuf[hdrLen++] = chunk[off++];
+      const hl = wsHeaderLength(hdrBuf, hdrLen);
+      if (hl > 0 && hdrLen === hl) {
+        frameRemain = wsFrameLength(hdrBuf, hl) - hl;
+        hdrLen = 0;
+      }
+    }
+  };
+
+  /** 写浏览器方向，保留 pipe 的背压语义：写满时暂停读取上游，排空后恢复 */
+  const writeClient = (buf: Buffer): void => {
+    if (closed || clientSocket.destroyed) return;
+    if (!clientSocket.write(buf)) {
+      upstream?.pause();
+      clientSocket.once('drain', () => {
+        if (!closed) upstream?.resume();
+      });
+    }
+  };
+
+  const writePing = (): void => {
+    if (closed || clientSocket.destroyed) return;
+    try {
+      clientSocket.write(WS_PING_FRAME);
+    } catch {
+      /* 写失败由 close/error 触发 teardown */
+    }
+  };
+
+  const scheduleHeartbeat = (): void => {
+    if (closed) return;
+    if (heartbeatTimer) clearTimeout(heartbeatTimer);
+    const t = cfg.terminal;
+    const delay = t.heartbeatEnabled
+      ? Math.max(1000, t.heartbeatIntervalMs || 30000)
+      : HEARTBEAT_DISABLED_RECHECK_MS;
+    heartbeatTimer = setTimeout(() => {
+      heartbeatTimer = null;
+      if (closed) return;
+      if (cfg.terminal.heartbeatEnabled) {
+        // 帧边界立即发；正在转发某帧时挂起，等该帧转发完再发
+        if (atBoundary()) writePing();
+        else pingPending = true;
+      }
+      scheduleHeartbeat();
+    }, delay);
+    heartbeatTimer.unref?.();
+  };
+
+  /** 上游握手完成后的字节：先转发，再按最新边界状态补发挂起的 Ping */
+  const forwardUpstreamChunk = (chunk: Buffer): void => {
+    writeClient(chunk);
+    trackFrames(chunk);
+    if (pingPending && atBoundary()) {
+      writePing();
+      pingPending = false;
+    }
+  };
+
+  const teardown = (): void => {
+    if (closed) return;
+    closed = true;
+    if (heartbeatTimer) {
+      clearTimeout(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    clientSocket.destroy();
+    upstream?.destroy();
+  };
+
+  upstream = net.connect(cfg.terminal.ttydPort, '127.0.0.1', () => {
     const h = Object.assign({}, req.headers);
     h.host = `127.0.0.1:${cfg.terminal.ttydPort}`;
     // 不向 ttyd 泄露任何会话凭据（纵深防御：服务端鉴权只用 Cookie，这些头本不该出现）
@@ -278,18 +402,35 @@ function proxyTerminalWs(req: Req, clientSocket: Socket, search: string): void {
     let head = `GET /ws${search || ''} HTTP/1.1\r\n`;
     for (const [k, v] of Object.entries(h)) head += `${k}: ${v}\r\n`;
     head += '\r\n';
-    upstream.write(head);
-    clientSocket.pipe(upstream);
-    upstream.pipe(clientSocket);
+    upstream!.write(head);
+    clientSocket.pipe(upstream!);
   });
-  const teardown = (): void => {
-    clientSocket.destroy();
-    upstream.destroy();
-  };
+  const up = upstream;
+  up.on('data', (chunk: Buffer) => {
+    if (closed) return;
+    if (!handshakeDone) {
+      handshakeBuf = handshakeBuf.length ? Buffer.concat([handshakeBuf, chunk]) : chunk;
+      const idx = handshakeBuf.indexOf('\r\n\r\n');
+      if (idx === -1) {
+        if (handshakeBuf.length > MAX_UPSTREAM_HANDSHAKE_BYTES) teardown();
+        return;
+      }
+      handshakeDone = true;
+      const end = idx + 4;
+      const headBytes = handshakeBuf.subarray(0, end);
+      const rest = handshakeBuf.subarray(end);
+      handshakeBuf = Buffer.alloc(0);
+      writeClient(headBytes);
+      if (rest.length) forwardUpstreamChunk(rest);
+      scheduleHeartbeat();
+      return;
+    }
+    forwardUpstreamChunk(chunk);
+  });
+  up.on('error', teardown);
+  up.on('close', teardown);
   clientSocket.on('error', teardown);
-  upstream.on('error', teardown);
   clientSocket.on('close', teardown);
-  upstream.on('close', teardown);
 }
 
 export {

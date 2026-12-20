@@ -139,7 +139,14 @@ export interface TerminalServerDraft {
   ttydArgs: string;
   cwd: string;
   wsl: boolean;
+  heartbeatEnabled: boolean;
+  heartbeatIntervalMs: string;
 }
+
+/** 心跳间隔范围与默认值：与服务端 config 校验保持一致 */
+export const MIN_HEARTBEAT_INTERVAL = 5000;
+export const MAX_HEARTBEAT_INTERVAL = 600000;
+export const DEFAULT_HEARTBEAT_INTERVAL = 30000;
 
 /** Reset 使用的默认值：空路径/参数表示回退平台默认（ttyd / home / 平台 shell 参数）。 */
 export const DEFAULT_SERVER_DRAFT: TerminalServerDraft = {
@@ -150,6 +157,8 @@ export const DEFAULT_SERVER_DRAFT: TerminalServerDraft = {
   ttydArgs: '',
   cwd: '',
   wsl: false,
+  heartbeatEnabled: true,
+  heartbeatIntervalMs: String(DEFAULT_HEARTBEAT_INTERVAL),
 };
 
 export function serverDraftFromConfig(config: TerminalAppConfig): TerminalServerDraft {
@@ -161,6 +170,10 @@ export function serverDraftFromConfig(config: TerminalAppConfig): TerminalServer
     ttydArgs: Array.isArray(config.ttydArgs) ? config.ttydArgs.join('\n') : '',
     cwd: typeof config.cwd === 'string' ? config.cwd : '',
     wsl: config.wsl === true,
+    heartbeatEnabled: config.heartbeatEnabled !== false,
+    heartbeatIntervalMs: String(
+      typeof config.heartbeatIntervalMs === 'number' ? config.heartbeatIntervalMs : DEFAULT_HEARTBEAT_INTERVAL
+    ),
   };
 }
 
@@ -169,7 +182,8 @@ export function buildServerPatch(
   draft: TerminalServerDraft,
   base: TerminalAppConfig,
   port: number,
-  args: string[]
+  args: string[],
+  heartbeatIntervalMs: number
 ): DeepPartial<TerminalAppConfig> | null {
   const patch: DeepPartial<TerminalAppConfig> = {};
   if (draft.enabled !== base.enabled) patch.enabled = draft.enabled;
@@ -181,6 +195,8 @@ export function buildServerPatch(
   const cwd = draft.cwd.trim();
   if (cwd !== base.cwd) patch.cwd = cwd;
   if (draft.wsl !== base.wsl) patch.wsl = draft.wsl;
+  if (draft.heartbeatEnabled !== base.heartbeatEnabled) patch.heartbeatEnabled = draft.heartbeatEnabled;
+  if (heartbeatIntervalMs !== base.heartbeatIntervalMs) patch.heartbeatIntervalMs = heartbeatIntervalMs;
   return Object.keys(patch).length > 0 ? patch : null;
 }
 

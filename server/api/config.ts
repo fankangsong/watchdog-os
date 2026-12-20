@@ -64,6 +64,10 @@ const SCHEMAS: Record<AppConfigKey, SchemaMap> = {
       maxEntries: { kind: 'int', min: 1, max: 500 },
       retentionDays: { kind: 'int', min: 1, max: 3650 },
     },
+    export: {
+      pandocPath: { kind: 'string', allowEmpty: true, max: 1024 },
+      timeoutMs: { kind: 'int', min: 5000, max: 600000 },
+    },
   },
   converter: {
     bin: { kind: 'string', allowEmpty: true, max: 1024 },
@@ -99,6 +103,8 @@ const SCHEMAS: Record<AppConfigKey, SchemaMap> = {
     ttydArgs: { kind: 'stringList', max: 256 },
     cwd: { kind: 'string', allowEmpty: true, max: 1024 },
     wsl: { kind: 'bool' },
+    heartbeatEnabled: { kind: 'bool' },
+    heartbeatIntervalMs: { kind: 'int', min: 5000, max: 600000 },
   },
   shortcuts: {
     dir: { kind: 'string', allowEmpty: true, max: 1024 },

@@ -27,6 +27,7 @@ import { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOption
 import { getDeepseekUsage, getBigmodelUsage, getUsageStatus } from './api/usage';
 import { fsRoute } from './api/fs';
 import { converterRoute } from './api/converter';
+import { editorExportRoute } from './api/editorExport';
 import { archiveRoute } from './api/archive';
 import { prefsRoute } from './api/prefs';
 import { draftsRoute } from './api/drafts';
@@ -360,6 +361,12 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
   if (p === '/api/converter/convert') {
     if (!checkAuth(req)) return unauthorized(req, res);
     return converterRoute(req, res, p, url);
+  }
+
+  /* ---- Editor 导出 API（Pandoc 转换，统一 JWT 鉴权）---- */
+  if (p === '/api/editor/export/status' || p === '/api/editor/export') {
+    if (!checkAuth(req)) return unauthorized(req, res);
+    return editorExportRoute(req, res, p, url);
   }
 
   /* ---- 文件管理 API（零依赖 fs 操作，统一 JWT 鉴权）---- */

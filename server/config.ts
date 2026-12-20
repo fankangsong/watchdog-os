@@ -36,12 +36,22 @@ export interface TerminalConfig {
   ttydArgs: string[];
   cwd: string;
   wsl: boolean;
+  /** WebSocket 保活心跳开关（服务端定期向浏览器发 Ping，防反代 idle 超时断连） */
+  heartbeatEnabled: boolean;
+  /** 心跳间隔 ms */
+  heartbeatIntervalMs: number;
 }
 
 export interface DraftsConfig {
   dir: string;
   maxEntries: number;
   retentionDays: number;
+}
+
+export interface EditorExportConfig {
+  /** pandoc 可执行文件路径或 PATH 上的命令名；留空 = pandoc */
+  pandocPath: string;
+  timeoutMs: number;
 }
 
 export interface ArchiveConfig {
@@ -123,6 +133,7 @@ export interface AppConfig {
   processTopN: number;
   terminal: TerminalConfig;
   drafts: DraftsConfig;
+  editorExport: EditorExportConfig;
   archive: ArchiveConfig;
   converter: ConverterConfig;
   printer: PrinterConfig;
@@ -165,6 +176,7 @@ export interface RawFilesConfig {
 
 export interface RawEditorConfig {
   drafts: DraftsConfig;
+  export: EditorExportConfig;
 }
 
 export interface RawConverterConfig {
@@ -205,6 +217,8 @@ export interface RawTerminalConfig {
   ttydArgs: string[];
   cwd: string;
   wsl: boolean;
+  heartbeatEnabled: boolean;
+  heartbeatIntervalMs: number;
 }
 
 export interface RawShortcutsConfig {
@@ -327,6 +341,7 @@ export function defaultRawConfig(): RawConfig {
       },
       editor: {
         drafts: { dir: '', maxEntries: 50, retentionDays: 30 },
+        export: { pandocPath: '', timeoutMs: 120000 },
       },
       converter: { bin: 'ffmpeg', timeoutMs: 120000 },
       printer: {
@@ -359,6 +374,8 @@ export function defaultRawConfig(): RawConfig {
         ttydArgs: [],
         cwd: '',
         wsl: false,
+        heartbeatEnabled: true,
+        heartbeatIntervalMs: 30000,
       },
       shortcuts: {
         dir: '',
@@ -604,7 +621,7 @@ export function normalizeRawConfig(input: unknown): RawConfig {
     }
     if (isPlainObject(apps.editor)) {
       const e = apps.editor;
-      warnUnknown(e, ['drafts'], 'apps.editor.');
+      warnUnknown(e, ['drafts', 'export'], 'apps.editor.');
       const d = def.apps.editor;
       if (isPlainObject(e.drafts)) {
         const dr = e.drafts;
@@ -612,6 +629,12 @@ export function normalizeRawConfig(input: unknown): RawConfig {
         d.drafts.dir = asString(dr.dir, '', 'apps.editor.drafts.dir', { max: 1024 });
         d.drafts.maxEntries = asInt(dr.maxEntries, 50, 1, 500, 'apps.editor.drafts.maxEntries');
         d.drafts.retentionDays = asInt(dr.retentionDays, 30, 1, 3650, 'apps.editor.drafts.retentionDays');
+      }
+      if (isPlainObject(e.export)) {
+        const ex = e.export;
+        warnUnknown(ex, ['pandocPath', 'timeoutMs'], 'apps.editor.export.');
+        d.export.pandocPath = asString(ex.pandocPath, '', 'apps.editor.export.pandocPath', { max: 1024 });
+        d.export.timeoutMs = asInt(ex.timeoutMs, 120000, 5000, 600000, 'apps.editor.export.timeoutMs');
       }
     }
     if (isPlainObject(apps.converter)) {
@@ -667,7 +690,11 @@ export function normalizeRawConfig(input: unknown): RawConfig {
     }
     if (isPlainObject(apps.terminal)) {
       const t = apps.terminal;
-      warnUnknown(t, ['enabled', 'backend', 'ttydPath', 'ttydPort', 'ttydArgs', 'cwd', 'wsl'], 'apps.terminal.');
+      warnUnknown(
+        t,
+        ['enabled', 'backend', 'ttydPath', 'ttydPort', 'ttydArgs', 'cwd', 'wsl', 'heartbeatEnabled', 'heartbeatIntervalMs'],
+        'apps.terminal.'
+      );
       const d = def.apps.terminal;
       d.enabled = asBool(t.enabled, d.enabled, 'apps.terminal.enabled');
       d.backend = asEnum(t.backend, ['auto', 'ttyd', 'native'], 'auto', 'apps.terminal.backend');
@@ -676,6 +703,10 @@ export function normalizeRawConfig(input: unknown): RawConfig {
       d.ttydArgs = asStringList(t.ttydArgs, [], 'apps.terminal.ttydArgs', { max: 256 });
       d.cwd = asString(t.cwd, '', 'apps.terminal.cwd', { max: 1024 });
       d.wsl = asBool(t.wsl, d.wsl, 'apps.terminal.wsl');
+      d.heartbeatEnabled = asBool(t.heartbeatEnabled, d.heartbeatEnabled, 'apps.terminal.heartbeatEnabled');
+      d.heartbeatIntervalMs = asInt(
+        t.heartbeatIntervalMs, d.heartbeatIntervalMs, 5000, 600000, 'apps.terminal.heartbeatIntervalMs'
+      );
     }
     if (isPlainObject(apps.shortcuts)) {
       const s = apps.shortcuts;
@@ -866,12 +897,15 @@ function buildCfg(raw: RawConfig): AppConfig {
       ttydArgs,
       cwd: raw.apps.terminal.cwd,
       wsl: raw.apps.terminal.wsl,
+      heartbeatEnabled: raw.apps.terminal.heartbeatEnabled,
+      heartbeatIntervalMs: raw.apps.terminal.heartbeatIntervalMs,
     },
     drafts: {
       dir: raw.apps.editor.drafts.dir,
       maxEntries: raw.apps.editor.drafts.maxEntries,
       retentionDays: raw.apps.editor.drafts.retentionDays,
     },
+    editorExport: { ...raw.apps.editor.export },
     archive: { ...raw.apps.files.archive },
     converter: { ...raw.apps.converter },
     printer: {

@@ -1,5 +1,5 @@
 // 通用文件选择对话框：白名单根内单列浏览目录，选中文件后双击 / Choose 确认。
-// Shortcuts（脚本选择）与 Converter（HEIC 选择）共用，目录数据源由调用方经 load 注入。
+// 目录数据源由调用方经 load 注入；应用侧统一通过 FsPickerDialog 使用。
 import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ClassicyButton, ClassicyFormButtonRow, ClassicyWindow } from '@classicy/classicy';
 import './FilePickerDialog.css';

@@ -8,7 +8,9 @@ import {
   type RunRecord,
   type ShortcutView,
 } from '../lib';
-import { DocumentIcon, EditIcon, RunIcon, ScriptIcon, StopIcon, TrashIcon } from '../icons';
+import { Pencil, Play, Stop, Trash } from 'pixelarticons/react';
+import { PixelArtIcon } from '../../../ui/icons/pixelart';
+import { DocumentIcon, ScriptIcon } from '../icons';
 import { EmptyState } from './EmptyState';
 import { PanelHeader } from './PanelHeader';
 
@@ -135,7 +137,7 @@ export function RunLogPanel({
               title="Stop Shortcut"
               onClick={onStop}
             >
-              <StopIcon size={12} />
+              <PixelArtIcon icon={Stop} size={12} />
             </button>
           ) : (
             <button
@@ -146,7 +148,7 @@ export function RunLogPanel({
               disabled={!shortcut}
               onClick={onRun}
             >
-              <RunIcon size={12} />
+              <PixelArtIcon icon={Play} size={12} />
             </button>
           )}
           <button
@@ -163,7 +165,7 @@ export function RunLogPanel({
             disabled={!shortcut || isActive}
             onClick={onEdit}
           >
-            <EditIcon size={12} />
+            <PixelArtIcon icon={Pencil} size={12} />
           </button>
           <button
             type="button"
@@ -179,7 +181,7 @@ export function RunLogPanel({
             disabled={!shortcut || isActive}
             onClick={onDelete}
           >
-            <TrashIcon size={12} />
+            <PixelArtIcon icon={Trash} size={12} />
           </button>
         </div>
       </div>

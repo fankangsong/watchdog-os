@@ -1,5 +1,5 @@
 /* ---------- 通用文件选择对话框（FilePickerDialog） ----------
-   Shortcuts 脚本选择与 Converter HEIC 选择共用；全部规则限定在 .pt-fp 内，
+   Converter / Editor / Shortcuts 共用；全部规则限定在 .pt-fp 内，
    颜色、字体、字号只取 Classicy 主题 token，不写 .classicy* 选择器。 */
 
 .pt-fp {

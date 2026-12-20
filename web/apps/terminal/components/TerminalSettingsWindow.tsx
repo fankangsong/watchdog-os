@@ -1,15 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   ClassicyButton,
   ClassicyCheckbox,
   ClassicyComboBox,
-  ClassicyControlGroup,
-  ClassicyControlGroupFormRow,
-  ClassicyControlGroupStack,
-  ClassicyFormButtonRow,
+  ClassicyForm,
   ClassicyInput,
   ClassicyPopUpMenu,
   ClassicySpinner,
+  ClassicyTabs,
   ClassicyWindow,
 } from '@classicy/classicy';
 import {
@@ -22,12 +20,11 @@ import {
 } from '../../../api';
 import {
   SettingsError,
-  SettingsHint,
   SettingsRestartNotice,
-  SettingsTextArea,
   parseIntInRange,
   splitListInput,
 } from '../../../ui/SettingsCommon';
+import { withCjkFallback } from '../../../utils/fontStacks';
 import {
   APP_ID,
   DEFAULT_SERVER_DRAFT,
@@ -35,7 +32,9 @@ import {
   FALLBACK_FONT_FAMILIES,
   ICON,
   MAX_FONT_SIZE,
+  MAX_HEARTBEAT_INTERVAL,
   MIN_FONT_SIZE,
+  MIN_HEARTBEAT_INTERVAL,
   SERVER_BACKEND_OPTIONS,
   THEME_OPTIONS,
   buildServerPatch,
@@ -53,7 +52,20 @@ interface TerminalSettingsWindowProps {
   onClose: () => void;
 }
 
-type ServerField = 'enabled' | 'backend' | 'ttydPath' | 'ttydPort' | 'ttydArgs' | 'cwd' | 'wsl';
+type ServerField =
+  | 'enabled'
+  | 'backend'
+  | 'ttydPath'
+  | 'ttydPort'
+  | 'ttydArgs'
+  | 'cwd'
+  | 'wsl'
+  | 'heartbeatEnabled'
+  | 'heartbeatIntervalMs';
+
+const SERVER_TAB = 2;
+
+const MONO_VAR = { '--pt-settings-mono': withCjkFallback('var(--mono-font)') } as CSSProperties;
 
 function serverFieldOf(field?: string): ServerField | null {
   if (!field) return null;
@@ -63,25 +75,75 @@ function serverFieldOf(field?: string): ServerField | null {
     field === 'ttydPort' ||
     field === 'ttydArgs' ||
     field === 'cwd' ||
-    field === 'wsl'
+    field === 'wsl' ||
+    field === 'heartbeatEnabled' ||
+    field === 'heartbeatIntervalMs'
     ? field
     : null;
 }
 
-/** 字段下方的一行提示或错误（错误优先），供 Server 分组复用。 */
-function FormHintRow({ hint, error }: { hint?: string; error?: string }) {
-  if (error) {
-    return (
-      <ClassicyControlGroupFormRow>
-        <SettingsError>{error}</SettingsError>
-      </ClassicyControlGroupFormRow>
-    );
-  }
-  if (!hint) return null;
+/** 设置行：左侧标签列 + 紧凑控件列；错误与提示互斥，显示在控件下方。 */
+function SetRow({
+  htmlFor,
+  label,
+  width,
+  children,
+  hint,
+  error,
+}: {
+  htmlFor: string;
+  label: string;
+  width: 'sm' | 'md' | 'wide';
+  children: ReactNode;
+  hint?: ReactNode;
+  error?: string;
+}) {
   return (
-    <ClassicyControlGroupFormRow>
-      <SettingsHint>{hint}</SettingsHint>
-    </ClassicyControlGroupFormRow>
+    <div className="wd-term-set-row">
+      <label className="wd-term-set-label" htmlFor={htmlFor}>
+        {label}
+      </label>
+      <div className="wd-term-set-field">
+        <div className={`wd-term-set-control wd-term-set-control-${width}`}>{children}</div>
+        {error ? (
+          <div className="wd-term-set-error" role="alert">
+            {error}
+          </div>
+        ) : hint ? (
+          <div className="wd-term-set-hint">{hint}</div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** 复选配置行：错误提示显示在复选框下方，避免挤在同一行。 */
+function CheckField({
+  id,
+  label,
+  checked,
+  disabled,
+  error,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  error?: string;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="wd-term-set-check-field">
+      <div className="wd-term-set-check">
+        <ClassicyCheckbox id={id} label={label} checked={checked} disabled={disabled} onClickFunc={onChange} />
+      </div>
+      {error && (
+        <div className="wd-term-set-error" role="alert">
+          {error}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -90,6 +152,7 @@ function FormHintRow({ hint, error }: { hint?: string; error?: string }) {
  * - Appearance / Behavior 走 ~/.watchdog-os/data.json（/api/prefs/terminal），保存后即时生效；
  * - Server 走 ~/.watchdog-os/config.yaml（/api/config/apps/terminal），保存后需重启生效。
  * 关闭窗口丢弃草稿；Server 字段在窗口打开时从服务端加载。
+ * 参考 Layout Settings 的控制面板范式，内部模块用 ClassicyTabs 页签区分，窗口不滚动。
  */
 export function TerminalSettingsWindow({ settings, onSaved, onClose }: TerminalSettingsWindowProps) {
   const [draft, setDraft] = useState<TerminalSettings>(settings);
@@ -102,6 +165,9 @@ export function TerminalSettingsWindow({ settings, onSaved, onClose }: TerminalS
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ServerField, string>>>({});
   const [restartFields, setRestartFields] = useState<string[]>([]);
+  // 当前页签（0 = Appearance，1 = Behavior，2 = Server）；ClassicyTabs 非受控，程序化跳页签时递增 nonce 强制重挂载。
+  const [activeTab, setActiveTab] = useState(0);
+  const [tabNonce, setTabNonce] = useState(0);
 
   const patch = (p: Partial<TerminalSettings>) => {
     setDraft((prev) => ({ ...prev, ...p }));
@@ -123,6 +189,11 @@ export function TerminalSettingsWindow({ settings, onSaved, onClose }: TerminalS
   const setFontSize = (value: string) => {
     const size = Number(value);
     if (Number.isFinite(size) && size !== draft.fontSize) patch({ fontSize: size });
+  };
+  const showServerTab = () => {
+    if (activeTab === SERVER_TAB) return;
+    setActiveTab(SERVER_TAB);
+    setTabNonce((n) => n + 1);
   };
   const windowsClient = isWindowsClient();
   const serverDisabled = saving || configState !== 'ready';
@@ -171,10 +242,18 @@ export function TerminalSettingsWindow({ settings, onSaved, onClose }: TerminalS
     setError('');
     setFieldErrors({});
     let port: number | null = null;
+    let heartbeatMs: number | null = null;
     if (configState === 'ready') {
       port = parseIntInRange(serverDraft.ttydPort, 1, 65535);
-      if (port === null) {
-        setFieldErrors({ ttydPort: 'Port Must Be A Whole Number From 1 To 65535' });
+      heartbeatMs = parseIntInRange(serverDraft.heartbeatIntervalMs, MIN_HEARTBEAT_INTERVAL, MAX_HEARTBEAT_INTERVAL);
+      const errors: Partial<Record<ServerField, string>> = {};
+      if (port === null) errors.ttydPort = 'Port Must Be A Whole Number From 1 To 65535';
+      if (heartbeatMs === null) {
+        errors.heartbeatIntervalMs = `Heartbeat Interval Must Be A Whole Number From ${MIN_HEARTBEAT_INTERVAL} To ${MAX_HEARTBEAT_INTERVAL}`;
+      }
+      if (port === null || heartbeatMs === null) {
+        setFieldErrors(errors);
+        showServerTab();
         return;
       }
     }
@@ -183,8 +262,8 @@ export function TerminalSettingsWindow({ settings, onSaved, onClose }: TerminalS
     try {
       await prefsSetTerminal(draft);
       onSaved(draft);
-      if (configState === 'ready' && serverBase && port !== null) {
-        const serverPatch = buildServerPatch(serverDraft, serverBase, port, splitListInput(serverDraft.ttydArgs));
+      if (configState === 'ready' && serverBase && port !== null && heartbeatMs !== null) {
+        const serverPatch = buildServerPatch(serverDraft, serverBase, port, splitListInput(serverDraft.ttydArgs), heartbeatMs);
         if (serverPatch) {
           const r = await saveAppConfig('terminal', serverPatch);
           setServerBase(r.config);
@@ -200,8 +279,12 @@ export function TerminalSettingsWindow({ settings, onSaved, onClose }: TerminalS
       if (e instanceof Unauthorized) return;
       if (e instanceof AppConfigError) {
         const field = serverFieldOf(e.field);
-        if (field) setFieldErrors({ [field]: e.message });
-        else setError(e.message);
+        if (field) {
+          setFieldErrors({ [field]: e.message });
+          showServerTab();
+        } else {
+          setError(e.message);
+        }
       } else {
         setError(e instanceof Error ? e.message : String(e));
       }
@@ -227,183 +310,235 @@ export function TerminalSettingsWindow({ settings, onSaved, onClose }: TerminalS
       title="Terminal Settings"
       icon={ICON}
       windowType="utility"
-      scrollable
+      scrollable={false}
+      growable
       resizable={false}
       zoomable={false}
       collapsable={false}
       closable
-      initialSize={[460, 640]}
+      backgroundColor="var(--color-system-03)"
+      initialSize={[500, 520]}
       initialPosition={['center', 'center']}
       onCloseFunc={onClose}
     >
-      <div className="wd-term-set-form">
-        <ClassicyControlGroupStack>
-          <ClassicyControlGroup label="Appearance" layout="form">
-            <ClassicyComboBox
-              id="term-set-font"
-              label="Font"
-              labelPosition="left"
-              labelSize="small"
-              options={fontOptions}
-              prefillValue={draft.fontFamily}
-              filter="contains"
-              disabled={saving}
-              onSelectFunc={(value) => patch({ fontFamily: value })}
-            />
-            <ClassicySpinner
-              id="term-set-size"
-              labelTitle="Font size"
-              labelPosition="left"
-              labelSize="small"
-              minValue={MIN_FONT_SIZE}
-              maxValue={MAX_FONT_SIZE}
-              prefillValue={draft.fontSize}
-              disabled={saving}
-              onChangeFunc={(e) => setFontSize(e.target.value)}
-            />
-            <ClassicyPopUpMenu
-              id="term-set-theme"
-              label="Theme"
-              labelPosition="left"
-              labelSize="small"
-              size="small"
-              options={THEME_OPTIONS}
-              selected={draft.theme}
-              disabled={saving}
-              onChangeFunc={(e) => patch({ theme: e.target.value as TerminalTheme })}
-            />
-          </ClassicyControlGroup>
-          <ClassicyControlGroup label="Behavior" layout="form">
-            <ClassicyControlGroupFormRow>
-              <ClassicyCheckbox
-                id="term-set-copy"
-                label="Copy selected text"
-                labelSize="small"
-                checked={draft.copyOnSelect}
-                disabled={saving}
-                onClickFunc={(checked) => patch({ copyOnSelect: checked })}
-              />
-            </ClassicyControlGroupFormRow>
-            <ClassicyControlGroupFormRow>
-              <ClassicyCheckbox
-                id="term-set-paste"
-                label="Right-click to paste"
-                labelSize="small"
-                checked={draft.pasteOnRightClick}
-                disabled={saving}
-                onClickFunc={(checked) => patch({ pasteOnRightClick: checked })}
-              />
-            </ClassicyControlGroupFormRow>
-          </ClassicyControlGroup>
-          <ClassicyControlGroup label="Server" layout="form">
-            {configState === 'error' && (
-              <ClassicyControlGroupFormRow>
-                <SettingsError>{`Could Not Load Terminal Configuration: ${configError}`}</SettingsError>
-              </ClassicyControlGroupFormRow>
-            )}
-            <ClassicyControlGroupFormRow>
-              <ClassicyCheckbox
-                id="term-set-enabled"
-                label="Enable Terminal"
-                labelSize="small"
-                checked={serverDraft.enabled}
-                disabled={serverDisabled}
-                onClickFunc={(checked) => patchServer({ enabled: checked })}
-              />
-            </ClassicyControlGroupFormRow>
-            <FormHintRow error={fieldErrors.enabled} />
-            <ClassicyPopUpMenu
-              id="term-set-backend"
-              label="Backend"
-              labelPosition="left"
-              labelSize="small"
-              size="small"
-              options={SERVER_BACKEND_OPTIONS}
-              selected={serverDraft.backend}
-              disabled={serverDisabled}
-              onChangeFunc={(e) => patchServer({ backend: e.target.value as TerminalAppConfig['backend'] })}
-            />
-            <FormHintRow error={fieldErrors.backend} />
-            <ClassicyInput
-              id="term-set-ttyd-path"
-              labelTitle="ttyd Path"
-              labelPosition="left"
-              labelSize="small"
-              placeholder="ttyd"
-              prefillValue={serverDraft.ttydPath}
-              disabled={serverDisabled}
-              onChangeFunc={(e) => patchServer({ ttydPath: e.target.value })}
-            />
-            <FormHintRow hint="Empty = ttyd" error={fieldErrors.ttydPath} />
-            <ClassicyInput
-              id="term-set-ttyd-port"
-              labelTitle="ttyd Port"
-              labelPosition="left"
-              labelSize="small"
-              prefillValue={serverDraft.ttydPort}
-              disabled={serverDisabled}
-              onChangeFunc={(e) => patchServer({ ttydPort: e.target.value })}
-            />
-            <FormHintRow hint="1–65535" error={fieldErrors.ttydPort} />
-            <ClassicyControlGroupFormRow className="wd-term-set-row">
-              <SettingsTextArea
-                id="term-set-args"
-                label="Shell Args"
-                rows={3}
-                value={serverDraft.ttydArgs}
-                disabled={serverDisabled}
-                hint="One Argument Per Line. Empty = Platform Default."
-                error={fieldErrors.ttydArgs}
-                onChange={(next) => patchServer({ ttydArgs: next })}
-              />
-            </ClassicyControlGroupFormRow>
-            <ClassicyInput
-              id="term-set-cwd"
-              labelTitle="Working Directory"
-              labelPosition="left"
-              labelSize="small"
-              placeholder="Home"
-              prefillValue={serverDraft.cwd}
-              disabled={serverDisabled}
-              onChangeFunc={(e) => patchServer({ cwd: e.target.value })}
-            />
-            <FormHintRow hint="Empty = Home Folder" error={fieldErrors.cwd} />
-            {windowsClient && (
-              <>
-                <ClassicyControlGroupFormRow>
-                  <ClassicyCheckbox
-                    id="term-set-wsl"
-                    label="Use WSL"
-                    labelSize="small"
-                    checked={serverDraft.wsl}
-                    disabled={serverDisabled}
-                    onClickFunc={(checked) => patchServer({ wsl: checked })}
+      <ClassicyForm
+        className="wd-term-set-form"
+        style={MONO_VAR}
+        onSubmitFunc={(e) => {
+          e.preventDefault();
+          void handleSave();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !saving) onClose();
+        }}
+      >
+        <ClassicyTabs
+          key={tabNonce}
+          defaultTab={activeTab}
+          onTabChange={setActiveTab}
+          tabs={[
+            {
+              title: 'Appearance',
+              children: (
+                <div className="wd-term-set-body">
+                  <SetRow htmlFor="term-set-font" label="Font" width="wide">
+                    <ClassicyComboBox
+                      id="term-set-font"
+                      options={fontOptions}
+                      prefillValue={draft.fontFamily}
+                      filter="contains"
+                      disabled={saving}
+                      onSelectFunc={(value) => patch({ fontFamily: value })}
+                    />
+                  </SetRow>
+                  <SetRow htmlFor="term-set-size" label="Font Size" width="sm">
+                    <ClassicySpinner
+                      id="term-set-size"
+                      minValue={MIN_FONT_SIZE}
+                      maxValue={MAX_FONT_SIZE}
+                      prefillValue={draft.fontSize}
+                      disabled={saving}
+                      onChangeFunc={(e) => setFontSize(e.target.value)}
+                    />
+                  </SetRow>
+                  <SetRow htmlFor="term-set-theme" label="Theme" width="md">
+                    <ClassicyPopUpMenu
+                      id="term-set-theme"
+                      options={THEME_OPTIONS}
+                      selected={draft.theme}
+                      disabled={saving}
+                      onChangeFunc={(e) => patch({ theme: e.target.value as TerminalTheme })}
+                    />
+                  </SetRow>
+                </div>
+              ),
+            },
+            {
+              title: 'Behavior',
+              children: (
+                <div className="wd-term-set-body">
+                  <CheckField
+                    id="term-set-copy"
+                    label="Copy Selected Text"
+                    checked={draft.copyOnSelect}
+                    disabled={saving}
+                    onChange={(checked) => patch({ copyOnSelect: checked })}
                   />
-                </ClassicyControlGroupFormRow>
-                <FormHintRow error={fieldErrors.wsl} />
-              </>
-            )}
-            <ClassicyControlGroupFormRow>
-              <SettingsHint>Server Settings Are Stored In config.yaml; Restart WatchDog OS After Changes.</SettingsHint>
-            </ClassicyControlGroupFormRow>
-          </ClassicyControlGroup>
-        </ClassicyControlGroupStack>
-        {error && <SettingsError>{error}</SettingsError>}
-        <SettingsRestartNotice fields={restartFields} />
-      </div>
-      <ClassicyFormButtonRow>
-        <ClassicyButton id="term-set-reset" disabled={saving} onClickFunc={handleReset}>
-          Reset
-        </ClassicyButton>
-        <ClassicyButton
-          id="term-set-save"
-          isDefault
-          disabled={saving || configState === 'loading'}
-          onClickFunc={() => void handleSave()}
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </ClassicyButton>
-      </ClassicyFormButtonRow>
+                  <CheckField
+                    id="term-set-paste"
+                    label="Right-Click To Paste"
+                    checked={draft.pasteOnRightClick}
+                    disabled={saving}
+                    onChange={(checked) => patch({ pasteOnRightClick: checked })}
+                  />
+                </div>
+              ),
+            },
+            {
+              title: 'Server',
+              children: (
+                <div className="wd-term-set-body">
+                  {configState === 'error' && (
+                    <SettingsError>{`Could Not Load Terminal Configuration: ${configError}`}</SettingsError>
+                  )}
+                  <CheckField
+                    id="term-set-enabled"
+                    label="Enable Terminal"
+                    checked={serverDraft.enabled}
+                    disabled={serverDisabled}
+                    error={fieldErrors.enabled}
+                    onChange={(checked) => patchServer({ enabled: checked })}
+                  />
+                  <SetRow htmlFor="term-set-backend" label="Backend" width="md" error={fieldErrors.backend}>
+                    <ClassicyPopUpMenu
+                      id="term-set-backend"
+                      options={SERVER_BACKEND_OPTIONS}
+                      selected={serverDraft.backend}
+                      disabled={serverDisabled}
+                      onChangeFunc={(e) => patchServer({ backend: e.target.value as TerminalAppConfig['backend'] })}
+                    />
+                  </SetRow>
+                  <SetRow
+                    htmlFor="term-set-ttyd-path"
+                    label="ttyd Path"
+                    width="wide"
+                    hint="Empty = ttyd"
+                    error={fieldErrors.ttydPath}
+                  >
+                    <ClassicyInput
+                      id="term-set-ttyd-path"
+                      placeholder="ttyd"
+                      prefillValue={serverDraft.ttydPath}
+                      disabled={serverDisabled}
+                      onChangeFunc={(e) => patchServer({ ttydPath: e.target.value })}
+                    />
+                  </SetRow>
+                  <SetRow
+                    htmlFor="term-set-ttyd-port"
+                    label="ttyd Port"
+                    width="sm"
+                    hint="1–65535"
+                    error={fieldErrors.ttydPort}
+                  >
+                    <ClassicyInput
+                      id="term-set-ttyd-port"
+                      prefillValue={serverDraft.ttydPort}
+                      disabled={serverDisabled}
+                      onChangeFunc={(e) => patchServer({ ttydPort: e.target.value })}
+                    />
+                  </SetRow>
+                  <SetRow
+                    htmlFor="term-set-args"
+                    label="Shell Args"
+                    width="wide"
+                    hint="One Argument Per Line. Empty = Platform Default."
+                    error={fieldErrors.ttydArgs}
+                  >
+                    <textarea
+                      id="term-set-args"
+                      className="pt-settings-textarea wd-term-set-textarea"
+                      rows={3}
+                      value={serverDraft.ttydArgs}
+                      spellCheck={false}
+                      disabled={serverDisabled}
+                      aria-invalid={fieldErrors.ttydArgs ? 'true' : undefined}
+                      onChange={(e) => patchServer({ ttydArgs: e.target.value })}
+                    />
+                  </SetRow>
+                  <SetRow
+                    htmlFor="term-set-cwd"
+                    label="Working Directory"
+                    width="wide"
+                    hint="Empty = Home Folder"
+                    error={fieldErrors.cwd}
+                  >
+                    <ClassicyInput
+                      id="term-set-cwd"
+                      placeholder="Home"
+                      prefillValue={serverDraft.cwd}
+                      disabled={serverDisabled}
+                      onChangeFunc={(e) => patchServer({ cwd: e.target.value })}
+                    />
+                  </SetRow>
+                  {windowsClient && (
+                    <CheckField
+                      id="term-set-wsl"
+                      label="Use WSL"
+                      checked={serverDraft.wsl}
+                      disabled={serverDisabled}
+                      error={fieldErrors.wsl}
+                      onChange={(checked) => patchServer({ wsl: checked })}
+                    />
+                  )}
+                  <CheckField
+                    id="term-set-heartbeat"
+                    label="WebSocket Heartbeat"
+                    checked={serverDraft.heartbeatEnabled}
+                    disabled={serverDisabled}
+                    error={fieldErrors.heartbeatEnabled}
+                    onChange={(checked) => patchServer({ heartbeatEnabled: checked })}
+                  />
+                  <SetRow
+                    htmlFor="term-set-heartbeat-interval"
+                    label="Heartbeat Interval"
+                    width="sm"
+                    hint="Milliseconds, 5000 To 600000. Keep Below Proxy Idle Timeout; Applies Immediately."
+                    error={fieldErrors.heartbeatIntervalMs}
+                  >
+                    <ClassicyInput
+                      id="term-set-heartbeat-interval"
+                      placeholder="30000"
+                      prefillValue={serverDraft.heartbeatIntervalMs}
+                      disabled={serverDisabled}
+                      onChangeFunc={(e) => patchServer({ heartbeatIntervalMs: e.target.value })}
+                    />
+                  </SetRow>
+                  <div className="wd-term-set-hint">
+                    Server Settings Are Stored In config.yaml; Restart WatchDog OS After Changes.
+                  </div>
+                </div>
+              ),
+            },
+          ]}
+        />
+        <div className="wd-term-set-foot">
+          {error && <SettingsError>{error}</SettingsError>}
+          <SettingsRestartNotice fields={restartFields} />
+          <div className="wd-term-set-actions">
+            <ClassicyButton id="term-set-reset" disabled={saving} onClickFunc={handleReset}>
+              Reset
+            </ClassicyButton>
+            <ClassicyButton
+              id="term-set-save"
+              isDefault
+              buttonType="submit"
+              disabled={saving || configState === 'loading'}
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </ClassicyButton>
+          </div>
+        </div>
+      </ClassicyForm>
     </ClassicyWindow>
   );
 }

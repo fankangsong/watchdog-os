@@ -1,5 +1,5 @@
 // HEIC 转换器（Converter）：启动仅提供 Choose File 按钮，点击后打开文件选择对话框
-// （与 Shortcuts 共用 web/ui/FilePickerDialog，数据源为 /api/fs/list 白名单目录，
+// （与 Editor / Shortcuts 共用 web/ui/FsPickerDialog，数据源为 /api/fs/list 白名单目录，
 // 只列目录与 .heic/.heif 文件）；选中后由服务端 POST /api/converter/convert 转换
 // （ffmpeg 写回原文件同目录的 .jpg），前端只负责选择、进度动画、覆盖确认与展示结果。
 // 数据源与 Finder 一致（/api/fs/*，Cookie 鉴权）；fmtDate 等展示工具留在本地。
@@ -14,12 +14,12 @@ import {
   useClassicyHelpMenu,
 } from '@classicy/classicy';
 import type { ClassicyMenuItem } from '@classicy/classicy';
-import { convertHeic, fsList, Unauthorized } from '../../api';
+import { convertHeic, Unauthorized } from '../../api';
 import type { FsEntry } from '../../api';
 import { fmtBytes } from '../../utils/format';
-import { FilePickerDialog, type FilePickerListing } from '../../ui/FilePickerDialog';
+import { FsPickerDialog, parentDir } from '../../ui/FsPickerDialog';
 import { quitMenuItem } from '../../utils/quitMenuItem';
-import type { ConvAlert, ConvPickerEntry, ConvResult, Prefs } from './lib';
+import type { ConvAlert, ConvResult, Prefs } from './lib';
 import {
   APP_ID,
   APP_NAME,
@@ -30,8 +30,6 @@ import {
   isHeicName,
   jpgNameFor,
   loadPrefs,
-  parentOf,
-  pickerParent,
 } from './lib';
 import { ConverterFileCard } from './components/ConverterFileCard';
 import { ConverterHelpWindow } from './components/ConverterHelpWindow';
@@ -58,7 +56,7 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
   const [helpOpen, setHelpOpen] = useState(false);
   /** Settings 窗口显隐（条件渲染，仅用户从菜单主动打开） */
   const [settingsOpen, setSettingsOpen] = useState(false);
-  /** 文件选择对话框显隐（与 Shortcuts 共用 FilePickerDialog） */
+  /** 文件选择对话框显隐（与 Editor / Shortcuts 共用 FsPickerDialog） */
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
@@ -84,29 +82,6 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
   const stopAlert = useCallback((label: string, message: string) => {
     setAlert({ alertType: 'stop', label, message, buttons: [{ id: 'ok', label: 'OK', role: 'default' }] });
   }, []);
-
-  // 文件选择对话框数据源：/api/fs/list 白名单目录，仅保留目录与 .heic/.heif 文件
-  const loadPickerDir = useCallback(
-    async (path: string): Promise<FilePickerListing<ConvPickerEntry>> => {
-      try {
-        const r = await fsList(path);
-        const entries: ConvPickerEntry[] = [];
-        for (const e of r.entries) {
-          if (e.type === 'dir') {
-            // 根列表（path 为空）用真实路径作显示名，避免 POSIX 根的统一标签
-            entries.push({ ...e, name: path ? e.name : e.path || e.name, selectable: false });
-          } else if (isHeicName(e.name)) {
-            entries.push({ ...e, selectable: true });
-          }
-        }
-        return { path: r.path, parent: pickerParent(r.path, r.roots), entries };
-      } catch (e) {
-        if (e instanceof Unauthorized) void handleLogout();
-        throw e;
-      }
-    },
-    [handleLogout]
-  );
 
   /** 打开文件选择对话框（空闲与已选状态均可再次发起，换选文件） */
   const startPick = useCallback(() => {
@@ -379,15 +354,15 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
         </div>
       </ClassicyWindow>
 
-      {/* 文件选择器（与 Shortcuts 共用）：浏览 /api/fs 白名单目录，只列 HEIC/HEIF */}
+      {/* 文件选择器（与 Editor / Shortcuts 共用）：浏览 /api/fs 白名单目录，只列 HEIC/HEIF */}
       {pickerOpen && (
-        <FilePickerDialog<ConvPickerEntry>
+        <FsPickerDialog
           id="converter-picker"
           appId={APP_ID}
           title="Choose a Picture"
           icon={ICON}
-          initialPath={picked ? parentOf(picked.path) : ''}
-          load={loadPickerDir}
+          initialPath={picked ? parentDir(picked.path) : ''}
+          accept={(e) => isHeicName(e.name)}
           meta={(entry) => (entry.type === 'dir' ? 'Folder' : fmtBytes(entry.size))}
           emptyText="This folder has no HEIC pictures."
           hint={(selected) =>

@@ -59,13 +59,18 @@ apps:
       unzipPath: ""
       zipPath: ""
 
-  # 编辑器（Editor）：自动草稿缓存（不写入 data.json）
+  # 编辑器（Editor）：自动草稿缓存（不写入 data.json）与 Pandoc 文档导出
   editor:
     drafts:
       # 草稿目录；留空 = ~/.watchdog-os/drafts
       dir: ""
       maxEntries: 50
       retentionDays: 30
+    # Pandoc 导出（File > Export…）：系统缺少 pandoc 时导出面板不可用
+    export:
+      # pandoc 可执行文件路径或 PATH 上的命令名；留空 = pandoc
+      pandocPath: ""
+      timeoutMs: 120000
 
   # HEIC 转换器（Converter，服务端 ffmpeg）
   converter:
@@ -119,6 +124,11 @@ apps:
     cwd: ""
     # Windows 下经 WSL 运行 Linux 版 ttyd
     wsl: false
+    # WebSocket 保活心跳：服务端定期向浏览器发 Ping 帧（浏览器自动回 Pong），
+    # 避免反向代理 / 隧道空闲超时把终端连接掐断（常见 60~100s）；修改后即时生效
+    heartbeatEnabled: true
+    # 心跳间隔（毫秒），范围 5000 ~ 600000；需小于链路上最短的空闲超时时间
+    heartbeatIntervalMs: 30000
 
   # 快捷指令（Shortcuts）
   shortcuts:

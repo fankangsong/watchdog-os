@@ -1,6 +1,5 @@
-import { useCallback } from 'react';
 import { browseShortcutFiles, type ShortcutFileEntry } from '../../../api';
-import { FilePickerDialog, type FilePickerListing } from '../../../ui/FilePickerDialog';
+import { FsPickerDialog } from '../../../ui/FsPickerDialog';
 import { FolderIcon, ScriptIcon } from '../icons';
 
 /** 脚本选择器：服务端白名单目录浏览，只展示目录与受支持脚本 */
@@ -17,18 +16,13 @@ export function ScriptPickerDialog({
   onClose: () => void;
   onError?: (message: string) => void;
 }) {
-  const load = useCallback(
-    (path: string): Promise<FilePickerListing<ShortcutFileEntry>> => browseShortcutFiles(path),
-    []
-  );
-
   return (
-    <FilePickerDialog<ShortcutFileEntry>
+    <FsPickerDialog<ShortcutFileEntry>
       id="sc-script-picker"
       appId="shortcuts"
       title="Choose Script"
       initialPath={roots[0] ?? startPath ?? '/'}
-      load={load}
+      load={browseShortcutFiles}
       meta={(entry) => (entry.type === 'dir' ? 'Folder' : entry.interpreter || 'Script')}
       iconFor={(entry) => (entry.type === 'dir' ? <FolderIcon size={12} /> : <ScriptIcon size={12} />)}
       emptyText="This folder has no supported scripts."

@@ -70,44 +70,6 @@ export function jpgNameFor(name: string): string {
   return (i > 0 ? name.slice(0, i) : name) + '.jpg';
 }
 
-/** 取父目录（文件所在目录——转换结果保存位置） */
-export function parentOf(p: string): string {
-  const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
-  if (i < 0) return '';
-  if (i === 0) return '/';
-  // Windows 盘符根：C:\a.heic → C:\（不能截成 "C:"，否则解析到盘符当前目录）
-  if (i === 2 && /^[a-zA-Z]:$/.test(p.slice(0, 2))) return p.slice(0, 3);
-  return p.slice(0, i);
-}
-
-/** 文件选择器条目：FsEntry + 选择器可选项标记 */
-export type ConvPickerEntry = FsEntry & { selectable: boolean };
-
-/** 文件选择器「上一级」：根列表无上级（null）；位于根目录时返回 ''（回根列表）；越界返回 null */
-export function pickerParent(path: string, roots: string[]): string | null {
-  if (!path) return null;
-  const trimmed = path.replace(/[\\/]+$/, '');
-  if (!trimmed || trimmed === '/') return '';
-  const win = path.includes('\\');
-  const key = (s: string) => (win ? s.toLowerCase() : s);
-  if (roots.some((root) => key(root.replace(/[\\/]+$/, '')) === key(trimmed))) return '';
-  const i = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
-  if (i < 0) return null;
-  const parent =
-    i === 0
-      ? '/'
-      : i === 2 && /^[a-zA-Z]:$/.test(trimmed.slice(0, 2))
-        ? trimmed.slice(0, 3)
-        : trimmed.slice(0, i);
-  const pk = key(parent);
-  const inside = roots.some((root) => {
-    const rk = key(root);
-    const prefix = rk.endsWith('\\') || rk.endsWith('/') ? rk : rk + (win ? '\\' : '/');
-    return pk === rk || pk.startsWith(prefix);
-  });
-  return inside ? parent : null;
-}
-
 /** 英文日期（规范 §8 界面文案一律英文）：今天「Today HH:mm」、今年「Oct 3, 14:30」、往年「2024-10-03」 */
 export function fmtDate(ms: number): string {
   const d = new Date(ms);

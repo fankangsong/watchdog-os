@@ -57,10 +57,12 @@ import { createDraftAutosave } from '../../common/stores/editorDraft';
 import type { DraftAutosave } from '../../common/stores/editorDraft';
 import { fmtBytes } from '../../utils/format';
 import { useViewport } from '../../utils/responsive';
+import { FsPickerDialog, parentDir } from '../../ui/FsPickerDialog';
 import { EDITOR_APP_ID, EDITOR_APP_NAME, EDITOR_ICON, EDITOR_OPEN_EVENT, EDITOR_WIN_ID, takePendingEditorPath } from '../../common/bridges/editorBridge';
 import { classicyToHost } from '../../common/bridges/hostFsAdapter';
 import { cancelByPrefix } from '../../utils/imageLoader';
 import type { RestoredInfo } from './lib';
+import { EditorExportDialog } from './ExportDialog';
 import {
   DRAFT_MAX_CHARS,
   FONT_SIZES,
@@ -123,7 +125,7 @@ const LANG_LABELS: Record<string, string> = {
   xml: 'XML', xsl: 'XML', plist: 'XML', sql: 'SQL', yaml: 'YAML', yml: 'YAML', scss: 'CSS', less: 'CSS',
 };
 
-type DraftsField = 'dir' | 'maxEntries' | 'retentionDays';
+type DraftsField = 'dir' | 'maxEntries' | 'retentionDays' | 'exportTimeoutMs';
 
 interface DraftsForm {
   dir: string;
@@ -133,8 +135,35 @@ interface DraftsForm {
 
 const EMPTY_DRAFTS_FORM: DraftsForm = { dir: '', maxEntries: '', retentionDays: '' };
 
+/** Recent Files 列表标签：长路径按估算可视宽度做中间省略，避免 ListBox 横向溢出 */
+function recentLabel(p: string, maxUnits = 58): string {
+  const units = (ch: string) => (ch.charCodeAt(0) > 0x2e7f ? 2 : 1);
+  const chars = Array.from(p);
+  const total = chars.reduce((n, ch) => n + units(ch), 0);
+  if (total <= maxUnits) return p;
+  // 头部保留约 18 单位路径，其余预算优先留给文件名 / 尾部
+  let headEnd = 0;
+  let headUnits = 0;
+  while (headEnd < chars.length) {
+    const w = units(chars[headEnd]);
+    if (headUnits + w > 18) break;
+    headUnits += w;
+    headEnd += 1;
+  }
+  let tailStart = chars.length;
+  let tailUnits = 0;
+  while (tailStart > headEnd) {
+    const w = units(chars[tailStart - 1]);
+    if (tailUnits + w > maxUnits - headUnits - 1) break;
+    tailUnits += w;
+    tailStart -= 1;
+  }
+  return `${chars.slice(0, headEnd).join('')}…${chars.slice(tailStart).join('')}`;
+}
+
 function draftsFieldOf(field?: string): DraftsField | null {
   if (!field) return null;
+  if (field === 'export.timeoutMs' || field === 'timeoutMs') return 'exportTimeoutMs';
   const key = field.startsWith('drafts.') ? field.slice('drafts.'.length) : field;
   return key === 'dir' || key === 'maxEntries' || key === 'retentionDays' ? key : null;
 }
@@ -199,9 +228,11 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   const [stats, setStats] = useState({ line: 1, col: 1, size: 0 });
   const [openDialog, setOpenDialog] = useState(false);
   const [openInput, setOpenInput] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [confirmClose, setConfirmClose] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   /* Drafts 配置（config.yaml，非外观偏好）：本地草稿、加载态与保存错误都在设置窗内闭环 */
   const [draftsForm, setDraftsForm] = useState<DraftsForm>(EMPTY_DRAFTS_FORM);
   const [draftsState, setDraftsState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -210,6 +241,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   const [draftsFieldErrors, setDraftsFieldErrors] = useState<Partial<Record<DraftsField, string>>>({});
   const [draftsSaveError, setDraftsSaveError] = useState('');
   const [draftsRestartFields, setDraftsRestartFields] = useState<string[]>([]);
+  const [exportPandocPath, setExportPandocPath] = useState('');
+  const [exportTimeoutMs, setExportTimeoutMs] = useState('');
   const [draftError, setDraftError] = useState(false);
   const [restored, setRestored] = useState<RestoredInfo | null>(null);
   const [recoverOpen, setRecoverOpen] = useState(false);
@@ -800,6 +833,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           maxEntries: String(d.maxEntries),
           retentionDays: String(d.retentionDays),
         });
+        setExportPandocPath(r.config.export?.pandocPath ?? '');
+        setExportTimeoutMs(String(r.config.export?.timeoutMs ?? 120000));
         setDraftsState('ready');
       } catch (e) {
         if (cancelled) return;
@@ -829,6 +864,18 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
     setDraftsRestartFields([]);
   };
 
+  const updateExportTimeout = (value: string) => {
+    setExportTimeoutMs(value);
+    setDraftsFieldErrors((prev) => {
+      if (!prev.exportTimeoutMs) return prev;
+      const next = { ...prev };
+      delete next.exportTimeoutMs;
+      return next;
+    });
+    setDraftsSaveError('');
+    setDraftsRestartFields([]);
+  };
+
   const submitSettings = async () => {
     if (draftsSaving || draftsState === 'loading' || draftsState === 'idle') return;
     if (draftsState === 'error') {
@@ -842,17 +889,20 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
     }
     const maxEntries = parseIntInRange(draftsForm.maxEntries, 1, 500);
     const retentionDays = parseIntInRange(draftsForm.retentionDays, 1, 3650);
+    const exportTimeout = parseIntInRange(exportTimeoutMs, 5000, 600000);
     const errors: Partial<Record<DraftsField, string>> = {};
     if (maxEntries === null) errors.maxEntries = 'Enter A Whole Number From 1 To 500';
     if (retentionDays === null) errors.retentionDays = 'Enter A Whole Number From 1 To 3650';
+    if (exportTimeout === null) errors.exportTimeoutMs = 'Enter A Whole Number From 5000 To 600000';
     setDraftsFieldErrors(errors);
     setDraftsSaveError('');
-    if (maxEntries === null || retentionDays === null) return;
+    if (maxEntries === null || retentionDays === null || exportTimeout === null) return;
     setDraftsSaving(true);
     setDraftsRestartFields([]);
     try {
       const r = await saveAppConfig('editor', {
         drafts: { dir: draftsForm.dir.trim(), maxEntries, retentionDays },
+        export: { pandocPath: exportPandocPath.trim(), timeoutMs: exportTimeout },
       });
       const d = r.config.drafts;
       setDraftsForm({
@@ -860,6 +910,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
         maxEntries: String(d.maxEntries),
         retentionDays: String(d.retentionDays),
       });
+      setExportPandocPath(r.config.export?.pandocPath ?? '');
+      setExportTimeoutMs(String(r.config.export?.timeoutMs ?? 120000));
       if (r.restartRequired && r.restartFields.length > 0) {
         setDraftsRestartFields(r.restartFields);
         return;
@@ -939,6 +991,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
             },
           },
           { id: 'ed-m-save', title: 'Save', keyboardShortcut: '⌘S', onClickFunc: () => void saveRef.current() },
+          { id: 'ed-m-export', title: 'Export…', keyboardShortcut: '⇧⌘E', onClickFunc: () => setExportOpen(true) },
           { id: 'spacer' },
           { id: 'ed-m-restore', title: 'Restore Draft…', onClickFunc: openRecovery },
           { id: 'spacer' },
@@ -1272,30 +1325,40 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
               doOpen();
             }}
           >
-            <ClassicyInput
-              id="ed-open-path"
-              labelTitle="File Path"
-              labelSize="small"
-              labelPosition="above"
-              placeholder="/etc/nginx/nginx.conf"
-              prefillValue={openInput}
-              onChangeFunc={(e) => setOpenInput(e.target.value)}
-            />
+            <div className="pt-editor-path-field">
+              <span className="pt-editor-path-label">File Path</span>
+              <div className="pt-editor-path-row">
+                <ClassicyInput
+                  id="ed-open-path"
+                  className="pt-editor-path-input"
+                  placeholder="/etc/nginx/nginx.conf"
+                  prefillValue={openInput}
+                  onChangeFunc={(e) => setOpenInput(e.target.value)}
+                />
+                <ClassicyButton buttonSize="small" buttonType="button" onClickFunc={() => setPickerOpen(true)}>
+                  Browse…
+                </ClassicyButton>
+              </div>
+            </div>
             {recent.length > 0 && (
-              <ClassicyListBox
-                id="ed-open-recent"
-                label="Recent Files"
-                labelSize="small"
-                options={recent.map((r) => ({ value: r, label: r }))}
-                visibleRows={5}
-                onChangeFunc={(vals) => {
-                  if (vals[0]) setOpenInput(vals[0]);
-                }}
-                onActivateFunc={(p) => {
-                  setOpenInput(p);
-                  void loadFile(p);
-                }}
-              />
+              <div className="pt-editor-recent-field">
+                <label className="pt-editor-path-label" htmlFor="ed-open-recent">
+                  Recent Files
+                </label>
+                <ClassicyListBox
+                  id="ed-open-recent"
+                  className="pt-editor-recent"
+                  options={recent.map((r) => ({ value: r, label: recentLabel(r) }))}
+                  visibleRows={8}
+                  onChangeFunc={(vals) => {
+                    if (vals[0]) setOpenInput(vals[0]);
+                  }}
+                  onActivateFunc={(p) => {
+                    setOpenInput(p);
+                    void loadFile(p);
+                  }}
+                />
+              </div>
             )}
             <ClassicyFormButtonRow>
               <ClassicyButton onClickFunc={() => setOpenDialog(false)}>Cancel</ClassicyButton>
@@ -1485,6 +1548,37 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
                 />
               </ClassicyControlGroupFormRow>
             </ClassicyControlGroup>
+            <ClassicyControlGroup label="Export (Pandoc)" layout="form">
+              <ClassicyInput
+                id="ed-set-pandoc-path"
+                labelTitle="Pandoc Path"
+                labelPosition="left"
+                labelSize="small"
+                placeholder="pandoc"
+                prefillValue={exportPandocPath}
+                disabled={draftsDisabled}
+                onChangeFunc={(e) => setExportPandocPath(e.target.value)}
+              />
+              <ClassicyControlGroupFormRow>
+                <SettingsHint>Empty = pandoc on PATH · Used by File &gt; Export…</SettingsHint>
+              </ClassicyControlGroupFormRow>
+              <ClassicyInput
+                id="ed-set-export-timeout"
+                labelTitle="Export Timeout (ms)"
+                labelPosition="left"
+                labelSize="small"
+                prefillValue={exportTimeoutMs}
+                disabled={draftsDisabled}
+                onChangeFunc={(e) => updateExportTimeout(e.target.value)}
+              />
+              <ClassicyControlGroupFormRow>
+                {draftsFieldErrors.exportTimeoutMs ? (
+                  <SettingsError>{draftsFieldErrors.exportTimeoutMs}</SettingsError>
+                ) : (
+                  <SettingsHint>5000–600000 ms · Default 120000 · Takes Effect Immediately</SettingsHint>
+                )}
+              </ClassicyControlGroupFormRow>
+            </ClassicyControlGroup>
             <ClassicyControlGroup label="Drafts" layout="form">
               {draftsState === 'loading' && (
                 <ClassicyControlGroupFormRow>
@@ -1574,6 +1668,41 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
             </ClassicyFormButtonRow>
           </ClassicyForm>
         </ClassicyWindow>
+      )}
+
+      {exportOpen && (
+        <EditorExportDialog
+          sourcePath={path}
+          content={content}
+          isMarkdown={isMd}
+          onClose={() => setExportOpen(false)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onLogout={handleLogout}
+        />
+      )}
+
+      {/* 文件选择器（与 Converter / Shortcuts 共用）：浏览 /api/fs 白名单目录 */}
+      {pickerOpen && (
+        <FsPickerDialog
+          id="ed-file-picker"
+          appId={EDITOR_APP_ID}
+          title="Open File"
+          icon={EDITOR_ICON}
+          initialPath={openInput.trim() ? parentDir(openInput.trim()) : path ? parentDir(path) : ''}
+          meta={(entry) => (entry.type === 'dir' ? 'Folder' : fmtBytes(entry.size))}
+          emptyText="This folder has no files."
+          hint={(selected) =>
+            selected
+              ? `Selected: ${selected.name}`
+              : 'Select a file to open. Double-click a folder to open it.'
+          }
+          onChoose={(entry) => {
+            setPickerOpen(false);
+            setOpenDialog(false);
+            void loadFile(entry.path);
+          }}
+          onClose={() => setPickerOpen(false)}
+        />
       )}
 
       {aboutWindow}

@@ -1,14 +1,32 @@
 // 像素字形组件：文件图标 / 菜单勾选 / 工具栏单色字形 / 展开三角
 import type { ReactNode } from 'react';
 import type { FsEntry } from '../../../api';
-import { extOf } from '../lib';
+import { extOf, kindFor } from '../lib';
+import type { FileKind } from '../lib';
 import backIcon from '../../../assets/icons/fm-back.svg?no-inline';
 import upIcon from '../../../assets/icons/fm-up.svg?no-inline';
 import sidebarIcon from '../../../assets/icons/fm-sidebar.svg?no-inline';
 import refreshIcon from '../../../assets/icons/fm-refresh.svg?no-inline';
 import viewListIcon from '../../../assets/icons/fm-viewlist.svg?no-inline';
 import hiddenIcon from '../../../assets/icons/fm-hidden.svg?no-inline';
-/** icon() 像素画：目录/文档/扩展名细分，原样路径与颜色 */
+
+/** 扩展名小标底色：按文件种类区分代码 / Office 与文档 / 可执行文件等 */
+const KIND_BADGE_COLOR: Record<FileKind, string> = {
+  folder: '#333399',
+  image: '#1f9e33',
+  text: '#cc6633',
+  markdown: '#cc6633',
+  document: '#cc6633',
+  script: '#6666cc',
+  audio: '#9933aa',
+  video: '#b83a6a',
+  application: '#b03030',
+  archive: '#996633',
+  font: '#555555',
+  other: '#777777',
+};
+
+/** icon() 像素画：目录/文档/扩展名细分，原样路径与颜色；文件图标右下角叠加扩展名小标 */
 export function DemoIcon({ entry, size = 32 }: { entry?: FsEntry | null; size?: number }) {
   let inner: ReactNode;
   if (!entry || entry.type === 'dir') {
@@ -22,6 +40,11 @@ export function DemoIcon({ entry, size = 32 }: { entry?: FsEntry | null; size?: 
     );
   } else {
     const ext = extOf(entry.name);
+    const kind = kindFor(entry);
+    const extLabel = ext.toUpperCase().slice(0, 4);
+    // 小标按字符数自适应：2 字内 9px、3 字 8px、4 字 7px，保证 32px 图标下目视可读
+    const badgeFont = extLabel.length <= 2 ? 9 : extLabel.length === 3 ? 8 : 7;
+    const badgeW = extLabel ? (extLabel.length <= 2 ? 13 : extLabel.length === 3 ? 17 : 19) : 0;
     const glyph =
       ext === 'txt' || ext === 'md' ? (
         <path fill="#777777" d="M9 10h14v1H9zM9 13h14v1H9zM9 16h14v1H9zM9 19h10v1H9z" />
@@ -42,6 +65,22 @@ export function DemoIcon({ entry, size = 32 }: { entry?: FsEntry | null; size?: 
         <path fill="#ffffff" d="M7 4h14l5 5v19H7z" />
         <path fill="#000000" d="M7 3h15v1H7zM6 4h1v24H6zM21 4h1v5h-1zM22 8h5v1h-5zM26 9h1v19h-1zM7 27h20v1H7z" />
         {glyph}
+        {extLabel && (
+          <g>
+            <rect x={26 - badgeW} y={17} width={badgeW} height={9} fill={KIND_BADGE_COLOR[kind]} />
+            <text
+              x={26 - badgeW / 2}
+              y={21.5 + badgeFont * 0.35}
+              textAnchor="middle"
+              fontSize={badgeFont}
+              fontWeight="bold"
+              fontFamily="Geneva, 'Segoe UI', 'Helvetica Neue', Verdana, Arial, sans-serif"
+              fill="#ffffff"
+            >
+              {extLabel}
+            </text>
+          </g>
+        )}
       </>
     );
   }
