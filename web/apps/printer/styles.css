@@ -21,7 +21,6 @@
   --ptp-info: var(--color-theme-05);
   --ptp-highlight: var(--color-highlight);
   --ptp-secondary: calc(var(--ui-font-size) - 1px);
-  --ptp-tertiary: calc(var(--ui-font-size) - 2px);
 }
 
 .pt-printer {
@@ -391,101 +390,18 @@
 .ptp-status-text.bad { color: var(--ptp-bad); }
 .ptp-status-text.idle { color: var(--ptp-muted); }
 
-.ptp-detail {
-  display: block;
-  font-size: var(--ptp-tertiary);
-  line-height: 14px;
-  color: var(--ptp-muted);
-  overflow-wrap: anywhere;
-}
-
-/* ---------- 作业生命周期：Queued → Printing → Done + 提交时间/已耗时 ---------- */
-.ptp-lifecycle {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  margin: 2px 0 1px;
-}
-
-.ptp-life-steps {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.ptp-life-seg { display: contents; }
-
-.ptp-life-step {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-  font-size: var(--ptp-secondary);
-  line-height: 14px;
-  color: var(--ptp-muted);
-}
-
-.ptp-life-dot {
-  flex: none;
-  display: inline-block;
-  box-sizing: border-box;
-  width: 8px;
-  height: 8px;
-  border: 1px solid var(--ptp-muted);
-  background: var(--ptp-paper);
-}
-
-.ptp-life-step.done .ptp-life-dot {
-  border-color: var(--ptp-ok);
-  background: var(--ptp-ok);
-}
-
-.ptp-life-step.done .ptp-life-label { color: var(--ptp-ok); }
-
-.ptp-life-step.active .ptp-life-dot {
-  border-color: var(--ptp-info);
-  background: var(--ptp-info);
-  animation: ptp-life-pulse 1.2s steps(2) infinite;
-}
-
-.ptp-life-step.active .ptp-life-label {
-  color: var(--ptp-info);
-  font-weight: 700;
-}
-
-.ptp-life-link {
-  flex: 1 1 auto;
-  min-width: 8px;
-  height: 0;
-  margin: 0 4px;
-  border-top: 1px solid var(--ptp-edge);
-}
-
-.ptp-life-link.done { border-top-color: var(--ptp-ok); }
-
-@keyframes ptp-life-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-}
-
-.ptp-life-time {
-  font-size: var(--ptp-secondary);
-  line-height: 15px;
-  color: var(--ptp-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .ptp-card-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
   margin-top: 4px;
   padding-top: 6px;
   border-top: 1px solid var(--ptp-edge);
+}
+
+.ptp-card-actions .ptp-btn {
+  flex: 1 1 auto;
 }
 
 .ptp-feedback {

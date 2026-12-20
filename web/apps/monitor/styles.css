@@ -362,7 +362,7 @@
   outline: 2px solid var(--color-outline, var(--color-theme-04));
   outline-offset: 1px;
 }
-.wd-mon-ui .wd-mon-proc-list { height: 244px; overflow-y: scroll; overflow-x: hidden; }
+.wd-mon-ui .wd-mon-proc-list { height: calc(100% - 60px); overflow-y: scroll; overflow-x: hidden; }
 .wd-mon-ui .wd-mon-store-list { overflow-x: auto; overflow-y: hidden; }
 .wd-mon-ui .wd-mon-proc-list .wd-mon-tbl td,
 .wd-mon-ui .wd-mon-store-list .wd-mon-tbl td { height: 19px; }

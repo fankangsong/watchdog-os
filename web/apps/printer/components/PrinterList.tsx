@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import type { PrinterInfo, PrinterJob, PrinterState } from '../../../api';
 import {
   deleteKey,
@@ -115,67 +114,6 @@ interface WorkStatus {
   kind: WorkKind;
   tone: WorkTone;
   text: string;
-  details: string[];
-  job: PrinterJob | null;
-}
-
-const LIFE_STEPS = ['Queued', 'Printing', 'Done'] as const;
-
-function clockOf(ms: number): string {
-  return new Date(ms).toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
-function durationOf(ms: number): string {
-  const totalSec = Math.max(0, Math.floor(ms / 1000));
-  if (totalSec < 60) return `${totalSec}s`;
-  const min = Math.floor(totalSec / 60);
-  const sec = totalSec % 60;
-  if (min < 60) return `${min}m ${String(sec).padStart(2, '0')}s`;
-  const hr = Math.floor(min / 60);
-  return `${hr}h ${String(min % 60).padStart(2, '0')}m`;
-}
-
-/** 作业生命周期：Queued → Printing → Done 阶段条 + 提交时间与已耗时（每秒刷新） */
-function JobLifecycle({ job }: { job: PrinterJob }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  const stage = job.state === 'processing' || job.state === 'processing-stopped' ? 1 : 0;
-  const hasCreated = job.createdMs > 0;
-  const elapsed = hasCreated ? Math.max(0, now - job.createdMs) : 0;
-  return (
-    <div className="ptp-lifecycle">
-      <div className="ptp-life-steps">
-        {LIFE_STEPS.map((label, i) => (
-          <span key={label} className="ptp-life-seg">
-            <span
-              className={`ptp-life-step${i < stage ? ' done' : i === stage ? ' active' : ''}`}
-            >
-              <i className="ptp-life-dot" aria-hidden="true" />
-              <span className="ptp-life-label">{label}</span>
-            </span>
-            {i < LIFE_STEPS.length - 1 && (
-              <span
-                className={`ptp-life-link${i < stage ? ' done' : ''}`}
-                aria-hidden="true"
-              />
-            )}
-          </span>
-        ))}
-      </div>
-      {hasCreated && (
-        <span className="ptp-life-time">
-          Submitted {clockOf(job.createdMs)} · Elapsed {durationOf(elapsed)}
-        </span>
-      )}
-    </div>
-  );
 }
 
 /**
@@ -196,42 +134,33 @@ function workStatus(p: PrinterInfo, jobs: PrinterJob[], submitted = false): Work
     else if (!text && ready.state === 'paused') {
       text = p.state === 'stopped' ? 'Printer stopped' : !p.accepting ? 'Rejecting new jobs' : 'Paused';
     }
-    return { kind: 'error', tone: 'bad', text: text || 'Printer error', details: [], job: null };
+    return { kind: 'error', tone: 'bad', text: text || 'Printer error' };
   }
 
   const job = jobs.find((j) => j.state === 'processing') || jobs[0] || null;
   if (job) {
-    // 主状态文本用枚举短词，避免长作业名撑满卡片；细节交给生命周期/Queue 展示
+    // 主状态文本用枚举短词，避免长作业名撑满卡片；详情在 Queue 中查看
     let text: string;
     if (job.state === 'pending') text = 'Queued';
     else if (job.state === 'pending-held') text = 'Held';
     else if (job.state === 'processing-stopped') text = 'Stopped';
     else text = 'Printing';
-    const details: string[] = [];
-    if (p.queuedJobCount > 0) details.push(`Queue ${p.queuedJobCount}`);
-    return { kind: 'printing', tone: 'info', text, details, job };
+    return { kind: 'printing', tone: 'info', text };
   }
 
   if (submitted) {
-    return { kind: 'printing', tone: 'info', text: 'Submitted', details: [], job: null };
+    return { kind: 'printing', tone: 'info', text: 'Submitted' };
   }
 
   if (p.state === 'processing') {
-    const details = p.queuedJobCount > 0 ? [`Queue ${p.queuedJobCount}`] : [];
-    return { kind: 'printing', tone: 'info', text: 'Printing', details, job: null };
+    return { kind: 'printing', tone: 'info', text: 'Printing' };
   }
 
   if (ready.state === 'ready') {
-    return { kind: 'ready', tone: 'ok', text: 'Ready', details: [], job: null };
+    return { kind: 'ready', tone: 'ok', text: 'Ready' };
   }
 
-  return {
-    kind: 'unknown',
-    tone: 'idle',
-    text: 'Unknown',
-    details: detail ? [detail] : [],
-    job: null,
-  };
+  return { kind: 'unknown', tone: 'idle', text: 'Unknown' };
 }
 
 /** 顶部工具栏：总数 / 链路 / 异常汇总 + 立即刷新 */
@@ -356,12 +285,6 @@ export function PrinterList({
                 <PrinterWorkIcon kind={work.kind} />
                 <div className="ptp-status-body">
                   <span className={`ptp-status-text ${work.tone}`}>{work.text}</span>
-                  {work.job && <JobLifecycle job={work.job} />}
-                  {work.details.map((d, i) => (
-                    <span className="ptp-detail" key={`${d}-${i}`}>
-                      {d}
-                    </span>
-                  ))}
                 </div>
               </div>
             </div>
