@@ -3,7 +3,7 @@
 // 全部偏好（主题/字号/字体/换行/预览）持久化到服务端 ~/.watchdog-os/data.json 的 editor 键，
 // localStorage 仅作首屏兜底与升级迁移；编辑中的未保存内容自动缓存为草稿（/api/drafts），
 // 意外退出后可从 File > Restore Draft… 或启动时的恢复对话框取回；支持从文件管理器联动打开（editorBridge）。
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import './styles.css';
 import type { EditorView } from '@codemirror/view';
 import { findNext as cmFindNext, redoAt, replaceAll, replaceNext, setQuery, undoAt } from '../../utils/cmActions';
@@ -12,6 +12,7 @@ import {
   ClassicyApp,
   ClassicyButton,
   ClassicyCheckbox,
+  ClassicyComboBox,
   ClassicyControlGroup,
   ClassicyControlGroupFormRow,
   ClassicyFileSystemEntryFileType,
@@ -47,7 +48,14 @@ import type { DraftEntry, EditorServerPrefs } from '../../api';
 import { SettingsError, SettingsHint, SettingsRestartNotice, parseIntInRange } from '../../ui/SettingsCommon';
 import { langKeyForPath } from '../../utils/codeLang';
 import type { EditorThemeId } from '../../common/stores/editorThemes';
-import { EDITOR_FONTS, EDITOR_THEMES } from '../../common/stores/editorThemes';
+import {
+  EDITOR_FALLBACK_FONT_FAMILIES,
+  EDITOR_THEMES,
+  editorFontStack,
+  pickEditorFont,
+} from '../../common/stores/editorThemes';
+import { CJK_MONO_FALLBACK } from '../../utils/fontStacks';
+import { listSystemFontFamilies } from '../../utils/systemFonts';
 import {
   mergeServerPrefs,
   prefsNeedPush,
@@ -233,6 +241,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   const [confirmClose, setConfirmClose] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [systemFonts, setSystemFonts] = useState<string[]>(EDITOR_FALLBACK_FONT_FAMILIES);
   /* Drafts 配置（config.yaml，非外观偏好）：本地草稿、加载态与保存错误都在设置窗内闭环 */
   const [draftsForm, setDraftsForm] = useState<DraftsForm>(EMPTY_DRAFTS_FORM);
   const [draftsState, setDraftsState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -808,6 +817,20 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
     };
   }, [prefs, prefsHydrated, handleLogout]);
 
+  /* ---------- 系统字体（Editor Settings 的 Font 下拉） ---------- */
+
+  // 设置窗打开时枚举当前系统字体；Local Font Access 不可用或被拒时保留内置兜底清单。
+  useEffect(() => {
+    if (!settingsOpen) return;
+    let cancelled = false;
+    void listSystemFontFamilies(EDITOR_FALLBACK_FONT_FAMILIES).then(({ families }) => {
+      if (!cancelled) setSystemFonts(families);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [settingsOpen]);
+
   /* ---------- Drafts 配置（config.yaml 的 apps.editor.drafts） ---------- */
 
   // 设置窗每次打开都从服务端取最新值；关闭后丢弃未保存草稿。
@@ -969,6 +992,13 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   }, [loadFile, openInput]);
 
   const isMd = isMdPath(path);
+  const fontOptions = useMemo(() => {
+    const families = systemFonts.includes(prefs.fontFamily) ? systemFonts : [prefs.fontFamily, ...systemFonts];
+    return families.map((value) => ({ value, label: value }));
+  }, [systemFonts, prefs.fontFamily]);
+  const previewStyle = {
+    '--pt-editor-preview-font': `${editorFontStack(prefs.fontFamily)}, ${CJK_MONO_FALLBACK}`,
+  } as CSSProperties;
 
   const appMenu: ClassicyMenuItem[] = useMemo(
     () => [
@@ -1242,7 +1272,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
             ) : prefs.showPreview ? (
               <ClassicySplitView direction={splitDirection} defaultSizes={[55, 45]} minPaneSize={200} className="wd-editor-body">
                 {editorNode}
-                <div className="wd-editor-preview">
+                <div className="wd-editor-preview" style={previewStyle}>
                   <ClassicyScrollArea className="wd-editor-preview-scroll">
                     {isMd ? (
                       <Suspense fallback={lazyFallback}>
@@ -1517,15 +1547,16 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
                 disabled={draftsSaving}
                 onChangeFunc={(e) => updatePrefs({ fontSize: parseInt(e.target.value, 10) })}
               />
-              <ClassicyPopUpMenu
+              <ClassicyComboBox
                 id="ed-set-font"
                 label="Font"
                 labelPosition="left"
                 labelSize="small"
-                options={EDITOR_FONTS.map((f) => ({ value: f.value, label: f.label }))}
-                selected={prefs.fontFamily}
+                options={fontOptions}
+                prefillValue={prefs.fontFamily}
+                filter="contains"
                 disabled={draftsSaving}
-                onChangeFunc={(e) => updatePrefs({ fontFamily: e.target.value })}
+                onSelectFunc={(value) => updatePrefs({ fontFamily: pickEditorFont(value) })}
               />
               <ClassicyControlGroupFormRow>
                 <ClassicyCheckbox

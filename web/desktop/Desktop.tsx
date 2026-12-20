@@ -18,6 +18,7 @@ import { EditorApp } from '../apps/editor';
 import { PrinterApp } from '../apps/printer';
 import { ChatApp } from '../apps/chat';
 import { ConverterApp } from '../apps/converter';
+import { CameraApp } from '../apps/camera';
 import { LedgerApp } from '../apps/ledger';
 import { TerminalApp } from '../apps/terminal';
 import { ShortcutsApp } from '../apps/shortcuts';
@@ -133,7 +134,7 @@ function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
   return null;
 }
 
-// 桌面：系统监控 / Finder（文件管理器）/ 文本编辑器 / 打印机 / 聊天 / HEIC 转换器 / 财务账本 / 终端 / 快捷指令 / 图标库
+// 桌面：系统监控 / Finder（文件管理器）/ 文本编辑器 / 打印机 / 聊天 / HEIC 转换器 / 相机 / 财务账本 / 终端 / 快捷指令 / 图标库
 // （Layout 与 PixArt 为 dev-only 应用，仅 pnpm dev 挂载，见上方 DevLayoutApp / DevPixArtApp）
 export function Desktop({ onLogout }: { onLogout: () => void }) {
   return (
@@ -154,6 +155,7 @@ export function Desktop({ onLogout }: { onLogout: () => void }) {
         <PrinterApp onLogout={onLogout} />
         <ChatApp onLogout={onLogout} />
         <ConverterApp onLogout={onLogout} />
+        <CameraApp onLogout={onLogout} />
         <LedgerApp onLogout={onLogout} />
         <TerminalApp />
         <ShortcutsApp onLogout={onLogout} />

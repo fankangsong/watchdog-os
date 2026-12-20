@@ -26,6 +26,7 @@ import {
 } from './config';
 import { send } from './lib/http';
 import { stopTerminal, cleanupSync as terminalCleanupSync } from './api/terminal';
+import { stopCameraSync } from './api/camera';
 import { stopArchiveJob, cleanupSync as archiveCleanupSync } from './api/archive';
 import { stopForegroundShortcutsSync } from './lib/shortcutsRunner';
 import { startBackgroundServices } from './runtime';
@@ -107,6 +108,7 @@ function shutdown(): void {
   if (shuttingDown) return;
   shuttingDown = true;
   stopTerminal();
+  stopCameraSync();
   if (stopArchiveJob()) { /* 归档任务已终止 */ }
   stopForegroundShortcutsSync();
   process.exit(0);
@@ -115,6 +117,8 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 process.on('exit', () => {
   terminalCleanupSync();
+  // 摄像头：同步杀 ffmpeg 子进程并清理未收尾的录像临时文件
+  try { stopCameraSync(); } catch { /* 已退出忽略 */ }
   // 归档：同步杀子进程 + 清理 .wdpart-* 半成品（异步来不及）
   try { archiveCleanupSync(); } catch { /* 已退出忽略 */ }
   // 快捷指令：同步杀前台子进程；后台任务按设计继续运行

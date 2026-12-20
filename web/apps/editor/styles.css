@@ -456,8 +456,8 @@
 .wd-editor-preview .wd-md-preview {
   height: auto;
   overflow: visible;
-  /* 文档预览也走 Platinum 的系统字体与 12/1.45 行高，不用文档衬线体 */
-  font-family: var(--ui-font);
+  /* 预览跟随 Editor Settings 选择的字体；未设置时回落系统正文与 12/1.45 行高 */
+  font-family: var(--pt-editor-preview-font, var(--ui-font));
   line-height: 1.45;
 }
 
@@ -465,7 +465,7 @@
 .wd-editor-preview .wd-md-preview h2,
 .wd-editor-preview .wd-md-preview h3,
 .wd-editor-preview .wd-md-preview h4 {
-  font-family: var(--ui-font);
+  font-family: var(--pt-editor-preview-font, var(--ui-font));
   font-weight: bold;
 }
 
@@ -492,6 +492,7 @@
 
 .wd-editor-preview .wd-md-preview code,
 .wd-editor-preview .wd-md-preview pre {
+  font-family: var(--pt-editor-preview-font, var(--mono-font));
   font-size: var(--ui-font-size);
 }
 
@@ -499,7 +500,7 @@
   margin: 0;
   padding: var(--window-padding-size);
   box-sizing: border-box;
-  font-family: var(--mono-font);
+  font-family: var(--pt-editor-preview-font, var(--mono-font));
   font-size: var(--mono-font-size);
   line-height: 1.45;
   color: var(--color-black);

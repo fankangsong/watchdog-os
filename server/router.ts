@@ -27,6 +27,7 @@ import { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOption
 import { getDeepseekUsage, getBigmodelUsage, getUsageStatus } from './api/usage';
 import { fsRoute } from './api/fs';
 import { converterRoute } from './api/converter';
+import { cameraRoute } from './api/camera';
 import { editorExportRoute } from './api/editorExport';
 import { archiveRoute } from './api/archive';
 import { prefsRoute } from './api/prefs';
@@ -361,6 +362,12 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
   if (p === '/api/converter/convert') {
     if (!checkAuth(req)) return unauthorized(req, res);
     return converterRoute(req, res, p, url);
+  }
+
+  /* ---- Camera API（服务端 V4L2 采集：预览流 / 拍照 / 录像 / 相册，统一 JWT 鉴权）---- */
+  if (p === '/api/camera/status' || p.startsWith('/api/camera/')) {
+    if (!checkAuth(req)) return unauthorized(req, res);
+    return cameraRoute(req, res, p, url);
   }
 
   /* ---- Editor 导出 API（Pandoc 转换，统一 JWT 鉴权）---- */

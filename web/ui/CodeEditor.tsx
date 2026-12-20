@@ -45,8 +45,8 @@ import {
 import { dracula } from '@uiw/codemirror-theme-dracula';
 import { githubDark, githubLight } from '@uiw/codemirror-theme-github';
 import { vscodeDark } from '@uiw/codemirror-theme-vscode';
-import { DEFAULT_EDITOR_FONT } from '../common/stores/editorThemes';
-import { withCjkFallback } from '../utils/fontStacks';
+import { DEFAULT_EDITOR_FONT, editorFontStack } from '../common/stores/editorThemes';
+import { CJK_MONO_FALLBACK } from '../utils/fontStacks';
 import { langKeyForPath } from '../utils/codeLang';
 
 export type EditorThemeId = 'dracula' | 'githubDark' | 'githubLight' | 'vscodeDark';
@@ -116,9 +116,9 @@ function themeExtension(id: EditorThemeId): Extension {
 }
 
 function fontExtension(fontSize: number, fontFamily?: string): Extension {
-  /* 选中的字体栈来自白名单（≤64 字符，含 'monospace' 等值），不改动其存储值；
-     仅在渲染时补中文回落，保证中文注释/字符串有字形且跨平台一致。 */
-  const stack = withCjkFallback(fontFamily || DEFAULT_FONT);
+  /* 偏好里存字体族名（旧值可能是整条字体栈），由 editorFontStack 拼上等宽兜底，
+     再追加中文回落，保证中文注释/字符串有字形且跨平台一致。 */
+  const stack = `${editorFontStack(fontFamily || DEFAULT_FONT)}, ${CJK_MONO_FALLBACK}`;
   return EditorView.theme({
     '&': { fontSize: `${fontSize}px`, height: '100%' },
     // 社区主题给 .cm-scroller 写了更高特异性的字体规则，这里多带一级确保所选字体生效

@@ -65,6 +65,25 @@ export interface ConverterConfig {
   timeoutMs: number;
 }
 
+export interface CameraConfig {
+  enabled: boolean;
+  device: string;
+  width: number;
+  height: number;
+  fps: number;
+  quality: number;
+  highQualityPhoto: boolean;
+  photoWidth: number;
+  photoHeight: number;
+  recordAudio: boolean;
+  audioDevice: string;
+  recordMaxSeconds: number;
+  streamIdleMs: number;
+  photoDir: string;
+  videoDir: string;
+  ffmpegPath: string;
+}
+
 export interface PrinterConfig {
   enabled: boolean;
   interval: number;
@@ -136,6 +155,7 @@ export interface AppConfig {
   editorExport: EditorExportConfig;
   archive: ArchiveConfig;
   converter: ConverterConfig;
+  camera: CameraConfig;
   printer: PrinterConfig;
   hermes: HermesConfig;
   usage: UsageConfig;
@@ -182,6 +202,25 @@ export interface RawEditorConfig {
 export interface RawConverterConfig {
   bin: string;
   timeoutMs: number;
+}
+
+export interface RawCameraConfig {
+  enabled: boolean;
+  device: string;
+  width: number;
+  height: number;
+  fps: number;
+  quality: number;
+  highQualityPhoto: boolean;
+  photoWidth: number;
+  photoHeight: number;
+  recordAudio: boolean;
+  audioDevice: string;
+  recordMaxSeconds: number;
+  streamIdleMs: number;
+  photoDir: string;
+  videoDir: string;
+  ffmpegPath: string;
 }
 
 export interface RawPrinterConfig {
@@ -257,6 +296,7 @@ export interface RawAppsConfig {
   files: RawFilesConfig;
   editor: RawEditorConfig;
   converter: RawConverterConfig;
+  camera: RawCameraConfig;
   printer: RawPrinterConfig;
   ledger: RawLedgerConfig;
   terminal: RawTerminalConfig;
@@ -278,7 +318,7 @@ export const CURRENT_SCHEMA_VERSION = 2;
 
 export type AppConfigKey = keyof RawAppsConfig;
 export const APP_CONFIG_KEYS: AppConfigKey[] = [
-  'monitor', 'files', 'editor', 'converter', 'printer', 'ledger', 'terminal', 'shortcuts', 'chat',
+  'monitor', 'files', 'editor', 'converter', 'camera', 'printer', 'ledger', 'terminal', 'shortcuts', 'chat',
 ];
 
 /* ---------- 路径与项目根 ---------- */
@@ -344,6 +384,24 @@ export function defaultRawConfig(): RawConfig {
         export: { pandocPath: '', timeoutMs: 120000 },
       },
       converter: { bin: 'ffmpeg', timeoutMs: 120000 },
+      camera: {
+        enabled: true,
+        device: '',
+        width: 640,
+        height: 480,
+        fps: 15,
+        quality: 5,
+        highQualityPhoto: false,
+        photoWidth: 1600,
+        photoHeight: 1200,
+        recordAudio: true,
+        audioDevice: '',
+        recordMaxSeconds: 300,
+        streamIdleMs: 15000,
+        photoDir: '',
+        videoDir: '',
+        ffmpegPath: '',
+      },
       printer: {
         enabled: true,
         intervalMs: 10000,
@@ -592,7 +650,7 @@ export function normalizeRawConfig(input: unknown): RawConfig {
   if (isPlainObject(input.apps)) {
     warnUnknown(
       input.apps,
-      ['monitor', 'files', 'editor', 'converter', 'printer', 'ledger', 'terminal', 'shortcuts', 'chat'],
+      ['monitor', 'files', 'editor', 'converter', 'camera', 'printer', 'ledger', 'terminal', 'shortcuts', 'chat'],
       'apps.'
     );
     const apps = input.apps;
@@ -643,6 +701,32 @@ export function normalizeRawConfig(input: unknown): RawConfig {
       const d = def.apps.converter;
       d.bin = asString(c.bin, d.bin, 'apps.converter.bin', { max: 1024 });
       d.timeoutMs = asInt(c.timeoutMs, d.timeoutMs, 1000, 600000, 'apps.converter.timeoutMs');
+    }
+    if (isPlainObject(apps.camera)) {
+      const c = apps.camera;
+      warnUnknown(
+        c,
+        ['enabled', 'device', 'width', 'height', 'fps', 'quality', 'highQualityPhoto', 'photoWidth', 'photoHeight',
+          'recordAudio', 'audioDevice', 'recordMaxSeconds', 'streamIdleMs', 'photoDir', 'videoDir', 'ffmpegPath'],
+        'apps.camera.'
+      );
+      const d = def.apps.camera;
+      d.enabled = asBool(c.enabled, d.enabled, 'apps.camera.enabled');
+      d.device = asString(c.device, d.device, 'apps.camera.device', { max: 512 });
+      d.width = asInt(c.width, d.width, 160, 4096, 'apps.camera.width');
+      d.height = asInt(c.height, d.height, 160, 4096, 'apps.camera.height');
+      d.fps = asInt(c.fps, d.fps, 1, 30, 'apps.camera.fps');
+      d.quality = asInt(c.quality, d.quality, 2, 31, 'apps.camera.quality');
+      d.highQualityPhoto = asBool(c.highQualityPhoto, d.highQualityPhoto, 'apps.camera.highQualityPhoto');
+      d.photoWidth = asInt(c.photoWidth, d.photoWidth, 160, 4096, 'apps.camera.photoWidth');
+      d.photoHeight = asInt(c.photoHeight, d.photoHeight, 160, 4096, 'apps.camera.photoHeight');
+      d.recordAudio = asBool(c.recordAudio, d.recordAudio, 'apps.camera.recordAudio');
+      d.audioDevice = asString(c.audioDevice, d.audioDevice, 'apps.camera.audioDevice', { max: 256 });
+      d.recordMaxSeconds = asInt(c.recordMaxSeconds, d.recordMaxSeconds, 5, 3600, 'apps.camera.recordMaxSeconds');
+      d.streamIdleMs = asInt(c.streamIdleMs, d.streamIdleMs, 1000, 300000, 'apps.camera.streamIdleMs');
+      d.photoDir = asString(c.photoDir, d.photoDir, 'apps.camera.photoDir', { max: 1024 });
+      d.videoDir = asString(c.videoDir, d.videoDir, 'apps.camera.videoDir', { max: 1024 });
+      d.ffmpegPath = asString(c.ffmpegPath, d.ffmpegPath, 'apps.camera.ffmpegPath', { max: 1024 });
     }
     if (isPlainObject(apps.printer)) {
       const p = apps.printer;
@@ -908,6 +992,7 @@ function buildCfg(raw: RawConfig): AppConfig {
     editorExport: { ...raw.apps.editor.export },
     archive: { ...raw.apps.files.archive },
     converter: { ...raw.apps.converter },
+    camera: { ...raw.apps.camera },
     printer: {
       enabled: raw.apps.printer.enabled,
       interval: raw.apps.printer.intervalMs,

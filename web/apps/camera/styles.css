@@ -1,0 +1,716 @@
+/* Camera — Platinum 内容区样式
+   窗口壳、菜单栏、按钮/弹出菜单/警告框的外观全部由 Classicy 原生负责；
+   本文件只画窗口内部：取景器、覆盖层、控制条、相册与设置/帮助窗内容。
+   颜色、字体、字号只取 Classicy 主题 token（字面量集中在 .pt-cam 变量声明处）；
+   规则全部限定在 .pt-cam / .pt-cam-set / .pt-cam-help 内，不写 .classicy* 选择器。 */
+
+.pt-cam {
+  --pcm-ink: var(--color-black);
+  --pcm-paper: var(--color-window-document);
+  --pcm-face: var(--color-system-01);
+  --pcm-chrome: var(--color-system-02);
+  --pcm-edge: var(--color-system-03);
+  --pcm-shade: var(--color-system-04);
+  --pcm-muted: var(--color-system-05);
+  --pcm-faint: var(--color-system-06);
+  --pcm-text: var(--color-system-07);
+  --pcm-err: var(--color-error);
+  --pcm-border: var(--color-window-border);
+  --pcm-small: calc(var(--ui-font-size) - 1px);
+  --pcm-tiny: calc(var(--ui-font-size) - 2px);
+  --pcm-mono: var(--mono-font);
+  /* 主题层字面量：仅此处出现色值，规则里一律引用变量 */
+  --pcm-record: #d92b2b;
+  --pcm-overlay: rgba(0, 0, 0, 0.68);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  color: var(--pcm-ink);
+  background: var(--pcm-face);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.45;
+  container-type: inline-size;
+  container-name: pt-cam;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.pt-cam button:focus-visible,
+.pt-cam-settings-form button:focus-visible,
+.pt-cam-settings-form input:focus-visible {
+  outline: 2px solid var(--color-outline, var(--color-theme-04));
+  outline-offset: 1px;
+}
+
+/* ---- 取景舞台：stage 占满剩余高度，frame 为黑底 4:3 画面容器 ---- */
+.pt-cam-stage {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 8px 0;
+  box-sizing: border-box;
+}
+
+.pt-cam-frame {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  background: var(--color-black);
+  border: 1px solid var(--pcm-ink);
+  box-shadow:
+    inset 1px 1px 0 var(--pcm-shade),
+    inset -1px -1px 0 var(--color-white);
+  overflow: hidden;
+}
+
+.pt-cam-view {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--color-black);
+}
+
+/* ---- 覆盖层：加载 / 无设备 / 不支持 / ffmpeg 缺失 ---- */
+.pt-cam-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  box-sizing: border-box;
+  background: var(--color-black);
+  color: var(--color-white);
+  text-align: center;
+}
+.pt-cam-overlay-title {
+  font-weight: bold;
+  font-size: var(--ui-font-size);
+}
+.pt-cam-overlay-text {
+  font-size: var(--pcm-small);
+  max-width: 420px;
+  line-height: 1.5;
+}
+.pt-cam-overlay-hint {
+  font-family: var(--pcm-mono);
+  font-size: var(--pcm-tiny);
+  color: color-mix(in srgb, var(--color-white) 70%, transparent);
+  max-width: 420px;
+}
+
+/* ---- 顶部覆盖信息：REC / 设备 / 连接提示 / 白闪 ---- */
+.pt-cam-rec {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  background: var(--pcm-overlay);
+  color: var(--color-white);
+  font-family: var(--pcm-mono);
+  font-size: var(--pcm-small);
+  line-height: 1.4;
+  border: 1px solid color-mix(in srgb, var(--color-white) 45%, transparent);
+  pointer-events: none;
+}
+.pt-cam-rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pcm-record);
+  animation: pt-cam-pulse 1s steps(2, end) infinite;
+}
+@keyframes pt-cam-pulse {
+  0% { opacity: 1; }
+  100% { opacity: 0.25; }
+}
+
+.pt-cam-device {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  max-width: 60%;
+  padding: 2px 6px;
+  background: var(--pcm-overlay);
+  color: var(--color-white);
+  font-family: var(--pcm-mono);
+  font-size: var(--pcm-tiny);
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.pt-cam-banner {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 2px 8px;
+  background: var(--pcm-overlay);
+  color: var(--color-white);
+  font-family: var(--pcm-mono);
+  font-size: var(--pcm-tiny);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pt-cam-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: var(--color-white);
+  pointer-events: none;
+  animation: pt-cam-flash 140ms ease-out forwards;
+}
+@keyframes pt-cam-flash {
+  0% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+
+/* ---- 底部控制条：缩略图 / 模式切换 / 快门 ---- */
+.pt-cam-controls {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--pcm-chrome);
+  border-top: 1px solid var(--pcm-ink);
+  box-shadow:
+    inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent),
+    inset -1px 0 0 var(--pcm-shade);
+}
+
+.pt-cam-thumb {
+  justify-self: start;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--pcm-paper);
+  color: var(--pcm-text);
+  border: 1px solid var(--pcm-ink);
+  box-shadow:
+    inset 1px 1px 0 var(--color-white),
+    inset -1px -1px 0 var(--pcm-shade);
+  overflow: hidden;
+  cursor: pointer;
+}
+.pt-cam-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pt-cam-thumb:active {
+  transform: translate(1px, 1px);
+  box-shadow: inset 1px 1px 0 var(--pcm-shade);
+}
+
+.pt-cam-modes {
+  justify-self: center;
+  display: inline-flex;
+  border: 1px solid var(--pcm-ink);
+  background: var(--pcm-face);
+  box-shadow: inset 1px 1px 0 var(--pcm-shade);
+}
+.pt-cam-mode {
+  appearance: none;
+  margin: 0;
+  padding: 3px 10px;
+  min-width: 60px;
+  border: 0;
+  background: transparent;
+  color: var(--pcm-text);
+  font-family: var(--ui-font);
+  font-size: var(--pcm-small);
+  line-height: 1.5;
+  cursor: pointer;
+}
+.pt-cam-mode + .pt-cam-mode {
+  border-left: 1px solid var(--pcm-ink);
+}
+.pt-cam-mode-on {
+  background: var(--pcm-ink);
+  color: var(--color-white);
+  box-shadow: none;
+}
+.pt-cam-mode:active {
+  transform: translateY(1px);
+}
+.pt-cam-mode:disabled {
+  color: var(--pcm-faint);
+  cursor: default;
+  transform: none;
+}
+
+/* 快门：白色圆钮（照片）/ 红色圆钮（录像）/ 红色方块（录像中） */
+.pt-cam-shutter {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  height: 62px;
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1px solid var(--pcm-ink);
+  background: var(--pcm-paper);
+  box-shadow:
+    inset 1px 1px 0 var(--color-white),
+    inset -1px -1px 0 var(--pcm-shade);
+  cursor: pointer;
+}
+.pt-cam-shutter-core {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 1px solid var(--pcm-ink);
+  background: var(--color-white);
+}
+.pt-cam-shutter-video .pt-cam-shutter-core {
+  background: var(--pcm-record);
+}
+.pt-cam-shutter-rec .pt-cam-shutter-core {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: var(--pcm-record);
+}
+.pt-cam-shutter:active {
+  transform: scale(0.94);
+}
+.pt-cam-shutter:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+
+/* ---- 通用按钮（相册/覆盖层/详情） ---- */
+.pt-cam-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: 1px solid var(--pcm-ink);
+  background: var(--pcm-face);
+  color: var(--pcm-ink);
+  font-family: var(--ui-font);
+  font-size: var(--pcm-small);
+  line-height: 1.5;
+  box-shadow:
+    inset 1px 1px 0 var(--color-white),
+    inset -1px -1px 0 var(--pcm-shade);
+  cursor: pointer;
+}
+.pt-cam-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: inset 1px 1px 0 var(--pcm-shade);
+}
+.pt-cam-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  transform: none;
+}
+
+.pt-cam-icon-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--pcm-ink);
+  background: var(--pcm-face);
+  color: var(--pcm-ink);
+  box-shadow:
+    inset 1px 1px 0 var(--color-white),
+    inset -1px -1px 0 var(--pcm-shade);
+  cursor: pointer;
+}
+.pt-cam-icon-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: inset 1px 1px 0 var(--pcm-shade);
+}
+
+/* ---- 相册覆盖层（窗口内全屏） ---- */
+.pt-cam-album {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--pcm-face);
+}
+.pt-cam-album-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--pcm-chrome);
+  border-bottom: 1px solid var(--pcm-ink);
+  box-shadow:
+    inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent),
+    inset -1px 0 0 var(--pcm-shade);
+}
+.pt-cam-album-title {
+  font-weight: bold;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pt-cam-album-sp {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pt-cam-album-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+  box-sizing: border-box;
+}
+.pt-cam-album-empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--pcm-muted);
+  font-size: var(--pcm-small);
+}
+
+.pt-cam-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+  align-content: start;
+}
+.pt-cam-cell {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  padding: 0 0 4px;
+  border: 1px solid var(--pcm-ink);
+  background: var(--pcm-paper);
+  color: var(--pcm-ink);
+  box-shadow:
+    inset 1px 1px 0 var(--color-white),
+    inset -1px -1px 0 var(--pcm-shade);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+.pt-cam-cell:active {
+  transform: translate(1px, 1px);
+  box-shadow: inset 1px 1px 0 var(--pcm-shade);
+}
+.pt-cam-cell img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--color-black);
+  border-bottom: 1px solid var(--pcm-ink);
+}
+.pt-cam-cell-video {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: var(--color-black);
+  color: var(--color-white);
+  border-bottom: 1px solid var(--pcm-ink);
+  box-sizing: border-box;
+}
+.pt-cam-cell-name {
+  padding: 3px 5px 0;
+  font-family: var(--pcm-mono);
+  font-size: var(--pcm-tiny);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pt-cam-cell-sub {
+  padding: 0 5px;
+  font-family: var(--pcm-mono);
+  font-size: var(--pcm-tiny);
+  color: var(--pcm-muted);
+}
+
+/* ---- 相册详情（大图 / 视频播放） ---- */
+.pt-cam-detail {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 8px;
+  padding: 8px;
+  box-sizing: border-box;
+}
+.pt-cam-detail-media {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-black);
+  border: 1px solid var(--pcm-ink);
+  overflow: hidden;
+}
+.pt-cam-detail-media img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.pt-cam-player {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  background: var(--color-black);
+}
+.pt-cam-detail-meta {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.pt-cam-detail-name {
+  font-family: var(--pcm-mono);
+  font-size: var(--pcm-small);
+  font-weight: bold;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pt-cam-detail-sub {
+  flex: none;
+  font-family: var(--pcm-mono);
+  font-size: var(--pcm-tiny);
+  color: var(--pcm-muted);
+}
+.pt-cam-detail-actions {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* ---- 设置窗口内容：对齐 Layout Settings（灰底 + groove 分组 + 左标签列 + 三档控件宽） ----
+   窗口 body 背景由 ClassicyWindow backgroundColor="var(--color-system-03)" 提供；
+   这里只画分组容器与说明文字，Classicy 原生输入/复选框/按钮视觉仍由框架负责。 */
+.pt-cam-settings-form {
+  --pt-cam-set-surface: var(--color-system-03);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 12px 10px;
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+}
+.pt-cam-set-state {
+  color: var(--color-system-05);
+  font-size: var(--ui-font-size-small);
+  line-height: normal;
+}
+.pt-cam-set-group {
+  position: relative;
+  margin: 0;
+  padding: 12px 10px 10px;
+  border: 2px groove color-mix(in srgb, var(--color-system-01), var(--color-white) 6%);
+  background: transparent;
+}
+.pt-cam-set-title {
+  position: absolute;
+  top: calc(var(--window-border-size) * -1);
+  left: calc(var(--layout-focus-gap) - var(--group-box-title-pad, 3px));
+  margin: 0;
+  padding: 0 var(--group-box-title-pad, 3px);
+  transform: translateY(-50%);
+  background: var(--pt-cam-set-surface);
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  font-weight: 400;
+  line-height: var(--ui-font-size);
+  white-space: nowrap;
+}
+.pt-cam-set-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.pt-cam-set-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.pt-cam-set-label {
+  flex: 0 0 128px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 20px;
+  min-width: 0;
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  font-weight: 400;
+  line-height: normal;
+  white-space: nowrap;
+}
+.pt-cam-set-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.pt-cam-set-control {
+  flex: none;
+  min-width: 0;
+}
+.pt-cam-set-control-sm {
+  width: 110px;
+}
+.pt-cam-set-control-md {
+  width: 160px;
+}
+.pt-cam-set-control-wide {
+  width: 200px;
+}
+.pt-cam-set-check {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 22px;
+}
+.pt-cam-set-hint {
+  color: var(--color-system-05);
+  font-size: var(--ui-font-size-small);
+  line-height: normal;
+}
+.pt-cam-set-error {
+  color: var(--color-error);
+  font-size: var(--ui-font-size-small);
+  line-height: normal;
+  overflow-wrap: anywhere;
+}
+.pt-cam-set-note {
+  margin: 0;
+  color: var(--color-system-05);
+  font-size: var(--ui-font-size-small);
+  line-height: normal;
+}
+.pt-cam-set-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--button-gap);
+  min-width: 0;
+}
+
+/* ---- 帮助窗口内容（沿用 ConverterHelpWindow：不覆盖背景/字体，继承 ClassicyWindow 默认） ---- */
+.pt-cam-help {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  padding: var(--control-padding) calc(var(--control-padding) * 1.5);
+  line-height: 1.6;
+}
+.pt-cam-help-title {
+  font-weight: bold;
+  margin: var(--control-padding) 0 4px;
+}
+.pt-cam-help-steps,
+.pt-cam-help-notes {
+  margin: 0 0 var(--control-padding);
+  padding-left: calc(var(--control-padding) * 2.5);
+}
+.pt-cam-help-steps li,
+.pt-cam-help-notes li {
+  margin-bottom: 2px;
+}
+.pt-cam-help-kbd {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px var(--control-padding);
+  font-size: var(--ui-font-size-small);
+  color: var(--color-system-05);
+}
+
+/* ---- 窄容器：缩小控制条间距与模式按钮宽度 ---- */
+@container pt-cam (max-width: 460px) {
+  .pt-cam-controls {
+    gap: 6px;
+    padding: 8px;
+  }
+  .pt-cam-mode {
+    min-width: 48px;
+    padding: 3px 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-cam-flash {
+    display: none;
+  }
+  .pt-cam-rec-dot {
+    animation: none;
+  }
+  .pt-cam-thumb:active,
+  .pt-cam-mode:active,
+  .pt-cam-shutter:active,
+  .pt-cam-btn:active,
+  .pt-cam-icon-btn:active,
+  .pt-cam-cell:active {
+    transform: none;
+  }
+}

@@ -1,5 +1,6 @@
 import terminalIcon from '../../assets/icons/terminal.svg?no-inline';
 import { withCjkFallback } from '../../utils/fontStacks';
+import { listSystemFontFamilies as listLocalSystemFontFamilies, sanitizeFontFamily } from '../../utils/systemFonts';
 import type { DeepPartial, TerminalAppConfig } from '../../api';
 
 export const APP_ID = 'srv-terminal.app';
@@ -58,9 +59,7 @@ export const FALLBACK_FONT_FAMILIES: string[] = [
 
 /** 清掉会破坏 CSS font-family 的字符，并卡到服务端字段上限。 */
 export function normalizeFontFamily(raw: unknown): string {
-  if (typeof raw !== 'string') return '';
-  const s = raw.trim().replace(/["'\\;{}<>]/g, '');
-  return s.length > 0 && s.length <= MAX_FONT_FAMILY_LENGTH ? s : '';
+  return sanitizeFontFamily(raw, MAX_FONT_FAMILY_LENGTH);
 }
 
 const BASE_MONO_STACK = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New"';
@@ -74,30 +73,9 @@ export function fontStack(family: string): string {
   return withCjkFallback(name ? `"${name}", ${BASE_MONO_STACK}` : BASE_MONO_STACK);
 }
 
-/** 浏览器本地字体访问 API（当前 lib.dom.d.ts 尚未声明 queryLocalFonts）。 */
-interface LocalFontFace {
-  family: string;
-}
-type LocalFontsWindow = Window & {
-  queryLocalFonts?: () => Promise<LocalFontFace[]>;
-};
-
 /** 从当前系统枚举字体族名；API 缺失或授权被拒时回落常见清单。 */
 export async function listSystemFontFamilies(): Promise<{ families: string[]; fromSystem: boolean }> {
-  const query = typeof window !== 'undefined' ? (window as LocalFontsWindow).queryLocalFonts : undefined;
-  if (typeof query !== 'function') return { families: FALLBACK_FONT_FAMILIES, fromSystem: false };
-  try {
-    const fonts = await query.call(window);
-    const families = new Set<string>();
-    for (const font of fonts) {
-      const name = normalizeFontFamily(font.family);
-      if (name) families.add(name);
-    }
-    if (!families.size) return { families: FALLBACK_FONT_FAMILIES, fromSystem: false };
-    return { families: [...families].sort((a, b) => a.localeCompare(b)), fromSystem: true };
-  } catch {
-    return { families: FALLBACK_FONT_FAMILIES, fromSystem: false };
-  }
+  return listLocalSystemFontFamilies(FALLBACK_FONT_FAMILIES);
 }
 
 export const THEME_OPTIONS: { value: TerminalTheme; label: string }[] = [

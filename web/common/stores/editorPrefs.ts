@@ -4,7 +4,7 @@
  * 单独抽出的原因：这三件事决定了「改了 Word Wrap / Show Preview 下次打开还在不在」，
  * 是纯数据变换，最容易写错也最值得单测（GUI 里只能靠反复刷新页面观察）。
  */
-import { DEFAULT_EDITOR_FONT, DEFAULT_EDITOR_THEME, EDITOR_FONTS, EDITOR_THEMES } from './editorThemes';
+import { DEFAULT_EDITOR_FONT, DEFAULT_EDITOR_THEME, EDITOR_THEMES, pickEditorFont } from './editorThemes';
 import type { EditorThemeId } from './editorThemes';
 import type { EditorServerPrefs } from '../../api';
 
@@ -33,8 +33,9 @@ export function pickTheme(v: unknown): EditorThemeId {
   return EDITOR_THEMES.some((t) => t.id === v) ? (v as EditorThemeId) : DEFAULT_PREFS.theme;
 }
 
+/* 字体族名支持任意系统字体，但仍须通过字符集与长度校验（并兼容历史字体栈值） */
 export function pickFont(v: unknown): string {
-  return EDITOR_FONTS.some((f) => f.value === v) ? (v as string) : DEFAULT_PREFS.fontFamily;
+  return pickEditorFont(v);
 }
 
 export function pickSize(v: unknown): number {

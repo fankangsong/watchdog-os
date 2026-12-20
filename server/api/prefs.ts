@@ -77,7 +77,7 @@ export interface UserPreferences {
 }
 
 /* 各作用域的字段表：只描述「类型 + 长度/范围」，不复制前端的枚举白名单
-   （主题 id 与字体栈来自前端的 EDITOR_THEMES / EDITOR_FONTS，服务端复制一份必然漂移；
+   （主题 id 与字体族名来自前端的 EDITOR_THEMES / editorThemes，服务端复制一份必然漂移；
    未知枚举值由前端读取时回退默认，服务端只保证不写入超长 / 类型错误的数据）。 */
 const PREF_SCHEMAS: Record<PrefScope, PrefSchema> = {
   editor: {

@@ -297,7 +297,7 @@ export const fsSetFavorites = (favorites: string[]) =>
 
 /** Editor 偏好（服务端持久化到 ~/.watchdog-os/data.json，跨浏览器/重部署生效）。
  *  PUT 为部分合并语义：仅传需要变更的字段，未传字段保留服务端原值。
- *  服务端只校验类型与长度，枚举（主题 id / 字体栈）由前端按 EDITOR_THEMES / EDITOR_FONTS 回退。 */
+ *  服务端只校验类型与长度，主题枚举由前端 EDITOR_THEMES 回退，字体族名由 pickEditorFont 校验。 */
 export interface EditorServerPrefs {
   wordWrap?: boolean;
   showPreview?: boolean;
@@ -2083,6 +2083,7 @@ export type ConfigAppKey =
   | 'files'
   | 'editor'
   | 'converter'
+  | 'camera'
   | 'printer'
   | 'ledger'
   | 'terminal'
@@ -2114,6 +2115,25 @@ export interface EditorAppConfig {
 export interface ConverterAppConfig {
   bin: string;
   timeoutMs: number;
+}
+
+export interface CameraAppConfig {
+  enabled: boolean;
+  device: string;
+  width: number;
+  height: number;
+  fps: number;
+  quality: number;
+  highQualityPhoto: boolean;
+  photoWidth: number;
+  photoHeight: number;
+  recordAudio: boolean;
+  audioDevice: string;
+  recordMaxSeconds: number;
+  streamIdleMs: number;
+  photoDir: string;
+  videoDir: string;
+  ffmpegPath: string;
 }
 
 export interface PrinterAppConfig {
@@ -2190,6 +2210,7 @@ export interface AppConfigMap {
   files: FilesAppConfig;
   editor: EditorAppConfig;
   converter: ConverterAppConfig;
+  camera: CameraAppConfig;
   printer: PrinterAppConfig;
   ledger: LedgerAppConfig;
   terminal: TerminalAppConfig;
@@ -2250,4 +2271,120 @@ export function saveAppConfig<K extends ConfigAppKey>(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
   });
+}
+
+/* ======================== Camera（/api/camera/*，Linux 服务端采集） ======================== */
+
+export interface CameraDevice {
+  id: string;
+  path: string;
+  name: string;
+}
+
+export interface CameraFfmpegInfo {
+  available: boolean;
+  bin: string;
+  version: string;
+  error: string;
+}
+
+export interface CameraRecordingInfo {
+  name: string;
+  startedAt: number;
+  maxSeconds: number;
+}
+
+export interface CameraStatus {
+  enabled: boolean;
+  supported: boolean;
+  ffmpeg: CameraFfmpegInfo;
+  devices: CameraDevice[];
+  device: string;
+  state: 'idle' | 'streaming' | 'recording';
+  preview: { width: number; height: number; fps: number; quality: number };
+  audio: { enabled: boolean; available: boolean; device: string };
+  recording: CameraRecordingInfo | null;
+  viewers: number;
+  dirs: { photos: string; videos: string };
+  error: string;
+}
+
+export interface CameraItem {
+  kind: 'photo' | 'video';
+  name: string;
+  size: number;
+  mtime: number;
+  url: string;
+}
+
+export interface CameraPhotoResult {
+  ok: true;
+  item: CameraItem;
+}
+
+export interface CameraRecordStartResult {
+  ok: true;
+  name: string;
+  startedAt: number;
+  maxSeconds: number;
+}
+
+export interface CameraRecordStopResult {
+  ok: true;
+  item: CameraItem | null;
+  durationMs: number;
+}
+
+export class CameraError extends Error {
+  status: number;
+  code: string;
+  constructor(message: string, status: number, code = '') {
+    super(message);
+    this.name = 'CameraError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function cameraRequest<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, init);
+  if (r.status === 401) throw unauthorized();
+  const data = (await r.json().catch(() => null)) as (T & { error?: string; code?: string }) | null;
+  if (!r.ok) throw new CameraError(data?.error || `HTTP ${r.status}`, r.status, data?.code || '');
+  if (!data) throw new CameraError(`HTTP ${r.status}`, r.status, '');
+  return data as T;
+}
+
+export function fetchCameraStatus(refresh = false): Promise<CameraStatus> {
+  return cameraRequest<CameraStatus>(`./api/camera/status${refresh ? '?refresh=1' : ''}`);
+}
+
+export function takeCameraPhoto(): Promise<CameraPhotoResult> {
+  return cameraRequest<CameraPhotoResult>('./api/camera/photo', { method: 'POST' });
+}
+
+export function startCameraRecording(): Promise<CameraRecordStartResult> {
+  return cameraRequest<CameraRecordStartResult>('./api/camera/record/start', { method: 'POST' });
+}
+
+export function stopCameraRecording(): Promise<CameraRecordStopResult> {
+  return cameraRequest<CameraRecordStopResult>('./api/camera/record/stop', { method: 'POST' });
+}
+
+export function fetchCameraAlbum(kind?: 'photo' | 'video'): Promise<{ items: CameraItem[] }> {
+  return cameraRequest<{ items: CameraItem[] }>(`./api/camera/album${kind ? `?kind=${kind}` : ''}`);
+}
+
+export function deleteCameraFile(kind: 'photo' | 'video', name: string): Promise<{ ok: true }> {
+  return cameraRequest<{ ok: true }>(`./api/camera/files/${kind}/${encodeURIComponent(name)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function cameraStreamUrl(nonce?: number): string {
+  return `./api/camera/stream${nonce ? `?t=${nonce}` : ''}`;
+}
+
+export function cameraMediaUrl(kind: 'photo' | 'video', name: string): string {
+  return `./api/camera/files/${kind}/${encodeURIComponent(name)}`;
 }

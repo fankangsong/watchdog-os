@@ -78,6 +78,33 @@ apps:
     bin: ffmpeg
     timeoutMs: 120000
 
+  # 相机（Camera，服务端 V4L2 采集，仅 Linux 服务器可用；Windows 显示不支持）
+  camera:
+    enabled: true
+    # V4L2 采集设备路径；留空 = 自动探测第一个采集节点（如 /dev/video0）
+    device: ""
+    # 预览分辨率、帧率与 MJPEG 质量（q:v 2 最佳 ~ 31 最差）
+    width: 640
+    height: 480
+    fps: 15
+    quality: 5
+    # 高清拍照：开启后每次拍照短暂停预览，按 photoWidth x photoHeight 抓单帧（-q:v 2）
+    highQualityPhoto: false
+    photoWidth: 1600
+    photoHeight: 1200
+    # 录像是否录制麦克风（AAC 96k）；audioDevice 留空 = 自动探测（Linux arecord -l → plughw:C,D）
+    recordAudio: true
+    audioDevice: ""
+    # 单次录像最长秒数（5 ~ 3600），超时自动停止保存
+    recordMaxSeconds: 300
+    # 无观看者后自动释放摄像头的空闲毫秒数（1000 ~ 300000）
+    streamIdleMs: 15000
+    # 照片 / 视频保存目录；留空 = ~/Pictures 与 ~/Videos（服务进程用户的主目录，如 tkp 上为 /root）
+    photoDir: ""
+    videoDir: ""
+    # ffmpeg 可执行文件路径或 PATH 上的命令名；留空 = ffmpeg
+    ffmpegPath: ""
+
   # 打印机（Printer，远程 CUPS / IPP）
   printer:
     enabled: true
