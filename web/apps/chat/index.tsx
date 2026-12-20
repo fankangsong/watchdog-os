@@ -65,23 +65,107 @@ const MarkdownPreview = lazy(() =>
   import('../../ui/MarkdownPreview').then((m) => ({ default: m.MarkdownPreview }))
 );
 
-/** 消息头像：16×16 像素图，用户为人像，Hermes 为应用聊天气泡图标。 */
+/** 16×16 像素画：语义调色板 + 逐行字符画（'.' = 透明）。配色取自应用图标 chat.svg 的品牌色。 */
+type PixelArt = { palette: Record<string, string>; rows: string[] };
+
+/** 用户头像：暖棕发 + 皮肤 + 靛蓝上衣的半身像，光源来自左上。 */
+const USER_AVATAR: PixelArt = {
+  palette: {
+    h: '#6e543c', // 发丝高光
+    H: '#4a3828', // 头发
+    S: '#e8b088', // 皮肤
+    s: '#c89068', // 皮肤阴影
+    E: '#262626', // 眼睛
+    M: '#a05a50', // 嘴
+    b: '#6666cc', // 衣服高光
+    B: '#444488', // 衣服
+    d: '#333366', // 衣服阴影
+  },
+  rows: [
+    '................',
+    '.....hhhhhh.....',
+    '....hHHHHHHH....',
+    '....HHHHHHHH....',
+    '....HSSSSSSH....',
+    '....HSESSESH....',
+    '....HSSSSssH....',
+    '.....SSMMss.....',
+    '......ssss......',
+    '.......ss.......',
+    '....bBBBBBBd....',
+    '...bBBBBBBBBd...',
+    '..bBBBBBBBBBBd..',
+    '.bBBBBBBBBBBBBd.',
+    '.bBBBBBBBBBBBBd.',
+    '.bBBBBBBBBBBBBd.',
+  ],
+};
+
+/** Hermes 头像：靛蓝壳体机器人 + 淡紫屏幕脸（顶部白色玻璃高光）+ 天线与侧耳。 */
+const HERMES_AVATAR: PixelArt = {
+  palette: {
+    O: '#262626', // 描边
+    E: '#262626', // 眼睛
+    C: '#6666cc', // 壳体
+    c: '#ccccff', // 屏幕底 / 天线光点 / 壳体高光
+    F: '#ffffff', // 屏幕顶部高光
+    f: '#aaaadd', // 屏幕底部暗部
+    D: '#444488', // 天线杆 / 侧耳 / 右缘暗部
+    M: '#444488', // 嘴
+  },
+  rows: [
+    '................',
+    '................',
+    '.......cc.......',
+    '.......DD.......',
+    '....OOOOOOOO....',
+    '...OcCCCCCCDO...',
+    '...OCFFFFFFDO...',
+    '.DDOCEEccEEDODD.',
+    '.DDOCEEccEEDODD.',
+    '.DDOCccMMccDODD.',
+    '...OCffffffDO...',
+    '...OcCCCCCCDO...',
+    '...OCCCCCCCDO...',
+    '....OOOOOOOO....',
+    '................',
+    '................',
+  ],
+};
+
+/** 把字符画按颜色聚合为 1px 矩形 path（每色一条），模块级预计算避免每帧重算。 */
+function pixelArtPaths(art: PixelArt): Array<{ fill: string; d: string }> {
+  const byColor = new Map<string, string[]>();
+  art.rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const fill = art.palette[row[x]];
+      if (!fill) continue;
+      const ds = byColor.get(fill) ?? [];
+      ds.push(`M${x} ${y}h1v1h-1z`);
+      byColor.set(fill, ds);
+    }
+  });
+  return Array.from(byColor, ([fill, ds]) => ({ fill, d: ds.join('') }));
+}
+
+const USER_AVATAR_PATHS = pixelArtPaths(USER_AVATAR);
+const HERMES_AVATAR_PATHS = pixelArtPaths(HERMES_AVATAR);
+
+function AvatarPixelSvg({ paths }: { paths: Array<{ fill: string; d: string }> }) {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" shapeRendering="crispEdges" aria-hidden="true">
+      {paths.map((p) => (
+        <path key={p.fill} fill={p.fill} d={p.d} />
+      ))}
+    </svg>
+  );
+}
+
+/** 消息头像：用户为人像半身像素画，Hermes 为品牌色机器人。 */
 function ChatAvatar({ role }: { role: ChatBubble['role'] }) {
   return (
     <div className="wd-chat-avatar" aria-hidden="true">
-      {role === 'user' ? (
-        <svg viewBox="0 0 16 16" width="16" height="16" shapeRendering="crispEdges" aria-hidden="true">
-          <path fill="#333399" d="M6 2h4v1H6zM5 3h6v5H5zM7 8h2v1H7zM4 9h8v1H4zM3 10h10v1H3zM2 11h12v2H2zM1 13h14v2H1z" />
-          <path fill="#6666cc" d="M5 3h1v5H5zM4 9h1v1H4zM3 10h1v1H3z" />
-        </svg>
-      ) : (
-        <svg viewBox="0 0 16 16" width="16" height="16" shapeRendering="crispEdges" aria-hidden="true">
-          <path fill="#262626" d="M1 2h14v8H7l-3 3v-3H1z" />
-          <path fill="#fff" d="M2 3h12v6H6l-2 2V9H2z" />
-          <path fill="#ccf" d="M3 4h10v4H5l-1 1V8H3z" />
-          <path fill="#333399" d="M4 5h8v1H4zM4 6h6v1H4z" />
-        </svg>
-      )}
+      <AvatarPixelSvg paths={role === 'user' ? USER_AVATAR_PATHS : HERMES_AVATAR_PATHS} />
     </div>
   );
 }
@@ -878,9 +962,9 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     // usageVersion 变化触发重算（Map 是 ref，状态不变时不会自动重渲染）
     [currentId, usageVersion]
   );
-  const tokenStats: Array<{ label: string; value?: number; title: string }> = [
-    { label: 'INPUT', value: currentSession?.inputTokens, title: 'Server session — cumulative input tokens' },
-    { label: 'OUTPUT', value: currentSession?.outputTokens, title: 'Server session — cumulative output tokens' }, 
+  const tokenStats: Array<{ label: string; value?: number; title: string; icon?: 'in' | 'out' }> = [
+    { label: 'INPUT', value: currentSession?.inputTokens, title: 'Server session — cumulative input tokens', icon: 'in' },
+    { label: 'OUTPUT', value: currentSession?.outputTokens, title: 'Server session — cumulative output tokens', icon: 'out' },
     { label: 'TOTAL', value: contextTokens, title: 'Latest turn — prompt tokens (current context size)' },
   ];
 
@@ -1216,9 +1300,22 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                 {/* Platinum 状态栏：15px、纯文本、只显示有值的 token 统计。 */}
                 <div className="statusbar" id="chat-status">
                   {tokenStats
-                    .filter((s): s is { label: string; value: number; title: string } => s.value !== undefined)
+                    .filter((s): s is { label: string; value: number; title: string; icon?: 'in' | 'out' } => s.value !== undefined)
                     .map((s) => (
                       <span key={s.label} className="wd-chat-status-stat" title={s.title}>
+                        {s.icon && (
+                          // 12×12 像素图标：in = 箭头落入托盘（输入），out = 箭头升出托盘（输出）
+                          <svg className="wd-chat-status-icon" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
+                            <path
+                              fill="currentColor"
+                              d={
+                                s.icon === 'in'
+                                  ? 'M5 1h2v3H5zM2 4h8v1H2zM3 5h6v1H3zM4 6h4v1H4zM5 7h2v1H5zM1 8h1v2H1zM10 8h1v2h-1zM1 10h10v1H1z'
+                                  : 'M5 1h2v1H5zM4 2h4v1H4zM3 3h6v1H3zM2 4h8v1H2zM5 5h2v5H5zM1 8h1v2H1zM10 8h1v2h-1zM1 10h10v1H1z'
+                              }
+                            />
+                          </svg>
+                        )}
                         <span className="wd-chat-status-label">{s.label}</span>
                         <span className="wd-chat-status-value">{s.value}</span>
                       </span>
@@ -1233,7 +1330,9 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       {state === 'setup' && (
         <ChatOnboardingWindow onConnected={() => void loadStatus()} onLogout={handleLogout} />
       )}
-      {settingsOpen && <ChatSettingsWindow onClose={() => setSettingsOpen(false)} onLogout={handleLogout} />}
+      {settingsOpen && (
+        <ChatSettingsWindow appMenu={appMenu} onClose={() => setSettingsOpen(false)} onLogout={handleLogout} />
+      )}
       {usageOpen && (
         // 用量 Dashboard：条件渲染（挂载自动注册并聚焦）
         <ClassicyWindow

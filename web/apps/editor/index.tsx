@@ -1422,7 +1422,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           collapsable={false}
           resizable={false}
           scrollable={false}
-          initialSize={[440, 580]}
+          initialSize={[440, 0]}
           initialPosition={['center', 'center']}
           onCloseFunc={() => setSettingsOpen(false)}
         >
@@ -1561,8 +1561,15 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
                     : 'Preferences Are Saved To ~/.watchdog-os/data.json In Your Home Folder'}
             </div>
             <ClassicyFormButtonRow>
+              <ClassicyButton
+                buttonType="button"
+                disabled={draftsDoneDisabled}
+                onClickFunc={() => setSettingsOpen(false)}
+              >
+                Cancel
+              </ClassicyButton>
               <ClassicyButton isDefault buttonType="submit" disabled={draftsDoneDisabled}>
-                Done
+                Save
               </ClassicyButton>
             </ClassicyFormButtonRow>
           </ClassicyForm>

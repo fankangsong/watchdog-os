@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { lazy, Suspense, useCallback, useEffect } from 'react';
 import {
   ClassicyAppManagerProvider,
   ClassicyDesktop,
@@ -24,6 +24,15 @@ import { ShortcutsApp } from '../apps/shortcuts';
 import { IconsApp } from '../apps/icons';
 
 const APPLE_MENU_LOGOUT_ID = 'sp-menu-logout';
+
+// 通用布局 / 像素画示例应用仅在 pnpm dev（Vite 开发服务器）挂载；
+// 条件动态 import 让生产构建在替换 import.meta.env.DEV=false 后整段消除，不产出该 chunk。
+const DevLayoutApp = import.meta.env.DEV
+  ? lazy(() => import('../apps/layout').then((mod) => ({ default: mod.LayoutApp })))
+  : null;
+const DevPixArtApp = import.meta.env.DEV
+  ? lazy(() => import('../apps/pixart').then((mod) => ({ default: mod.PixArtApp })))
+  : null;
 
 // 菜单栏左上角的图标由 Platinum 的 system art `appleMenu` 绘制。
 // 用同包 id 重新注册即可覆盖，换成与 PWA/favicon 同源的 WatchDog OS 狗头 LOGO；
@@ -125,6 +134,7 @@ function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
 }
 
 // 桌面：系统监控 / Finder（文件管理器）/ 文本编辑器 / 打印机 / 聊天 / HEIC 转换器 / 财务账本 / 终端 / 快捷指令 / 图标库
+// （Layout 与 PixArt 为 dev-only 应用，仅 pnpm dev 挂载，见上方 DevLayoutApp / DevPixArtApp）
 export function Desktop({ onLogout }: { onLogout: () => void }) {
   return (
     <ClassicyAppManagerProvider
@@ -148,6 +158,16 @@ export function Desktop({ onLogout }: { onLogout: () => void }) {
         <TerminalApp />
         <ShortcutsApp onLogout={onLogout} />
         <IconsApp />
+        {DevLayoutApp && (
+          <Suspense fallback={null}>
+            <DevLayoutApp />
+          </Suspense>
+        )}
+        {DevPixArtApp && (
+          <Suspense fallback={null}>
+            <DevPixArtApp />
+          </Suspense>
+        )}
       </ClassicyDesktop>
       <SystemMenuExtras onLogout={onLogout} />
     </ClassicyAppManagerProvider>

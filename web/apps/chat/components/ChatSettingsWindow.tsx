@@ -3,13 +3,12 @@ import type { ReactNode } from 'react';
 import {
   ClassicyButton,
   ClassicyCheckbox,
-  ClassicyControlGroup,
-  ClassicyControlGroupFormRow,
-  ClassicyControlGroupStack,
   ClassicyForm,
   ClassicyFormButtonRow,
   ClassicyInput,
+  ClassicyTabs,
   ClassicyWindow,
+  type ClassicyMenuItem,
 } from '@classicy/classicy';
 import {
   AppConfigError,
@@ -20,7 +19,6 @@ import {
 } from '../../../api';
 import {
   SettingsError,
-  SettingsHint,
   SettingsRestartNotice,
   parseIntInRange,
 } from '../../../ui/SettingsCommon';
@@ -76,31 +74,87 @@ function draftFromConfig(cfg: ChatAppConfig): ChatDraft {
   };
 }
 
-function ErrorRow({ message }: { message?: string }) {
-  if (!message) return null;
+/** 设置行：左侧标签列 + 三档紧凑控件宽；错误与提示互斥，显示在控件列下方。 */
+function SetRow({
+  htmlFor,
+  label,
+  width,
+  children,
+  hint,
+  error,
+  meta,
+}: {
+  htmlFor: string;
+  label: string;
+  width: 'sm' | 'md' | 'wide';
+  children: ReactNode;
+  hint?: ReactNode;
+  error?: string;
+  meta?: ReactNode;
+}) {
   return (
-    <ClassicyControlGroupFormRow>
-      <SettingsError>{message}</SettingsError>
-    </ClassicyControlGroupFormRow>
+    <div className="pt-chat-set-row">
+      <label className="pt-chat-set-label" htmlFor={htmlFor}>
+        {label}
+      </label>
+      <div className="pt-chat-set-field">
+        <div className={`pt-chat-set-control pt-chat-set-control-${width}`}>{children}</div>
+        {error ? (
+          <div className="pt-chat-set-error" role="alert">
+            {error}
+          </div>
+        ) : hint ? (
+          <div className="pt-chat-set-hint">{hint}</div>
+        ) : null}
+        {meta}
+      </div>
+    </div>
   );
 }
 
-function HintRow({ children }: { children: ReactNode }) {
+/** 密钥行元信息：Clear Stored Key 开关与存储状态提示并排一行。 */
+function SecretMeta({
+  field,
+  stored,
+  clearFlag,
+  disabled,
+  hint,
+  onClear,
+}: {
+  field: SecretField;
+  stored: boolean;
+  clearFlag: boolean;
+  disabled: boolean;
+  hint: string;
+  onClear: (checked: boolean) => void;
+}) {
   return (
-    <ClassicyControlGroupFormRow>
-      <SettingsHint>{children}</SettingsHint>
-    </ClassicyControlGroupFormRow>
+    <div className="pt-chat-set-secret-meta">
+      <ClassicyCheckbox
+        id={`chat-set-${field}-clear`}
+        label="Clear Stored Key"
+        labelSize="small"
+        checked={clearFlag}
+        disabled={disabled || !stored}
+        onClickFunc={onClear}
+      />
+      <span className="pt-chat-set-hint">{hint}</span>
+    </div>
   );
 }
 
 /**
  * Chat Settings 窗口：读写 config.yaml 的 apps.chat（Hermes Proxy 与 Usage Dashboard）。
+ * 参考官方控制面板（Date and Time）范式：灰底窗口、页签切换两个模块页、
+ * 左标签列 + 紧凑控件列，本地草稿 + 显式 Save，Escape 关闭。
  * 密钥字段永远从空开始，留空 + 不勾选 Clear Stored Key 表示保持原值。
  */
 export function ChatSettingsWindow({
+  appMenu,
   onClose,
   onLogout,
 }: {
+  appMenu?: ClassicyMenuItem[];
   onClose: () => void;
   onLogout?: () => void;
 }) {
@@ -127,6 +181,10 @@ export function ChatSettingsWindow({
   const [generalError, setGeneralError] = useState('');
   const [restartFields, setRestartFields] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  // 当前页签（0 = Hermes Proxy，1 = Usage Dashboard）：保存校验失败时自动跳到含错误的页签
+  const [activeTab, setActiveTab] = useState(0);
+  // ClassicyTabs 非受控、defaultTab 仅挂载时生效；程序化跳页签时以递增 nonce 强制重挂载
+  const [tabNonce, setTabNonce] = useState(0);
 
   const loadConfig = useCallback(async () => {
     setStatus('loading');
@@ -220,7 +278,17 @@ export function ChatSettingsWindow({
     setHermesError('');
     setUsageError('');
     setGeneralError('');
-    if (Object.keys(errs).length > 0) return;
+    if (Object.keys(errs).length > 0) {
+      // 当前页签没有错误时跳到第一个含错误的页签，保证错误提示可见
+      const hasHermes = Object.keys(errs).some((k) => k.startsWith('hermes.'));
+      const hasUsage = Object.keys(errs).some((k) => k.startsWith('usage.'));
+      const target = hasHermes ? 0 : hasUsage ? 1 : null;
+      if (target !== null && target !== activeTab) {
+        setActiveTab(target);
+        setTabNonce((n) => n + 1);
+      }
+      return;
+    }
     if (hermesTimeout === null || usageTimeout === null) return;
 
     const hermesPatch: Record<string, unknown> = {
@@ -280,6 +348,7 @@ export function ChatSettingsWindow({
     draft,
     clearFlags,
     secretInputs,
+    activeTab,
     onClose,
     onLogout,
   ]);
@@ -290,20 +359,21 @@ export function ChatSettingsWindow({
       appId={APP_ID}
       title="Chat Settings"
       icon={ICON}
-      scrollable
+      scrollable="whenCapped"
       resizable={false}
       zoomable={false}
       collapsable={false}
       closable
-      initialSize={[520, 620]}
+      backgroundColor="var(--color-system-03)"
+      initialSize={[460, 385]}
       initialPosition={['center', 'center']}
-      minimumSize={[420, 320]}
+      appMenu={appMenu}
       onCloseFunc={onClose}
     >
       {status === 'loading' ? (
         <div className="pt-chat-settings-state">Loading…</div>
       ) : status === 'error' ? (
-        <ClassicyForm layout="dialog" className="pt-chat-settings-form" onSubmitFunc={() => undefined}>
+        <ClassicyForm className="pt-chat-settings-form" onSubmitFunc={() => undefined}>
           <SettingsError>{loadError || 'Could Not Load Chat Settings.'}</SettingsError>
           <ClassicyFormButtonRow>
             <ClassicyButton onClickFunc={() => void loadConfig()}>Retry</ClassicyButton>
@@ -313,248 +383,261 @@ export function ChatSettingsWindow({
           </ClassicyFormButtonRow>
         </ClassicyForm>
       ) : (
-        <ClassicyForm layout="dialog" className="pt-chat-settings-form" onSubmitFunc={handleSave}>
-          <ClassicyControlGroupStack>
-            <ClassicyControlGroup label="Hermes Proxy" layout="form">
-              <ClassicyControlGroupFormRow>
+        <ClassicyForm
+          className="pt-chat-settings-form"
+          onSubmitFunc={handleSave}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') onClose();
+          }}
+        >
+          <ClassicyTabs
+            key={tabNonce}
+            defaultTab={activeTab}
+            onTabChange={setActiveTab}
+            tabs={[
+              {
+                title: 'Hermes Proxy',
+                children: (
+                  <div className="pt-chat-set-body">
+              <div className="pt-chat-set-check">
                 <ClassicyCheckbox
                   id="chat-set-hermes-enabled"
                   label="Enable Chat"
-                  labelSize="small"
                   checked={draft.hermesEnabled}
                   disabled={saving}
                   onClickFunc={(checked) => setField('hermesEnabled', checked)}
                 />
-              </ClassicyControlGroupFormRow>
-              <ClassicyInput
-                id="chat-set-hermes-base-url"
-                labelTitle="Base URL"
-                labelPosition="left"
-                labelSize="small"
-                prefillValue={draft.hermesBaseUrl}
-                placeholder="http://127.0.0.1:8642"
-                disabled={saving}
-                onChangeFunc={(e) => setField('hermesBaseUrl', e.target.value, 'hermes.baseUrl')}
-              />
-              <ErrorRow message={fieldErrors['hermes.baseUrl']} />
-              <ClassicyInput
-                id="chat-set-hermes-api-key"
-                labelTitle="API Key"
-                labelPosition="left"
-                labelSize="small"
-                type="password"
-                analyticsPrivate
-                prefillValue={secretInputs.hermesApiKey}
-                placeholder={isStored('hermesApiKey') ? 'Stored — leave blank to keep' : 'Leave blank'}
-                disabled={saving || clearFlags.hermesApiKey}
-                onChangeFunc={(e) => setSecretInput('hermesApiKey', e.target.value)}
-              />
-              <ErrorRow message={fieldErrors['hermes.apiKey']} />
-              <ClassicyControlGroupFormRow>
-                <div className="pt-chat-settings-secret-meta">
-                  <ClassicyCheckbox
-                    id="chat-set-hermes-api-key-clear"
-                    label="Clear Stored Key"
-                    labelSize="small"
-                    checked={clearFlags.hermesApiKey}
-                    disabled={saving || !isStored('hermesApiKey')}
-                    onClickFunc={(checked) => setClearFlag('hermesApiKey', checked)}
+              </div>
+              <SetRow
+                htmlFor="chat-set-hermes-base-url"
+                label="Base URL"
+                width="wide"
+                error={fieldErrors['hermes.baseUrl']}
+              >
+                <ClassicyInput
+                  id="chat-set-hermes-base-url"
+                  prefillValue={draft.hermesBaseUrl}
+                  placeholder="http://127.0.0.1:8642"
+                  disabled={saving}
+                  onChangeFunc={(e) => setField('hermesBaseUrl', e.target.value, 'hermes.baseUrl')}
+                />
+              </SetRow>
+              <SetRow
+                htmlFor="chat-set-hermes-api-key"
+                label="API Key"
+                width="wide"
+                error={fieldErrors['hermes.apiKey']}
+                meta={
+                  <SecretMeta
+                    field="hermesApiKey"
+                    stored={isStored('hermesApiKey')}
+                    clearFlag={clearFlags.hermesApiKey}
+                    disabled={saving}
+                    hint={secretHint('hermesApiKey')}
+                    onClear={(checked) => setClearFlag('hermesApiKey', checked)}
                   />
-                  <SettingsHint>{secretHint('hermesApiKey')}</SettingsHint>
-                </div>
-              </ClassicyControlGroupFormRow>
-              <ClassicyInput
-                id="chat-set-hermes-api-server-key"
-                labelTitle="Sessions API Key"
-                labelPosition="left"
-                labelSize="small"
-                type="password"
-                analyticsPrivate
-                prefillValue={secretInputs.hermesApiServerKey}
-                placeholder={isStored('hermesApiServerKey') ? 'Stored — leave blank to keep' : 'Leave blank'}
-                disabled={saving || clearFlags.hermesApiServerKey}
-                onChangeFunc={(e) => setSecretInput('hermesApiServerKey', e.target.value)}
-              />
-              <ErrorRow message={fieldErrors['hermes.apiServerKey']} />
-              <ClassicyControlGroupFormRow>
-                <div className="pt-chat-settings-secret-meta">
-                  <ClassicyCheckbox
-                    id="chat-set-hermes-api-server-key-clear"
-                    label="Clear Stored Key"
-                    labelSize="small"
-                    checked={clearFlags.hermesApiServerKey}
-                    disabled={saving || !isStored('hermesApiServerKey')}
-                    onClickFunc={(checked) => setClearFlag('hermesApiServerKey', checked)}
+                }
+              >
+                <ClassicyInput
+                  id="chat-set-hermes-api-key"
+                  type="password"
+                  analyticsPrivate
+                  prefillValue={secretInputs.hermesApiKey}
+                  disabled={saving || clearFlags.hermesApiKey}
+                  onChangeFunc={(e) => setSecretInput('hermesApiKey', e.target.value)}
+                />
+              </SetRow>
+              <SetRow
+                htmlFor="chat-set-hermes-api-server-key"
+                label="Sessions API Key"
+                width="wide"
+                error={fieldErrors['hermes.apiServerKey']}
+                meta={
+                  <SecretMeta
+                    field="hermesApiServerKey"
+                    stored={isStored('hermesApiServerKey')}
+                    clearFlag={clearFlags.hermesApiServerKey}
+                    disabled={saving}
+                    hint={secretHint('hermesApiServerKey')}
+                    onClear={(checked) => setClearFlag('hermesApiServerKey', checked)}
                   />
-                  <SettingsHint>{secretHint('hermesApiServerKey')}</SettingsHint>
-                </div>
-              </ClassicyControlGroupFormRow>
-              <ClassicyInput
-                id="chat-set-hermes-model"
-                labelTitle="Model"
-                labelPosition="left"
-                labelSize="small"
-                prefillValue={draft.hermesModel}
-                placeholder="hermes-agent"
-                disabled={saving}
-                onChangeFunc={(e) => setField('hermesModel', e.target.value, 'hermes.model')}
-              />
-              <ErrorRow message={fieldErrors['hermes.model']} />
-              <ClassicyInput
-                id="chat-set-hermes-timeout"
-                labelTitle="Timeout (ms)"
-                labelPosition="left"
-                labelSize="small"
-                prefillValue={draft.hermesTimeoutMs}
-                placeholder="300000"
-                disabled={saving}
-                onChangeFunc={(e) => setField('hermesTimeoutMs', e.target.value, 'hermes.timeoutMs')}
-              />
-              <ErrorRow message={fieldErrors['hermes.timeoutMs']} />
-              <ClassicyInput
-                id="chat-set-skills-snapshot"
-                labelTitle="Skills Snapshot"
-                labelPosition="left"
-                labelSize="small"
-                prefillValue={draft.skillsSnapshot}
-                disabled={saving}
-                onChangeFunc={(e) => setField('skillsSnapshot', e.target.value, 'hermes.skillsSnapshot')}
-              />
-              {fieldErrors['hermes.skillsSnapshot'] ? (
-                <ErrorRow message={fieldErrors['hermes.skillsSnapshot']} />
-              ) : (
-                <HintRow>Empty = ~/.hermes/.skills_prompt_snapshot.json</HintRow>
-              )}
-              {hermesError && (
-                <ClassicyControlGroupFormRow>
-                  <SettingsError>{hermesError}</SettingsError>
-                </ClassicyControlGroupFormRow>
-              )}
-            </ClassicyControlGroup>
-
-            <ClassicyControlGroup label="Usage Dashboard" layout="form">
-              <ClassicyControlGroupFormRow>
+                }
+              >
+                <ClassicyInput
+                  id="chat-set-hermes-api-server-key"
+                  type="password"
+                  analyticsPrivate
+                  prefillValue={secretInputs.hermesApiServerKey}
+                  disabled={saving || clearFlags.hermesApiServerKey}
+                  onChangeFunc={(e) => setSecretInput('hermesApiServerKey', e.target.value)}
+                />
+              </SetRow>
+              <SetRow htmlFor="chat-set-hermes-model" label="Model" width="md" error={fieldErrors['hermes.model']}>
+                <ClassicyInput
+                  id="chat-set-hermes-model"
+                  prefillValue={draft.hermesModel}
+                  placeholder="hermes-agent"
+                  disabled={saving}
+                  onChangeFunc={(e) => setField('hermesModel', e.target.value, 'hermes.model')}
+                />
+              </SetRow>
+              <SetRow
+                htmlFor="chat-set-hermes-timeout"
+                label="Timeout (ms)"
+                width="sm"
+                error={fieldErrors['hermes.timeoutMs']}
+              >
+                <ClassicyInput
+                  id="chat-set-hermes-timeout"
+                  prefillValue={draft.hermesTimeoutMs}
+                  placeholder="300000"
+                  disabled={saving}
+                  onChangeFunc={(e) => setField('hermesTimeoutMs', e.target.value, 'hermes.timeoutMs')}
+                />
+              </SetRow>
+              <SetRow
+                htmlFor="chat-set-skills-snapshot"
+                label="Skills Snapshot"
+                width="wide"
+                error={fieldErrors['hermes.skillsSnapshot']}
+                hint="Empty = ~/.hermes/.skills_prompt_snapshot.json"
+              >
+                <ClassicyInput
+                  id="chat-set-skills-snapshot"
+                  prefillValue={draft.skillsSnapshot}
+                  disabled={saving}
+                  onChangeFunc={(e) => setField('skillsSnapshot', e.target.value, 'hermes.skillsSnapshot')}
+                />
+              </SetRow>
+              {hermesError && <SettingsError>{hermesError}</SettingsError>}
+                  </div>
+                ),
+              },
+              {
+                title: 'Usage Dashboard',
+                children: (
+                  <div className="pt-chat-set-body">
+              <div className="pt-chat-set-check">
                 <ClassicyCheckbox
                   id="chat-set-usage-enabled"
                   label="Enable Dashboard"
-                  labelSize="small"
                   checked={draft.usageEnabled}
                   disabled={saving}
                   onClickFunc={(checked) => setField('usageEnabled', checked)}
                 />
-              </ClassicyControlGroupFormRow>
-              <ClassicyInput
-                id="chat-set-deepseek-key"
-                labelTitle="DeepSeek API Key"
-                labelPosition="left"
-                labelSize="small"
-                type="password"
-                analyticsPrivate
-                prefillValue={secretInputs.deepseekKey}
-                placeholder={isStored('deepseekKey') ? 'Stored — leave blank to keep' : 'Leave blank'}
-                disabled={saving || clearFlags.deepseekKey}
-                onChangeFunc={(e) => setSecretInput('deepseekKey', e.target.value)}
-              />
-              <ErrorRow message={fieldErrors['usage.deepseekKey']} />
-              <ClassicyControlGroupFormRow>
-                <div className="pt-chat-settings-secret-meta">
-                  <ClassicyCheckbox
-                    id="chat-set-deepseek-key-clear"
-                    label="Clear Stored Key"
-                    labelSize="small"
-                    checked={clearFlags.deepseekKey}
-                    disabled={saving || !isStored('deepseekKey')}
-                    onClickFunc={(checked) => setClearFlag('deepseekKey', checked)}
+              </div>
+              <SetRow
+                htmlFor="chat-set-deepseek-key"
+                label="DeepSeek API Key"
+                width="wide"
+                error={fieldErrors['usage.deepseekKey']}
+                meta={
+                  <SecretMeta
+                    field="deepseekKey"
+                    stored={isStored('deepseekKey')}
+                    clearFlag={clearFlags.deepseekKey}
+                    disabled={saving}
+                    hint={secretHint('deepseekKey')}
+                    onClear={(checked) => setClearFlag('deepseekKey', checked)}
                   />
-                  <SettingsHint>{secretHint('deepseekKey')}</SettingsHint>
-                </div>
-              </ClassicyControlGroupFormRow>
-              <ClassicyInput
-                id="chat-set-deepseek-base-url"
-                labelTitle="DeepSeek Base URL"
-                labelPosition="left"
-                labelSize="small"
-                prefillValue={draft.deepseekBaseUrl}
-                disabled={saving}
-                onChangeFunc={(e) => setField('deepseekBaseUrl', e.target.value, 'usage.deepseekBaseUrl')}
-              />
-              {fieldErrors['usage.deepseekBaseUrl'] ? (
-                <ErrorRow message={fieldErrors['usage.deepseekBaseUrl']} />
-              ) : (
-                <HintRow>Empty = https://api.deepseek.com</HintRow>
-              )}
-              <ClassicyInput
-                id="chat-set-zai-key"
-                labelTitle="Zhipu API Key"
-                labelPosition="left"
-                labelSize="small"
-                type="password"
-                analyticsPrivate
-                prefillValue={secretInputs.zaiKey}
-                placeholder={isStored('zaiKey') ? 'Stored — leave blank to keep' : 'Leave blank'}
-                disabled={saving || clearFlags.zaiKey}
-                onChangeFunc={(e) => setSecretInput('zaiKey', e.target.value)}
-              />
-              <ErrorRow message={fieldErrors['usage.zaiKey']} />
-              <ClassicyControlGroupFormRow>
-                <div className="pt-chat-settings-secret-meta">
-                  <ClassicyCheckbox
-                    id="chat-set-zai-key-clear"
-                    label="Clear Stored Key"
-                    labelSize="small"
-                    checked={clearFlags.zaiKey}
-                    disabled={saving || !isStored('zaiKey')}
-                    onClickFunc={(checked) => setClearFlag('zaiKey', checked)}
+                }
+              >
+                <ClassicyInput
+                  id="chat-set-deepseek-key"
+                  type="password"
+                  analyticsPrivate
+                  prefillValue={secretInputs.deepseekKey}
+                  disabled={saving || clearFlags.deepseekKey}
+                  onChangeFunc={(e) => setSecretInput('deepseekKey', e.target.value)}
+                />
+              </SetRow>
+              <SetRow
+                htmlFor="chat-set-deepseek-base-url"
+                label="DeepSeek Base URL"
+                width="wide"
+                error={fieldErrors['usage.deepseekBaseUrl']}
+                hint="Empty = https://api.deepseek.com"
+              >
+                <ClassicyInput
+                  id="chat-set-deepseek-base-url"
+                  prefillValue={draft.deepseekBaseUrl}
+                  disabled={saving}
+                  onChangeFunc={(e) => setField('deepseekBaseUrl', e.target.value, 'usage.deepseekBaseUrl')}
+                />
+              </SetRow>
+              <SetRow
+                htmlFor="chat-set-zai-key"
+                label="Zhipu API Key"
+                width="wide"
+                error={fieldErrors['usage.zaiKey']}
+                meta={
+                  <SecretMeta
+                    field="zaiKey"
+                    stored={isStored('zaiKey')}
+                    clearFlag={clearFlags.zaiKey}
+                    disabled={saving}
+                    hint={secretHint('zaiKey')}
+                    onClear={(checked) => setClearFlag('zaiKey', checked)}
                   />
-                  <SettingsHint>{secretHint('zaiKey')}</SettingsHint>
-                </div>
-              </ClassicyControlGroupFormRow>
-              <ClassicyInput
-                id="chat-set-zai-base-url"
-                labelTitle="Zhipu Base URL"
-                labelPosition="left"
-                labelSize="small"
-                prefillValue={draft.zaiBaseUrl}
-                disabled={saving}
-                onChangeFunc={(e) => setField('zaiBaseUrl', e.target.value, 'usage.zaiBaseUrl')}
-              />
-              {fieldErrors['usage.zaiBaseUrl'] ? (
-                <ErrorRow message={fieldErrors['usage.zaiBaseUrl']} />
-              ) : (
-                <HintRow>Empty = https://open.bigmodel.cn</HintRow>
-              )}
-              <ClassicyInput
-                id="chat-set-env-file"
-                labelTitle="Hermes Env File"
-                labelPosition="left"
-                labelSize="small"
-                prefillValue={draft.envFile}
-                disabled={saving}
-                onChangeFunc={(e) => setField('envFile', e.target.value, 'usage.envFile')}
-              />
-              {fieldErrors['usage.envFile'] ? (
-                <ErrorRow message={fieldErrors['usage.envFile']} />
-              ) : (
-                <HintRow>Empty = /root/.hermes/.env</HintRow>
-              )}
-              <ClassicyInput
-                id="chat-set-usage-timeout"
-                labelTitle="Timeout (ms)"
-                labelPosition="left"
-                labelSize="small"
-                prefillValue={draft.usageTimeoutMs}
-                placeholder="15000"
-                disabled={saving}
-                onChangeFunc={(e) => setField('usageTimeoutMs', e.target.value, 'usage.timeoutMs')}
-              />
-              <ErrorRow message={fieldErrors['usage.timeoutMs']} />
-              {usageError && (
-                <ClassicyControlGroupFormRow>
-                  <SettingsError>{usageError}</SettingsError>
-                </ClassicyControlGroupFormRow>
-              )}
-            </ClassicyControlGroup>
-          </ClassicyControlGroupStack>
+                }
+              >
+                <ClassicyInput
+                  id="chat-set-zai-key"
+                  type="password"
+                  analyticsPrivate
+                  prefillValue={secretInputs.zaiKey}
+                  disabled={saving || clearFlags.zaiKey}
+                  onChangeFunc={(e) => setSecretInput('zaiKey', e.target.value)}
+                />
+              </SetRow>
+              <SetRow
+                htmlFor="chat-set-zai-base-url"
+                label="Zhipu Base URL"
+                width="wide"
+                error={fieldErrors['usage.zaiBaseUrl']}
+                hint="Empty = https://open.bigmodel.cn"
+              >
+                <ClassicyInput
+                  id="chat-set-zai-base-url"
+                  prefillValue={draft.zaiBaseUrl}
+                  disabled={saving}
+                  onChangeFunc={(e) => setField('zaiBaseUrl', e.target.value, 'usage.zaiBaseUrl')}
+                />
+              </SetRow>
+              <SetRow
+                htmlFor="chat-set-env-file"
+                label="Hermes Env File"
+                width="wide"
+                error={fieldErrors['usage.envFile']}
+                hint="Empty = /root/.hermes/.env"
+              >
+                <ClassicyInput
+                  id="chat-set-env-file"
+                  prefillValue={draft.envFile}
+                  disabled={saving}
+                  onChangeFunc={(e) => setField('envFile', e.target.value, 'usage.envFile')}
+                />
+              </SetRow>
+              <SetRow
+                htmlFor="chat-set-usage-timeout"
+                label="Timeout (ms)"
+                width="sm"
+                error={fieldErrors['usage.timeoutMs']}
+              >
+                <ClassicyInput
+                  id="chat-set-usage-timeout"
+                  prefillValue={draft.usageTimeoutMs}
+                  placeholder="15000"
+                  disabled={saving}
+                  onChangeFunc={(e) => setField('usageTimeoutMs', e.target.value, 'usage.timeoutMs')}
+                />
+              </SetRow>
+              {usageError && <SettingsError>{usageError}</SettingsError>}
+                  </div>
+                ),
+              },
+            ]}
+          />
 
           {generalError && <SettingsError>{generalError}</SettingsError>}
           <SettingsRestartNotice fields={restartFields} />

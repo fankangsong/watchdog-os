@@ -1,0 +1,464 @@
+/* ---------- Layout — Platinum 内容区 ----------
+   四区（工具栏 / 左·中·右与底部面板 / 状态栏）、20px 控件、
+   1px 线归属、无 hover、2px 焦点环。颜色与字号只取 Classicy 主题 token，
+   全部规则限定在 .pt-ly / .pt-ly-settings-form 内，
+   不写 .classicy* 选择器。 */
+
+.pt-ly {
+  --pt-ly-ink: var(--color-black);
+  --pt-ly-paper: var(--color-window-document);
+  --pt-ly-canvas: var(--color-system-01);
+  --pt-ly-chrome: var(--color-system-02);
+  --pt-ly-edge: var(--color-system-03);
+  --pt-ly-shade: var(--color-system-04);
+  --pt-ly-muted: var(--color-system-05);
+  --pt-ly-text2: var(--color-system-06);
+  --pt-ly-text: var(--color-system-07);
+  --pt-ly-ok: var(--color-theme-06);
+  --pt-ly-bad: var(--color-error);
+  --pt-ly-warn: var(--color-alert);
+  --pt-ly-focus: var(--color-outline);
+  --pt-ly-secondary: calc(var(--ui-font-size) - 1px);
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  background: var(--pt-ly-canvas);
+  color: var(--pt-ly-ink);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.45;
+  container-type: inline-size;
+  container-name: pt-layout;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.pt-ly button {
+  font-family: inherit;
+}
+
+.pt-ly button:focus-visible {
+  outline: 2px solid var(--pt-ly-focus);
+  outline-offset: 1px;
+}
+
+/* ---------- 顶部工具栏：33px = 6px 面 + 20px 控件 + 1px 黑线 ---------- */
+.pt-ly-toolbar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  background: var(--pt-ly-chrome);
+  border-bottom: 1px solid var(--pt-ly-ink);
+  box-shadow:
+    inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent),
+    inset -1px 0 0 var(--pt-ly-shade);
+}
+
+.pt-ly-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* 占位操作按钮：20px 高、1px 墨线、四层斜面；按下反白 */
+.pt-ly-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  height: 20px;
+  padding: 2px 10px 2px 8px;
+  border: 1px solid var(--pt-ly-ink);
+  border-radius: 3px;
+  background: var(--pt-ly-chrome);
+  color: var(--pt-ly-ink);
+  font-size: var(--ui-font-size);
+  line-height: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: default;
+  box-shadow:
+    inset 1px 1px 0 var(--pt-ly-chrome),
+    inset -1px -1px 0 var(--pt-ly-muted),
+    inset 2px 2px 0 var(--color-white),
+    inset -2px -2px 0 var(--pt-ly-shade);
+}
+
+.pt-ly-btn:active:not(:disabled) {
+  background: var(--pt-ly-text2);
+  color: var(--color-white);
+  box-shadow:
+    inset 1px 1px 0 var(--pt-ly-muted),
+    inset -1px -1px 0 var(--pt-ly-shade),
+    inset 2px 2px 0 var(--pt-ly-text2),
+    inset -2px -2px 0 var(--pt-ly-muted);
+}
+
+.pt-ly-btn:disabled {
+  color: var(--pt-ly-muted);
+  border-color: var(--pt-ly-shade);
+  box-shadow: none;
+}
+
+.pt-ly-btn svg {
+  display: block;
+  flex: none;
+}
+
+/* 右侧面板显隐切换：20×20 图标按钮；aria-pressed 表达面板打开态 */
+.pt-ly-toolbar-right {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pt-ly-tool-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  border: 1px solid var(--pt-ly-ink);
+  border-radius: 3px;
+  background: var(--pt-ly-chrome);
+  color: var(--pt-ly-ink);
+  cursor: default;
+  box-shadow:
+    inset 1px 1px 0 var(--pt-ly-chrome),
+    inset -1px -1px 0 var(--pt-ly-muted),
+    inset 2px 2px 0 var(--color-white),
+    inset -2px -2px 0 var(--pt-ly-shade);
+}
+
+.pt-ly-tool-btn:active,
+.pt-ly-tool-btn[aria-pressed='true'] {
+  background: var(--pt-ly-text2);
+  color: var(--color-white);
+  box-shadow:
+    inset 1px 1px 0 var(--pt-ly-muted),
+    inset -1px -1px 0 var(--pt-ly-shade),
+    inset 2px 2px 0 var(--pt-ly-text2),
+    inset -2px -2px 0 var(--pt-ly-muted);
+}
+
+.pt-ly-tool-btn svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+}
+
+/* ---------- 主体：左面板 | 中列（主内容 / 底部面板）| 右面板 ---------- */
+.pt-ly-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  background: var(--pt-ly-canvas);
+}
+
+.pt-ly-center {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 通用面板：标题条 20px + 空内容区；边线归面板自身 */
+.pt-ly-panel {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--pt-ly-paper);
+}
+
+.pt-ly-panel-left {
+  width: var(--pt-ly-left-w, 200px);
+  border-right: 1px solid var(--pt-ly-ink);
+}
+
+.pt-ly-panel-right {
+  width: var(--pt-ly-right-w, 220px);
+  border-left: 1px solid var(--pt-ly-ink);
+}
+
+.pt-ly-panel-bottom {
+  height: var(--pt-ly-bottom-h, 160px);
+  border-top: 1px solid var(--pt-ly-ink);
+}
+
+.pt-ly-panel-head {
+  flex: none;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  background: var(--pt-ly-chrome);
+  border-bottom: 1px solid var(--pt-ly-ink);
+  box-shadow:
+    inset 1px 1px 0 var(--color-white),
+    inset -1px -1px 0 var(--pt-ly-shade);
+}
+
+.pt-ly-panel-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ui-font-size);
+  line-height: 16px;
+  font-weight: 700;
+}
+
+.pt-ly-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* 中间主内容区：滚动条由 ClassicyScrollArea 绘制，内容暂时只有占位块 */
+.pt-ly-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--pt-ly-canvas);
+}
+
+.pt-ly-main-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  background: var(--pt-ly-canvas);
+}
+
+.pt-ly-main-content {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 12px;
+}
+
+.pt-ly-placeholder {
+  min-height: 1100px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 32px 16px 16px;
+  border: 1px solid var(--pt-ly-edge);
+  background: var(--pt-ly-paper);
+  color: var(--pt-ly-muted);
+  font-size: var(--pt-ly-secondary);
+  text-align: center;
+}
+
+.pt-ly-placeholder b {
+  color: var(--pt-ly-text2);
+  font-size: var(--ui-font-size);
+  line-height: 16px;
+}
+
+/* ---------- 底部状态栏：15px = 1px 黑线 + 14px 面 ---------- */
+.pt-ly-statusbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 15px;
+  padding: 0 22px 0 8px;
+  box-sizing: border-box;
+  border-top: 1px solid var(--pt-ly-ink);
+  background: var(--pt-ly-chrome);
+  box-shadow:
+    inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent),
+    inset -1px -1px 0 var(--pt-ly-shade);
+  font-size: var(--pt-ly-secondary);
+  color: var(--pt-ly-text);
+  overflow: clip;
+  white-space: nowrap;
+}
+
+.pt-ly-dot {
+  display: inline-block;
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--pt-ly-muted);
+}
+
+.pt-ly-dot.tone-ok {
+  background: var(--pt-ly-ok);
+}
+
+.pt-ly-dot.tone-bad {
+  background: var(--pt-ly-bad);
+}
+
+.pt-ly-dot.tone-warn {
+  background: var(--pt-ly-warn);
+}
+
+.pt-ly-dot.tone-muted {
+  background: var(--pt-ly-shade);
+}
+
+.pt-ly-status-msg {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pt-ly-status-sp {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pt-ly-status-stat {
+  flex: none;
+  color: var(--pt-ly-text2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Layout Settings：参考官方控制面板（Date and Time）样式 ----------
+   白底内容区、粗体分组标题压在分组边线上、控件紧凑不铺满整行；
+   Classicy 原生输入 / 弹出菜单 / 复选框 / 按钮仍由框架负责，这里只画分组容器。 */
+.pt-ly-settings-form {
+  --pt-ly-set-surface: var(--color-system-03);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 12px 10px;
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+}
+
+.pt-ly-set-group {
+  position: relative;
+  margin: 0;
+  padding: 12px 10px 10px;
+  border: 2px groove color-mix(in srgb, var(--color-system-01), var(--color-white) 6%);
+  background: transparent;
+}
+
+.pt-ly-set-title {
+  position: absolute;
+  top: calc(var(--window-border-size) * -1);
+  left: calc(var(--layout-focus-gap) - var(--group-box-title-pad, 3px));
+  margin: 0;
+  padding: 0 var(--group-box-title-pad, 3px);
+  transform: translateY(-50%);
+  background: var(--pt-ly-set-surface);
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  font-weight: 400;
+  line-height: var(--ui-font-size);
+  white-space: nowrap;
+}
+
+.pt-ly-set-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pt-ly-set-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 22px;
+}
+
+.pt-ly-set-label {
+  flex: 0 0 128px;
+  min-width: 0;
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  font-weight: 400;
+  line-height: normal;
+  white-space: nowrap;
+}
+
+.pt-ly-set-control {
+  flex: none;
+  min-width: 0;
+}
+
+.pt-ly-set-control-sm {
+  width: 110px;
+}
+
+.pt-ly-set-control-md {
+  width: 160px;
+}
+
+.pt-ly-set-control-wide {
+  width: 200px;
+}
+
+.pt-ly-set-check {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 22px;
+}
+
+.pt-ly-set-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--button-gap);
+  min-width: 0;
+}
+
+/* ---------- 窄容器：只压缩工具栏标签与状态栏次要信息 ---------- */
+@container pt-layout (max-width: 640px) {
+  .pt-ly-btn {
+    padding: 2px 8px;
+  }
+
+  .pt-ly-btn-label {
+    display: none;
+  }
+
+  .pt-ly-status-workspace {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-ly *,
+  .pt-ly-settings-form * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

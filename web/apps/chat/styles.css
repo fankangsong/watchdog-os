@@ -687,7 +687,8 @@
   white-space: nowrap;
 }
 .wd-chat-ui .statusbar .sp { flex: 1; }
-.wd-chat-ui .wd-chat-status-stat { display: inline-flex; gap: 4px; white-space: nowrap; }
+.wd-chat-ui .wd-chat-status-stat { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.wd-chat-ui .wd-chat-status-icon { flex: none; display: block; width: 12px; height: 12px; color: var(--wd-shade); }
 .wd-chat-ui .wd-chat-status-label { color: var(--wd-shade); }
 .wd-chat-ui .wd-chat-status-value { font-variant-numeric: tabular-nums; }
 
@@ -745,20 +746,123 @@
   .wd-chat-ui .chat-popup-btn { font-size: var(--wd-tertiary); padding-left: 6px; padding-right: 6px; }
 }
 
-/* ---------- Chat Settings window ---------- */
+/* ---------- Chat Settings：参考官方控制面板（Date and Time）范式 ----------
+   灰底窗口、2px groove 分组、12px/400 标题压在分组边线上（遮罩用窗口底色同 token）、
+   左标签列 + 三档控件宽（110 / 160 / 200px）；提示与错误为 --ui-font-size-small 次级说明。
+   Classicy 原生输入 / 复选框 / 按钮的视觉仍由框架负责，这里只画分组容器。 */
 .pt-chat-settings-form {
+  --pt-chat-set-surface: var(--color-system-03);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  padding: 12px 12px 10px;
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
 }
 .pt-chat-settings-form .pt-settings-error { overflow-wrap: anywhere; }
-.pt-chat-settings-secret-meta {
+
+.pt-chat-set-group {
+  position: relative;
+  margin: 0;
+  padding: 12px 10px 10px;
+  border: 2px groove color-mix(in srgb, var(--color-system-01), var(--color-white) 6%);
+  background: transparent;
+}
+
+.pt-chat-set-title {
+  position: absolute;
+  top: calc(var(--window-border-size) * -1);
+  left: calc(var(--layout-focus-gap) - var(--group-box-title-pad, 3px));
+  margin: 0;
+  padding: 0 var(--group-box-title-pad, 3px);
+  transform: translateY(-50%);
+  background: var(--pt-chat-set-surface);
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  font-weight: 400;
+  line-height: var(--ui-font-size);
+  white-space: nowrap;
+}
+
+.pt-chat-set-body {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  gap: 6px;
   min-width: 0;
 }
+
+.pt-chat-set-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pt-chat-set-label {
+  flex: 0 0 128px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 20px;
+  min-width: 0;
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  font-weight: 400;
+  line-height: normal;
+  white-space: nowrap;
+}
+
+.pt-chat-set-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pt-chat-set-control {
+  flex: none;
+  min-width: 0;
+}
+
+.pt-chat-set-control-sm { width: 110px; }
+.pt-chat-set-control-md { width: 160px; }
+.pt-chat-set-control-wide { width: 200px; }
+
+.pt-chat-set-hint {
+  color: var(--color-system-05);
+  font-size: var(--ui-font-size-small);
+  line-height: normal;
+}
+
+.pt-chat-set-error {
+  color: var(--color-error);
+  font-size: var(--ui-font-size-small);
+  line-height: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 密钥行元信息：Clear Stored Key 开关与存储状态提示并排一行 */
+.pt-chat-set-secret-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pt-chat-set-secret-meta .pt-chat-set-hint { flex: 1 1 auto; min-width: 0; }
+
+.pt-chat-set-check {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 22px;
+}
+
 .pt-chat-settings-state {
   padding: var(--window-padding-size);
   font-family: var(--ui-font);
