@@ -1,13 +1,14 @@
 // Editor 导出面板：通过服务端 pandoc 把当前 Markdown 正文导出为 PDF / DOCX / HTML / EPUB / ODT / RTF。
 // 打开时探测 pandoc 是否可用；不可用时展示原因并禁用导出（仅保留前往设置配置路径的入口）。
+// 导出结果用 ClassicyAlert 弹出提示（成功 note / 失败 stop），不在面板内堆叠结果行。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ClassicyAlert,
   ClassicyButton,
   ClassicyCheckbox,
   ClassicyControlGroup,
   ClassicyControlGroupFormRow,
   ClassicyForm,
-  ClassicyFormButtonRow,
   ClassicyInput,
   ClassicyPopUpMenu,
   ClassicyWindow,
@@ -16,15 +17,15 @@ import {
   Unauthorized,
   exportEditorDocument,
   fetchEditorExportStatus,
-  type EditorExportResult,
   type EditorExportStatus,
 } from '../../api';
 import { EDITOR_APP_ID, EDITOR_APP_NAME, EDITOR_ICON } from '../../common/bridges/editorBridge';
-import { SettingsError, SettingsHint } from '../../ui/SettingsCommon';
 import { baseName } from './lib';
 import { fmtBytes } from '../../utils/format';
 
 const EXPORT_PREFS_KEY = 'srv-editor-export';
+
+type ExportAlert = { alertType: 'note' | 'stop'; label: string; message: string };
 
 interface ExportUiPrefs {
   format?: string;
@@ -86,8 +87,7 @@ export function EditorExportDialog({
   const [outputPath, setOutputPath] = useState('');
   const [overwrite, setOverwrite] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [result, setResult] = useState<EditorExportResult | null>(null);
+  const [alert, setAlert] = useState<ExportAlert | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const onLogoutRef = useRef(onLogout);
   onLogoutRef.current = onLogout;
@@ -150,8 +150,7 @@ export function EditorExportDialog({
 
   const changeFormat = (next: string) => {
     setFormat(next);
-    setResult(null);
-    setError('');
+    setAlert(null);
     const fmt = info?.formats.find((f) => f.id === next);
     if (fmt) {
       setOutputPath((prev) => {
@@ -164,7 +163,7 @@ export function EditorExportDialog({
 
   const changeTheme = (next: string) => {
     setTheme(next);
-    setResult(null);
+    setAlert(null);
     saveExportPrefs({ format, theme: next });
   };
 
@@ -185,8 +184,7 @@ export function EditorExportDialog({
   const doExport = async () => {
     if (!canExport || busy) return;
     setBusy(true);
-    setError('');
-    setResult(null);
+    setAlert(null);
     const ac = new AbortController();
     abortRef.current = ac;
     try {
@@ -201,14 +199,22 @@ export function EditorExportDialog({
         },
         ac.signal
       );
-      setResult(r);
+      setAlert({
+        alertType: 'note',
+        label: 'Export Complete',
+        message: `Exported to ${r.path} (${fmtBytes(r.size)}).`,
+      });
     } catch (e) {
       if (ac.signal.aborted) return;
       if (e instanceof Unauthorized) {
         onLogout();
         return;
       }
-      setError(e instanceof Error ? e.message : String(e));
+      setAlert({
+        alertType: 'stop',
+        label: 'Export Failed',
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       if (abortRef.current === ac) abortRef.current = null;
       setBusy(false);
@@ -216,180 +222,197 @@ export function EditorExportDialog({
   };
 
   return (
-    <ClassicyWindow
-      id="ed-export-win"
-      appId={EDITOR_APP_ID}
-      title={`Export — ${EDITOR_APP_NAME}`}
-      icon={EDITOR_ICON}
-      modal
-      closable
-      zoomable={false}
-      collapsable={false}
-      resizable={false}
-      scrollable={false}
-      initialSize={[560, 0]}
-      initialPosition={['center', 'center']}
-      onCloseFunc={handleClose}
-    >
-      <ClassicyForm
-        layout="dialog"
-        onSubmitFunc={(e) => {
-          e.preventDefault();
-          void doExport();
-        }}
+    <>
+      <ClassicyWindow
+        id="ed-export-win"
+        appId={EDITOR_APP_ID}
+        title={`Export — ${EDITOR_APP_NAME}`}
+        icon={EDITOR_ICON}
+        modal
+        closable
+        zoomable={false}
+        collapsable={false}
+        resizable={false}
+        scrollable={false}
+        initialSize={[560, 0]}
+        initialPosition={['center', 'center']}
+        onCloseFunc={handleClose}
       >
-        {phase === 'loading' && <p className="wd-form-message">Checking Pandoc…</p>}
+        <ClassicyForm
+          className="pt-editor-export-form"
+          layout="dialog"
+          onSubmitFunc={(e) => {
+            e.preventDefault();
+            void doExport();
+          }}
+        >
+          {phase === 'loading' && (
+            <p className="pt-editor-export-message">Checking Pandoc…</p>
+          )}
 
-        {phase === 'error' && (
-          <>
-            <SettingsError>{`Could Not Check Pandoc: ${statusError}`}</SettingsError>
-            <ClassicyFormButtonRow>
-              <ClassicyButton
-                buttonType="button"
-                onClickFunc={() => {
-                  handleClose();
-                  onOpenSettings();
-                }}
-              >
-                Editor Settings…
-              </ClassicyButton>
-              <ClassicyButton isDefault buttonType="button" onClickFunc={handleClose}>
-                Close
-              </ClassicyButton>
-            </ClassicyFormButtonRow>
-          </>
-        )}
+          {phase === 'error' && (
+            <>
+              <div className="pt-editor-export-error" role="alert">
+                {`Could Not Check Pandoc: ${statusError}`}
+              </div>
+              <div className="pt-editor-export-actions">
+                <ClassicyButton
+                  buttonType="button"
+                  onClickFunc={() => {
+                    handleClose();
+                    onOpenSettings();
+                  }}
+                >
+                  Editor Settings…
+                </ClassicyButton>
+                <ClassicyButton isDefault buttonType="button" onClickFunc={handleClose}>
+                  Close
+                </ClassicyButton>
+              </div>
+            </>
+          )}
 
-        {phase === 'ready' && info && !info.available && (
-          <>
-            <SettingsError>{info.error || 'Pandoc is not available on the server.'}</SettingsError>
-            <SettingsHint>
-              Exporting Markdown to PDF, DOCX and other formats requires Pandoc. Install it on the
-              server, or set the Pandoc path under File &gt; Editor Settings… &gt; Export.
-            </SettingsHint>
-            <ClassicyFormButtonRow>
-              <ClassicyButton
-                buttonType="button"
-                onClickFunc={() => {
-                  handleClose();
-                  onOpenSettings();
-                }}
-              >
-                Editor Settings…
-              </ClassicyButton>
-              <ClassicyButton isDefault buttonType="button" onClickFunc={handleClose}>
-                Close
-              </ClassicyButton>
-            </ClassicyFormButtonRow>
-          </>
-        )}
+          {phase === 'ready' && info && !info.available && (
+            <>
+              <div className="pt-editor-export-error" role="alert">
+                {info.error || 'Pandoc is not available on the server.'}
+              </div>
+              <div className="pt-editor-export-hint">
+                Exporting Markdown to PDF, DOCX and other formats requires Pandoc. Install it on the
+                server, or set the Pandoc path under File &gt; Editor Settings… &gt; Export.
+              </div>
+              <div className="pt-editor-export-actions">
+                <ClassicyButton
+                  buttonType="button"
+                  onClickFunc={() => {
+                    handleClose();
+                    onOpenSettings();
+                  }}
+                >
+                  Editor Settings…
+                </ClassicyButton>
+                <ClassicyButton isDefault buttonType="button" onClickFunc={handleClose}>
+                  Close
+                </ClassicyButton>
+              </div>
+            </>
+          )}
 
-        {phase === 'ready' && info && info.available && (
-          <>
-            {!isMarkdown ? (
-              <SettingsError>Only Markdown documents can be exported.</SettingsError>
-            ) : !content.trim() ? (
-              <SettingsError>This document is empty.</SettingsError>
-            ) : (
-              <p className="wd-form-message wd-break">
-                {sourcePath
-                  ? `Export ${baseName(sourcePath)} (${fmtBytes(new Blob([content]).size)}) with ${info.version}`
-                  : `Export Untitled Markdown (${fmtBytes(new Blob([content]).size)}) with ${info.version}`}
-              </p>
-            )}
-
-            <ClassicyControlGroup label="Export" layout="form">
-              <ClassicyPopUpMenu
-                id="ed-export-format"
-                label="Format"
-                labelPosition="left"
-                labelSize="small"
-                options={availableFormats.map((f) => ({ value: f.id, label: f.label }))}
-                selected={format}
-                disabled={busy || availableFormats.length === 0}
-                onChangeFunc={(e) => changeFormat(e.target.value)}
-              />
-              {info.formats.some((f) => !f.available && f.note) && (
-                <ClassicyControlGroupFormRow>
-                  <SettingsHint>
-                    {info.formats
-                      .filter((f) => !f.available && f.note)
-                      .map((f) => `${f.label}: ${f.note}`)
-                      .join(' · ')}
-                  </SettingsHint>
-                </ClassicyControlGroupFormRow>
+          {phase === 'ready' && info && info.available && (
+            <>
+              {!isMarkdown ? (
+                <div className="pt-editor-export-error" role="alert">
+                  Only Markdown documents can be exported.
+                </div>
+              ) : !content.trim() ? (
+                <div className="pt-editor-export-error" role="alert">
+                  This document is empty.
+                </div>
+              ) : (
+                <p className="pt-editor-export-message pt-editor-export-break">
+                  {sourcePath
+                    ? `Export ${baseName(sourcePath)} (${fmtBytes(new Blob([content]).size)}) with ${info.version}`
+                    : `Export Untitled Markdown (${fmtBytes(new Blob([content]).size)}) with ${info.version}`}
+                </p>
               )}
-              <ClassicyPopUpMenu
-                id="ed-export-theme"
-                label="Theme"
-                labelPosition="left"
-                labelSize="small"
-                options={info.themes.map((t) => ({ value: t.id, label: t.label }))}
-                selected={theme}
-                disabled={busy}
-                onChangeFunc={(e) => changeTheme(e.target.value)}
-              />
-              {selectedTheme && (
-                <ClassicyControlGroupFormRow>
-                  <SettingsHint>{selectedTheme.description}</SettingsHint>
-                </ClassicyControlGroupFormRow>
-              )}
-              <ClassicyInput
-                id="ed-export-path"
-                labelTitle="Output File"
-                labelPosition="left"
-                labelSize="small"
-                placeholder="/path/to/document.pdf"
-                prefillValue={outputPath}
-                disabled={busy}
-                onChangeFunc={(e) => {
-                  setOutputPath(e.target.value);
-                  setResult(null);
-                  setError('');
-                }}
-              />
-              <ClassicyControlGroupFormRow>
-                {selectedFormat?.note ? (
-                  <SettingsHint>{selectedFormat.note}</SettingsHint>
-                ) : (
-                  <SettingsHint>
-                    Theme styles HTML, EPUB and PDF (HTML-based engines); code highlighting applies
-                    where Pandoc supports it.
-                  </SettingsHint>
-                )}
-              </ClassicyControlGroupFormRow>
-              <ClassicyControlGroupFormRow>
-                <ClassicyCheckbox
-                  id="ed-export-overwrite"
-                  label="Overwrite Existing File"
-                  labelSize="small"
-                  checked={overwrite}
-                  disabled={busy}
-                  onClickFunc={(checked) => setOverwrite(checked)}
+
+              <ClassicyControlGroup label="Export" layout="form">
+                <ClassicyPopUpMenu
+                  id="ed-export-format"
+                  label="Format"
+                  labelPosition="left"
+                  className="pt-editor-export-popup"
+                  options={availableFormats.map((f) => ({ value: f.id, label: f.label }))}
+                  selected={format}
+                  disabled={busy || availableFormats.length === 0}
+                  onChangeFunc={(e) => changeFormat(e.target.value)}
                 />
-              </ClassicyControlGroupFormRow>
-            </ClassicyControlGroup>
-          </>
-        )}
+                {info.formats.some((f) => !f.available && f.note) && (
+                  <ClassicyControlGroupFormRow className="pt-editor-export-hint-row">
+                    <div className="pt-editor-export-hint">
+                      {info.formats
+                        .filter((f) => !f.available && f.note)
+                        .map((f) => `${f.label}: ${f.note}`)
+                        .join(' · ')}
+                    </div>
+                  </ClassicyControlGroupFormRow>
+                )}
+                <ClassicyPopUpMenu
+                  id="ed-export-theme"
+                  label="Theme"
+                  labelPosition="left"
+                  className="pt-editor-export-popup"
+                  options={info.themes.map((t) => ({ value: t.id, label: t.label }))}
+                  selected={theme}
+                  disabled={busy}
+                  onChangeFunc={(e) => changeTheme(e.target.value)}
+                />
+                {selectedTheme && (
+                  <ClassicyControlGroupFormRow className="pt-editor-export-hint-row">
+                    <div className="pt-editor-export-hint">{selectedTheme.description}</div>
+                  </ClassicyControlGroupFormRow>
+                )}
+                <ClassicyInput
+                  id="ed-export-path"
+                  labelTitle="Output File"
+                  labelPosition="left"
+                  className="pt-editor-export-input"
+                  placeholder="/path/to/document.pdf"
+                  prefillValue={outputPath}
+                  disabled={busy}
+                  onChangeFunc={(e) => {
+                    setOutputPath(e.target.value);
+                    setAlert(null);
+                  }}
+                />
+                <ClassicyControlGroupFormRow className="pt-editor-export-hint-row">
+                  {selectedFormat?.note ? (
+                    <div className="pt-editor-export-hint">{selectedFormat.note}</div>
+                  ) : (
+                    <div className="pt-editor-export-hint">
+                      Theme styles HTML, EPUB and PDF (HTML-based engines); code highlighting applies
+                      where Pandoc supports it.
+                    </div>
+                  )}
+                </ClassicyControlGroupFormRow>
+                <ClassicyControlGroupFormRow>
+                  <ClassicyCheckbox
+                    id="ed-export-overwrite"
+                    label="Overwrite Existing File"
+                    checked={overwrite}
+                    disabled={busy}
+                    onClickFunc={(checked) => setOverwrite(checked)}
+                  />
+                </ClassicyControlGroupFormRow>
+              </ClassicyControlGroup>
+            </>
+          )}
 
-        {error && <SettingsError>{error}</SettingsError>}
-        {result && (
-          <p className="wd-form-message wd-break" role="status">
-            {`Exported To ${result.path} (${fmtBytes(result.size)})`}
-          </p>
-        )}
+          {phase === 'ready' && info?.available && (
+            <div className="pt-editor-export-actions">
+              <ClassicyButton buttonType="button" disabled={busy} onClickFunc={handleClose}>
+                Close
+              </ClassicyButton>
+              <ClassicyButton isDefault buttonType="submit" disabled={!canExport}>
+                {busy ? 'Exporting…' : 'Export'}
+              </ClassicyButton>
+            </div>
+          )}
+        </ClassicyForm>
+      </ClassicyWindow>
 
-        {phase === 'ready' && info?.available && (
-          <ClassicyFormButtonRow>
-            <ClassicyButton buttonType="button" disabled={busy} onClickFunc={handleClose}>
-              Close
-            </ClassicyButton>
-            <ClassicyButton isDefault buttonType="submit" disabled={!canExport}>
-              {busy ? 'Exporting…' : 'Export'}
-            </ClassicyButton>
-          </ClassicyFormButtonRow>
-        )}
-      </ClassicyForm>
-    </ClassicyWindow>
+      {alert && (
+        <ClassicyAlert
+          id="ed-export-result-alert"
+          appId={EDITOR_APP_ID}
+          alertType={alert.alertType}
+          label={alert.label}
+          message={alert.message}
+          defaultButtonId="ed-export-result-ok"
+          buttons={[{ id: 'ed-export-result-ok', label: 'OK', role: 'default' }]}
+          onClose={() => setAlert(null)}
+        />
+      )}
+    </>
   );
 }

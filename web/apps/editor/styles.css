@@ -565,6 +565,60 @@
   height: calc(var(--control-row-height) * 8 + var(--window-border-size) * 2);
 }
 
+/* ---------- Export 对话框（规范 §4 / §9 / §14）：高度贴合内容、按钮行不叠加 group-gap、文本 ≥12px ---------- */
+.pt-editor-export-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 12px 10px;
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+}
+
+.pt-editor-export-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--button-gap);
+  min-width: 0;
+}
+
+/* 控件紧凑不铺满（规范 §9/§14）：弹出菜单走三档中宽档 200px，路径字段放宽到 320px
+   与 Open File 对话框一致；固定宽度避免随内容长度抖动，控件左边缘保持同一条竖线。 */
+.pt-editor-export-popup { width: 200px; }
+/* ClassicyInput 的 className 落在 display:contents 的 holder 上，宽度须设到原生 input */
+.pt-editor-export-input input { width: 320px; max-width: 320px; }
+
+/* 提示行落在控件列（规范 §14：错误 / 提示文本 grid-column:2，不占用 label 列），
+   与上方控件左边缘对齐；覆盖 FormRow 默认的 grid-column:1/-1。 */
+.pt-editor-export-hint-row { grid-column: 2; min-width: 0; }
+
+.pt-editor-export-message,
+.pt-editor-export-hint,
+.pt-editor-export-error {
+  margin: 0;
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: normal;
+}
+
+.pt-editor-export-message,
+.pt-editor-export-hint {
+  color: var(--color-system-05);
+}
+
+.pt-editor-export-error {
+  color: var(--color-error);
+}
+
+.pt-editor-export-break {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 /* ---------- 窄屏：分隔线让位，次要状态字段收起 ---------- */
 @media (max-width: 720px) {
   .pt-editor-toolbar,
