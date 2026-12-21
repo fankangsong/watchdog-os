@@ -139,6 +139,11 @@ export interface ShortcutsConfig {
   gitSafeDirectory: string;
 }
 
+export interface ScheduleConfig {
+  enabled: boolean;
+  crontabPath: string;
+}
+
 export interface AppConfig {
   port: number;
   host: string;
@@ -161,6 +166,7 @@ export interface AppConfig {
   usage: UsageConfig;
   ledger: LedgerConfig;
   shortcuts: ShortcutsConfig;
+  schedule: ScheduleConfig;
 }
 
 /* ---------- YAML 原始配置形状（system / apps） ---------- */
@@ -270,6 +276,11 @@ export interface RawShortcutsConfig {
   gitSafeDirectory: string;
 }
 
+export interface RawScheduleConfig {
+  enabled: boolean;
+  crontabPath: string;
+}
+
 export interface RawChatConfig {
   hermes: {
     enabled: boolean;
@@ -301,6 +312,7 @@ export interface RawAppsConfig {
   ledger: RawLedgerConfig;
   terminal: RawTerminalConfig;
   shortcuts: RawShortcutsConfig;
+  schedule: RawScheduleConfig;
   chat: RawChatConfig;
 }
 
@@ -318,7 +330,7 @@ export const CURRENT_SCHEMA_VERSION = 2;
 
 export type AppConfigKey = keyof RawAppsConfig;
 export const APP_CONFIG_KEYS: AppConfigKey[] = [
-  'monitor', 'files', 'editor', 'converter', 'camera', 'printer', 'ledger', 'terminal', 'shortcuts', 'chat',
+  'monitor', 'files', 'editor', 'converter', 'camera', 'printer', 'ledger', 'terminal', 'shortcuts', 'schedule', 'chat',
 ];
 
 /* ---------- 路径与项目根 ---------- */
@@ -443,6 +455,10 @@ export function defaultRawConfig(): RawConfig {
         maxActive: 8,
         stopGraceMs: 2000,
         gitSafeDirectory: '*',
+      },
+      schedule: {
+        enabled: true,
+        crontabPath: 'crontab',
       },
       chat: {
         hermes: {
@@ -650,7 +666,7 @@ export function normalizeRawConfig(input: unknown): RawConfig {
   if (isPlainObject(input.apps)) {
     warnUnknown(
       input.apps,
-      ['monitor', 'files', 'editor', 'converter', 'camera', 'printer', 'ledger', 'terminal', 'shortcuts', 'chat'],
+      ['monitor', 'files', 'editor', 'converter', 'camera', 'printer', 'ledger', 'terminal', 'shortcuts', 'schedule', 'chat'],
       'apps.'
     );
     const apps = input.apps;
@@ -807,6 +823,13 @@ export function normalizeRawConfig(input: unknown): RawConfig {
       d.maxActive = asInt(s.maxActive, d.maxActive, 1, 32, 'apps.shortcuts.maxActive');
       d.stopGraceMs = asInt(s.stopGraceMs, d.stopGraceMs, 0, 10000, 'apps.shortcuts.stopGraceMs');
       d.gitSafeDirectory = asString(s.gitSafeDirectory, '*', 'apps.shortcuts.gitSafeDirectory', { trim: false, max: 1024 });
+    }
+    if (isPlainObject(apps.schedule)) {
+      const s = apps.schedule;
+      warnUnknown(s, ['enabled', 'crontabPath'], 'apps.schedule.');
+      const d = def.apps.schedule;
+      d.enabled = asBool(s.enabled, d.enabled, 'apps.schedule.enabled');
+      d.crontabPath = asString(s.crontabPath, d.crontabPath, 'apps.schedule.crontabPath', { max: 1024 }) || d.crontabPath;
     }
     if (isPlainObject(apps.chat)) {
       const c = apps.chat;
@@ -1041,6 +1064,10 @@ function buildCfg(raw: RawConfig): AppConfig {
       maxActive: raw.apps.shortcuts.maxActive,
       stopGraceMs: raw.apps.shortcuts.stopGraceMs,
       gitSafeDirectory: raw.apps.shortcuts.gitSafeDirectory,
+    },
+    schedule: {
+      enabled: raw.apps.schedule.enabled,
+      crontabPath: raw.apps.schedule.crontabPath,
     },
   };
 }

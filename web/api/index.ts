@@ -2001,6 +2001,157 @@ export const browseShortcutFiles = (path?: string) =>
     `./api/shortcuts/files${path ? `?path=${encodeURIComponent(path)}` : ''}`
   );
 
+/* ---------- Schedule（计划任务，Linux crontab 可视化管理） ---------- */
+
+export interface ScheduleTask {
+  id: string;
+  name: string;
+  expression: string;
+  command: string;
+  enabled: boolean;
+  line: number;
+  nextRuns: string[];
+}
+
+export interface ScheduleUnmanagedEntry {
+  key: string;
+  line: number;
+  expression: string;
+  command: string;
+}
+
+export interface ScheduleWarning {
+  line: number;
+  code: string;
+  message: string;
+}
+
+export interface ScheduleState {
+  enabled: boolean;
+  supported: boolean;
+  reason: string | null;
+  platform: string;
+  user: string;
+  timezone: string;
+  serverTime: string;
+  revision: string;
+  tasks: ScheduleTask[];
+  unmanaged: ScheduleUnmanagedEntry[];
+  warnings: ScheduleWarning[];
+}
+
+export type ScheduleTaskPayload = {
+  name: string;
+  expression: string;
+  enabled: boolean;
+} & (
+  | { mode: 'command'; command: string }
+  | { mode: 'script'; scriptPath: string; scriptArgs?: string }
+);
+
+export interface SchedulePreviewResult {
+  valid: boolean;
+  error?: string;
+  field?: string;
+  nextRuns: string[];
+}
+
+export interface ScheduleImportEntry {
+  key: string;
+  name: string;
+}
+
+/** Schedule API 错误：保留状态码、机器码、字段与 409 冲突时附带的最新快照 */
+export class ScheduleError extends Error {
+  status: number;
+  code: string;
+  field?: string;
+  state?: ScheduleState;
+  constructor(
+    message: string,
+    status: number,
+    code: string,
+    opts: { field?: string; state?: ScheduleState } = {}
+  ) {
+    super(message);
+    this.name = 'ScheduleError';
+    this.status = status;
+    this.code = code;
+    this.field = opts.field;
+    this.state = opts.state;
+  }
+}
+
+const SCHEDULE_ERROR_TEXT: Record<string, string> = {
+  disabled: 'Schedule is disabled.',
+  unsupported: 'Schedule is not supported on this server.',
+  'not-found': 'Task not found.',
+  conflict: 'The system crontab was modified outside Schedule.',
+  'invalid-revision': 'Reload Schedule and try again.',
+  'crontab-failed': 'Could not access the system crontab.',
+  'crontab-too-large': 'The crontab is too large to update.',
+  'invalid-import': 'The selected entries could not be imported.',
+};
+
+function scheduleJsonInit(method: string, payload: unknown): RequestInit {
+  return {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  };
+}
+
+async function scheduleRequest<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, init);
+  if (r.status === 401) throw unauthorized();
+  let body: unknown = null;
+  try {
+    body = await r.json();
+  } catch {
+    /* 非 JSON 响应按状态码处理 */
+  }
+  if (!r.ok) {
+    const b = (body && typeof body === 'object' ? body : {}) as {
+      error?: unknown;
+      detail?: unknown;
+      field?: unknown;
+      state?: unknown;
+    };
+    const code = typeof b.error === 'string' ? b.error : '';
+    const detail = typeof b.detail === 'string' && b.detail ? b.detail : '';
+    const state =
+      b.state && typeof b.state === 'object' ? (b.state as ScheduleState) : undefined;
+    throw new ScheduleError(detail || SCHEDULE_ERROR_TEXT[code] || `HTTP ${r.status}`, r.status, code || 'http-error', {
+      field: typeof b.field === 'string' ? b.field : undefined,
+      state,
+    });
+  }
+  return body as T;
+}
+
+export const fetchSchedule = () => scheduleRequest<ScheduleState>('./api/schedule');
+
+export const previewSchedule = (expression: string) =>
+  scheduleRequest<SchedulePreviewResult>('./api/schedule/preview', scheduleJsonInit('POST', { expression }));
+
+export const createScheduleTask = (revision: string, payload: ScheduleTaskPayload) =>
+  scheduleRequest<ScheduleState>('./api/schedule/tasks', scheduleJsonInit('POST', { revision, ...payload }));
+
+export const updateScheduleTask = (id: string, revision: string, payload: ScheduleTaskPayload) =>
+  scheduleRequest<ScheduleState>(
+    `./api/schedule/tasks/${encodeURIComponent(id)}`,
+    scheduleJsonInit('PUT', { revision, ...payload })
+  );
+
+export const deleteScheduleTask = (id: string, revision: string) =>
+  scheduleRequest<ScheduleState>(
+    `./api/schedule/tasks/${encodeURIComponent(id)}`,
+    scheduleJsonInit('DELETE', { revision })
+  );
+
+export const importScheduleEntries = (revision: string, entries: ScheduleImportEntry[]) =>
+  scheduleRequest<ScheduleState>('./api/schedule/import', scheduleJsonInit('POST', { revision, entries }));
+
 /* ============================ 首次安装引导 Setup ============================ */
 
 export interface SetupDefaults {
@@ -2088,6 +2239,7 @@ export type ConfigAppKey =
   | 'ledger'
   | 'terminal'
   | 'shortcuts'
+  | 'schedule'
   | 'chat';
 
 export type DeepPartial<T> = {
@@ -2184,6 +2336,11 @@ export interface ShortcutsAppConfig {
   gitSafeDirectory: string;
 }
 
+export interface ScheduleAppConfig {
+  enabled: boolean;
+  crontabPath: string;
+}
+
 export interface ChatAppConfig {
   hermes: {
     enabled: boolean;
@@ -2215,6 +2372,7 @@ export interface AppConfigMap {
   ledger: LedgerAppConfig;
   terminal: TerminalAppConfig;
   shortcuts: ShortcutsAppConfig;
+  schedule: ScheduleAppConfig;
   chat: ChatAppConfig;
 }
 

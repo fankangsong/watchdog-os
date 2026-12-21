@@ -175,6 +175,19 @@ async function putJson(url, body, headers = {}) {
     r = await putJson(BASE + '/api/config/apps/chat', { hermes: { apiKey: '' } }, H);
     ok('chat token cleared after trim test', r.status === 200 && r.json.secrets['hermes.apiKey'] === false);
 
+    // schedule 配置（enabled / crontabPath，热更新无需重启）
+    r = await getJson(BASE + '/api/config/apps/schedule', H);
+    ok('schedule defaults', r.status === 200 && r.json.config.enabled === true && r.json.config.crontabPath === 'crontab', JSON.stringify(r.json));
+    r = await putJson(BASE + '/api/config/apps/schedule', { enabled: false, crontabPath: '/usr/bin/crontab' }, H);
+    ok(
+      'schedule config updates live without restart',
+      r.status === 200 && r.json.config.enabled === false && r.json.config.crontabPath === '/usr/bin/crontab' &&
+        r.json.restartRequired === false && r.json.restartFields.length === 0,
+      JSON.stringify(r.json).slice(0, 300)
+    );
+    r = await putJson(BASE + '/api/config/apps/schedule', { crontabPath: 123 }, H);
+    ok('schedule wrong crontabPath 400', r.status === 400 && r.json.field === 'crontabPath', JSON.stringify(r.json));
+
     // 重启字段与即时字段标记
     r = await putJson(BASE + '/api/config/apps/editor', { drafts: { maxEntries: 60 } }, H);
     ok('editor non-restart field live', r.status === 200 && r.json.restartRequired === false && r.json.restartFields.length === 0);

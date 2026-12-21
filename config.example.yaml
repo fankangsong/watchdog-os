@@ -170,6 +170,12 @@ apps:
     # Linux 上脚本内 git 报 dubious ownership 时注入 safe.directory；留空关闭
     gitSafeDirectory: "*"
 
+  # 计划任务（Schedule，仅 Linux：可视化管理当前服务用户的 crontab）
+  schedule:
+    enabled: true
+    # crontab 可执行文件路径或 PATH 上的命令名；留空回退 crontab
+    crontabPath: crontab
+
   # AI 聊天与用量（Chat）
   chat:
     hermes:

@@ -133,6 +133,10 @@ const SCHEMAS: Record<AppConfigKey, SchemaMap> = {
     stopGraceMs: { kind: 'int', min: 0, max: 10000 },
     gitSafeDirectory: { kind: 'string', allowEmpty: true, trim: false, max: 1024 },
   },
+  schedule: {
+    enabled: { kind: 'bool' },
+    crontabPath: { kind: 'string', allowEmpty: true, max: 1024 },
+  },
   chat: {
     hermes: {
       enabled: { kind: 'bool' },
@@ -165,6 +169,7 @@ export const RESTART_FIELDS: Record<AppConfigKey, string[]> = {
   ledger: ['dbPath', 'backupDir', 'busyTimeoutMs'],
   terminal: ['enabled', 'backend', 'ttydPath', 'ttydPort', 'ttydArgs', 'cwd', 'wsl'],
   shortcuts: ['roots', 'dir'],
+  schedule: [],
   chat: [],
 };
 

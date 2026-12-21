@@ -28,6 +28,7 @@ const { normalizeRawConfig, defaultRawConfig } = await import(${JSON.stringify(c
 const fs = await import('node:fs');
 const def = defaultRawConfig();
 check('default terminal enabled', def.apps.terminal.enabled === true);
+check('default schedule config', def.apps.schedule.enabled === true && def.apps.schedule.crontabPath === 'crontab');
 check('default schemaVersion=2', def.system.schemaVersion === 2);
 const example = parseYaml(fs.readFileSync('config.example.yaml', 'utf8'));
 check('config.example matches defaults', JSON.stringify(normalizeRawConfig(example)) === JSON.stringify(def));

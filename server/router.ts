@@ -33,6 +33,7 @@ import { archiveRoute } from './api/archive';
 import { prefsRoute } from './api/prefs';
 import { draftsRoute } from './api/drafts';
 import { shortcutsRoute } from './api/shortcuts';
+import { scheduleRoute } from './api/schedule';
 import type { Req, Res, JwtPayload } from './types';
 import type { PrintRequest, PrinterOpError, PrinterOpSuccess } from './api/printer';
 
@@ -492,6 +493,12 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
   if (p === '/api/shortcuts' || p.startsWith('/api/shortcuts/')) {
     if (!checkAuth(req)) return unauthorized(req, res);
     return shortcutsRoute(req, res, p, url);
+  }
+
+  /* ---- 计划任务 API（Linux crontab 可视化管理，统一 JWT 鉴权）---- */
+  if (p === '/api/schedule' || p.startsWith('/api/schedule/')) {
+    if (!checkAuth(req)) return unauthorized(req, res);
+    return scheduleRoute(req, res, p, url);
   }
 
   /* ---- 静态页面 ---- */
