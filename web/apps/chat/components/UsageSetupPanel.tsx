@@ -5,7 +5,6 @@ import {
   ClassicyControlGroupFormRow,
   ClassicyControlGroupStack,
   ClassicyForm,
-  ClassicyFormButtonRow,
   ClassicyInput,
 } from '@classicy/classicy';
 import {
@@ -166,12 +165,12 @@ export function UsageSetupPanel({
       <div className="wd-chat-ui wd-usage-ui wd-usage-setup">
         <ClassicyForm layout="dialog" className="wd-usage-setup-form" onSubmitFunc={() => undefined}>
           <SettingsError>{loadError || 'Could Not Load Usage Configuration.'}</SettingsError>
-          <ClassicyFormButtonRow>
+          <div className="wd-usage-setup-actions">
             <ClassicyButton onClickFunc={onCancel}>Cancel</ClassicyButton>
             <ClassicyButton isDefault onClickFunc={() => void loadConfig()}>
               Retry
             </ClassicyButton>
-          </ClassicyFormButtonRow>
+          </div>
         </ClassicyForm>
       </div>
     );
@@ -208,6 +207,7 @@ export function UsageSetupPanel({
           <ClassicyControlGroup label="DeepSeek" layout="form">
             <ClassicyInput
               id="usage-setup-deepseek-url"
+              className="wd-usage-setup-url"
               labelTitle="Base URL"
               labelPosition="left"
               labelSize="small"
@@ -227,6 +227,7 @@ export function UsageSetupPanel({
             )}
             <ClassicyInput
               id="usage-setup-deepseek-key"
+              className="wd-usage-setup-key"
               labelTitle="API Key"
               labelPosition="left"
               labelSize="small"
@@ -261,6 +262,7 @@ export function UsageSetupPanel({
           <ClassicyControlGroup label="BigModel (Zhipu)" layout="form">
             <ClassicyInput
               id="usage-setup-zai-url"
+              className="wd-usage-setup-url"
               labelTitle="Base URL"
               labelPosition="left"
               labelSize="small"
@@ -280,6 +282,7 @@ export function UsageSetupPanel({
             )}
             <ClassicyInput
               id="usage-setup-zai-key"
+              className="wd-usage-setup-key"
               labelTitle="API Key"
               labelPosition="left"
               labelSize="small"
@@ -316,14 +319,14 @@ export function UsageSetupPanel({
           <SettingsError>{fieldErrors.general || generalError}</SettingsError>
         )}
 
-        <ClassicyFormButtonRow>
+        <div className="wd-usage-setup-actions">
           <ClassicyButton disabled={saving} onClickFunc={onCancel}>
             Cancel
           </ClassicyButton>
           <ClassicyButton isDefault buttonType="submit" disabled={saving}>
             {saving ? 'Saving…' : 'Save & Load'}
           </ClassicyButton>
-        </ClassicyFormButtonRow>
+        </div>
       </ClassicyForm>
     </div>
   );

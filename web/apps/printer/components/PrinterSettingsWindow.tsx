@@ -2,11 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   ClassicyButton,
   ClassicyCheckbox,
-  ClassicyControlGroup,
-  ClassicyControlGroupFormRow,
-  ClassicyControlGroupStack,
   ClassicyForm,
-  ClassicyFormButtonRow,
   ClassicyInput,
   ClassicyWindow,
 } from '@classicy/classicy';
@@ -17,12 +13,7 @@ import {
   Unauthorized,
   type PrinterAppConfig,
 } from '../../../api';
-import {
-  SettingsError,
-  SettingsHint,
-  SettingsRestartNotice,
-  parseIntInRange,
-} from '../../../ui/SettingsCommon';
+import { parseIntInRange } from '../../../ui/SettingsCommon';
 import { APP_ID, ICON } from '../lib';
 
 /** 本地草稿：数字字段保留原始输入串，保存时统一做范围校验 */
@@ -244,20 +235,13 @@ export function PrinterSettingsWindow({
     })();
   };
 
+  /** 字段下方的提示 / 错误（控制面板范式：错误优先，二者只显示其一） */
   const note = (key: FieldKey | 'cupsPassword', hint: ReactNode) => {
     if (fieldErrors[key]) {
-      return (
-        <ClassicyControlGroupFormRow>
-          <SettingsError>{fieldErrors[key]}</SettingsError>
-        </ClassicyControlGroupFormRow>
-      );
+      return <div className="pt-print-set-error" role="alert">{fieldErrors[key]}</div>;
     }
     if (!hint) return null;
-    return (
-      <ClassicyControlGroupFormRow>
-        <SettingsHint>{hint}</SettingsHint>
-      </ClassicyControlGroupFormRow>
-    );
+    return <div className="pt-print-set-hint">{hint}</div>;
   };
 
   return (
@@ -270,191 +254,233 @@ export function PrinterSettingsWindow({
       resizable={false}
       zoomable={false}
       collapsable={false}
-      scrollable
-      initialSize={[480, 560]}
+      scrollable={false}
+      backgroundColor="var(--color-system-03)"
+      initialSize={[480, 0]}
       initialPosition={['center', 'center']}
       onCloseFunc={onClose}
     >
       <ClassicyForm
-        layout="dialog"
-        className="pt-printer-set-form"
+        className="pt-print-set-form"
         onSubmitFunc={handleSubmit}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && !saving) onClose();
         }}
       >
         {loading ? (
-          <SettingsHint>Loading Configuration…</SettingsHint>
+          <div className="pt-print-set-state">Loading Configuration…</div>
         ) : loadError ? (
-          <SettingsError>{loadError}</SettingsError>
+          <div className="pt-print-set-error" role="alert">{loadError}</div>
         ) : draft ? (
-          <ClassicyControlGroupStack>
-            <ClassicyControlGroup label="CUPS" layout="form">
-              <ClassicyControlGroupFormRow>
-                <ClassicyCheckbox
-                  id="print-set-enabled"
-                  label="Enable Printer"
-                  labelSize="small"
-                  checked={draft.enabled}
-                  disabled={busy}
-                  onClickFunc={(checked) => patch({ enabled: checked })}
-                />
-              </ClassicyControlGroupFormRow>
-              <ClassicyInput
-                id="print-set-cups-url"
-                labelTitle="CUPS URL"
-                labelPosition="left"
-                labelSize="small"
-                prefillValue={draft.cupsUrl}
-                placeholder="http://127.0.0.1:631"
-                disabled={busy}
-                onChangeFunc={(e) => patch({ cupsUrl: e.target.value })}
-              />
-              {note('cupsUrl', 'Required To Connect; Empty = No CUPS Server Configured. User Name and Password Are Optional.')}
-              <ClassicyInput
-                id="print-set-cups-user"
-                labelTitle="User Name"
-                labelPosition="left"
-                labelSize="small"
-                prefillValue={draft.cupsUser}
-                placeholder="Anonymous"
-                disabled={busy}
-                onChangeFunc={(e) => patch({ cupsUser: e.target.value })}
-              />
-              {note('cupsUser', 'Optional. Empty = anonymous.')}
-              <ClassicyInput
-                id="print-set-cups-password"
-                labelTitle="Password"
-                labelPosition="left"
-                labelSize="small"
-                type="password"
-                analyticsPrivate
-                prefillValue={passwordInput}
-                placeholder={hasStoredPassword ? 'Stored — leave blank to keep' : 'Leave blank for anonymous'}
-                disabled={busy || clearPassword}
-                onChangeFunc={(e) => {
-                  setPasswordInput(e.target.value);
-                  setFieldErrors((prev) => {
-                    if (!prev.cupsPassword) return prev;
-                    const next = { ...prev };
-                    delete next.cupsPassword;
-                    return next;
-                  });
-                  setSaveError('');
-                }}
-              />
-              <ClassicyControlGroupFormRow>
-                <ClassicyCheckbox
-                  id="print-set-cups-password-clear"
-                  label="Clear Stored Password"
-                  labelSize="small"
-                  checked={clearPassword}
-                  disabled={busy || !hasStoredPassword}
-                  onClickFunc={(checked) => {
-                    setClearPassword(checked);
-                    setFieldErrors((prev) => {
-                      if (!prev.cupsPassword) return prev;
-                      const next = { ...prev };
-                      delete next.cupsPassword;
-                      return next;
-                    });
-                  }}
-                />
-              </ClassicyControlGroupFormRow>
-              {note(
-                'cupsPassword',
-                hasStoredPassword
-                  ? 'Stored In config.yaml (0600); Leave Blank To Keep The Existing Password.'
-                  : 'Optional. Stored In config.yaml (0600) And Never Returned By The API. Leave Blank For Anonymous.'
+          <>
+            {/* CUPS 分组 */}
+            <section className="pt-print-set-group" aria-labelledby="print-set-cups">
+              <h2 id="print-set-cups" className="pt-print-set-title">CUPS</h2>
+              <div className="pt-print-set-body">
+                <div className="pt-print-set-check">
+                  <ClassicyCheckbox
+                    id="print-set-enabled"
+                    label="Enable Printer"
+                    checked={draft.enabled}
+                    disabled={busy}
+                    onClickFunc={(checked) => patch({ enabled: checked })}
+                  />
+                </div>
+
+                <div className="pt-print-set-row">
+                  <label className="pt-print-set-label" htmlFor="print-set-cups-url">CUPS URL</label>
+                  <div className="pt-print-set-field">
+                    <div className="pt-print-set-control pt-print-set-control-wide">
+                      <ClassicyInput
+                        id="print-set-cups-url"
+                        prefillValue={draft.cupsUrl}
+                        placeholder="http://127.0.0.1:631"
+                        disabled={busy}
+                        onChangeFunc={(e) => patch({ cupsUrl: e.target.value })}
+                      />
+                    </div>
+                    {note('cupsUrl', 'Required To Connect; Empty = No CUPS Server Configured. User Name and Password Are Optional.')}
+                  </div>
+                </div>
+
+                <div className="pt-print-set-row">
+                  <label className="pt-print-set-label" htmlFor="print-set-cups-user">User Name</label>
+                  <div className="pt-print-set-field">
+                    <div className="pt-print-set-control pt-print-set-control-md">
+                      <ClassicyInput
+                        id="print-set-cups-user"
+                        prefillValue={draft.cupsUser}
+                        placeholder="Anonymous"
+                        disabled={busy}
+                        onChangeFunc={(e) => patch({ cupsUser: e.target.value })}
+                      />
+                    </div>
+                    {note('cupsUser', 'Optional. Empty = anonymous.')}
+                  </div>
+                </div>
+
+                <div className="pt-print-set-row">
+                  <label className="pt-print-set-label" htmlFor="print-set-cups-password">Password</label>
+                  <div className="pt-print-set-field">
+                    <div className="pt-print-set-control pt-print-set-control-md">
+                      <ClassicyInput
+                        id="print-set-cups-password"
+                        type="password"
+                        analyticsPrivate
+                        prefillValue={passwordInput}
+                        placeholder={hasStoredPassword ? 'Stored — leave blank to keep' : 'Leave blank for anonymous'}
+                        disabled={busy || clearPassword}
+                        onChangeFunc={(e) => {
+                          setPasswordInput(e.target.value);
+                          setFieldErrors((prev) => {
+                            if (!prev.cupsPassword) return prev;
+                            const next = { ...prev };
+                            delete next.cupsPassword;
+                            return next;
+                          });
+                          setSaveError('');
+                        }}
+                      />
+                    </div>
+                    <div className="pt-print-set-check">
+                      <ClassicyCheckbox
+                        id="print-set-cups-password-clear"
+                        label="Clear Stored Password"
+                        checked={clearPassword}
+                        disabled={busy || !hasStoredPassword}
+                        onClickFunc={(checked) => {
+                          setClearPassword(checked);
+                          setFieldErrors((prev) => {
+                            if (!prev.cupsPassword) return prev;
+                            const next = { ...prev };
+                            delete next.cupsPassword;
+                            return next;
+                          });
+                        }}
+                      />
+                    </div>
+                    {note(
+                      'cupsPassword',
+                      hasStoredPassword
+                        ? 'Stored In config.yaml (0600); Leave Blank To Keep The Existing Password.'
+                        : 'Optional. Stored In config.yaml (0600) And Never Returned By The API. Leave Blank For Anonymous.'
+                    )}
+                  </div>
+                </div>
+
+                <div className="pt-print-set-row">
+                  <label className="pt-print-set-label" htmlFor="print-set-cups-timeout">Timeout (ms)</label>
+                  <div className="pt-print-set-field">
+                    <div className="pt-print-set-control pt-print-set-control-sm">
+                      <ClassicyInput
+                        id="print-set-cups-timeout"
+                        prefillValue={draft.cupsTimeoutMs}
+                        placeholder="15000"
+                        disabled={busy}
+                        onChangeFunc={(e) => patch({ cupsTimeoutMs: e.target.value })}
+                      />
+                    </div>
+                    {note('cupsTimeoutMs', '1000–120000 ms. Empty = 15000.')}
+                  </div>
+                </div>
+
+                <div className="pt-print-set-check">
+                  <ClassicyCheckbox
+                    id="print-set-cups-insecure"
+                    label="Insecure TLS"
+                    checked={draft.cupsInsecureTls}
+                    disabled={busy}
+                    onClickFunc={(checked) => patch({ cupsInsecureTls: checked })}
+                  />
+                </div>
+                {note('cupsInsecureTls', 'Skip TLS certificate verification for HTTPS CUPS servers.')}
+              </div>
+            </section>
+
+            {/* Monitoring 分组 */}
+            <section className="pt-print-set-group" aria-labelledby="print-set-monitoring">
+              <h2 id="print-set-monitoring" className="pt-print-set-title">Monitoring</h2>
+              <div className="pt-print-set-body">
+                <div className="pt-print-set-row">
+                  <label className="pt-print-set-label" htmlFor="print-set-interval">Poll Interval (ms)</label>
+                  <div className="pt-print-set-field">
+                    <div className="pt-print-set-control pt-print-set-control-md">
+                      <ClassicyInput
+                        id="print-set-interval"
+                        prefillValue={draft.intervalMs}
+                        placeholder="10000"
+                        disabled={busy}
+                        onChangeFunc={(e) => patch({ intervalMs: e.target.value })}
+                      />
+                    </div>
+                    {note('intervalMs', '5000–3600000 ms. Empty = 10000. Restart WatchDog OS after change.')}
+                  </div>
+                </div>
+
+                <div className="pt-print-set-row">
+                  <label className="pt-print-set-label" htmlFor="print-set-history-interval">History Interval (ms)</label>
+                  <div className="pt-print-set-field">
+                    <div className="pt-print-set-control pt-print-set-control-md">
+                      <ClassicyInput
+                        id="print-set-history-interval"
+                        prefillValue={draft.historyIntervalMs}
+                        placeholder="60000"
+                        disabled={busy}
+                        onChangeFunc={(e) => patch({ historyIntervalMs: e.target.value })}
+                      />
+                    </div>
+                    {note('historyIntervalMs', '15000–3600000 ms. Empty = 60000. Restart WatchDog OS after change.')}
+                  </div>
+                </div>
+
+                <div className="pt-print-set-row">
+                  <label className="pt-print-set-label" htmlFor="print-set-history-limit">History Limit</label>
+                  <div className="pt-print-set-field">
+                    <div className="pt-print-set-control pt-print-set-control-sm">
+                      <ClassicyInput
+                        id="print-set-history-limit"
+                        prefillValue={draft.historyLimit}
+                        placeholder="200"
+                        disabled={busy}
+                        onChangeFunc={(e) => patch({ historyLimit: e.target.value })}
+                      />
+                    </div>
+                    {note('historyLimit', '1–500 entries. Empty = 200.')}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <div className="pt-print-set-foot">
+              {restartFields.length > 0 && (
+                <div className="pt-print-set-hint" role="status">
+                  Restart WatchDog OS to apply: {restartFields.join(', ')}
+                </div>
               )}
-              <ClassicyInput
-                id="print-set-cups-timeout"
-                labelTitle="Timeout (ms)"
-                labelPosition="left"
-                labelSize="small"
-                prefillValue={draft.cupsTimeoutMs}
-                placeholder="15000"
-                disabled={busy}
-                onChangeFunc={(e) => patch({ cupsTimeoutMs: e.target.value })}
-              />
-              {note('cupsTimeoutMs', '1000–120000 ms. Empty = 15000.')}
-              <ClassicyControlGroupFormRow>
-                <ClassicyCheckbox
-                  id="print-set-cups-insecure"
-                  label="Insecure TLS"
-                  labelSize="small"
-                  checked={draft.cupsInsecureTls}
-                  disabled={busy}
-                  onClickFunc={(checked) => patch({ cupsInsecureTls: checked })}
-                />
-              </ClassicyControlGroupFormRow>
-              {note('cupsInsecureTls', 'Skip TLS certificate verification for HTTPS CUPS servers.')}
-            </ClassicyControlGroup>
-
-            <ClassicyControlGroup label="Monitoring" layout="form">
-              <ClassicyInput
-                id="print-set-interval"
-                labelTitle="Poll Interval (ms)"
-                labelPosition="left"
-                labelSize="small"
-                prefillValue={draft.intervalMs}
-                placeholder="10000"
-                disabled={busy}
-                onChangeFunc={(e) => patch({ intervalMs: e.target.value })}
-              />
-              {note('intervalMs', '5000–3600000 ms. Empty = 10000. Restart WatchDog OS after change.')}
-              <ClassicyInput
-                id="print-set-history-interval"
-                labelTitle="History Interval (ms)"
-                labelPosition="left"
-                labelSize="small"
-                prefillValue={draft.historyIntervalMs}
-                placeholder="60000"
-                disabled={busy}
-                onChangeFunc={(e) => patch({ historyIntervalMs: e.target.value })}
-              />
-              {note(
-                'historyIntervalMs',
-                '15000–3600000 ms. Empty = 60000. Restart WatchDog OS after change.'
+              {saveError && (
+                <div className="pt-print-set-error" role="alert">{saveError}</div>
               )}
-              <ClassicyInput
-                id="print-set-history-limit"
-                labelTitle="History Limit"
-                labelPosition="left"
-                labelSize="small"
-                prefillValue={draft.historyLimit}
-                placeholder="200"
-                disabled={busy}
-                onChangeFunc={(e) => patch({ historyLimit: e.target.value })}
-              />
-              {note('historyLimit', '1–500 entries. Empty = 200.')}
-            </ClassicyControlGroup>
-          </ClassicyControlGroupStack>
-        ) : null}
-
-        <SettingsRestartNotice fields={restartFields} />
-        {saveError && <SettingsError>{saveError}</SettingsError>}
-
-        <ClassicyFormButtonRow>
-          {done ? (
-            <ClassicyButton isDefault onClickFunc={onClose}>
-              Done
-            </ClassicyButton>
-          ) : loading || !!loadError || !draft ? (
-            <ClassicyButton isDefault onClickFunc={onClose}>
-              Close
-            </ClassicyButton>
-          ) : (
-            <>
-              <ClassicyButton disabled={saving} onClickFunc={onClose}>
-                Cancel
-              </ClassicyButton>
-              <ClassicyButton isDefault buttonType="submit" disabled={saving || !draft}>
-                {saving ? 'Saving…' : 'Save'}
-              </ClassicyButton>
-            </>
-          )}
-        </ClassicyFormButtonRow>
+              <div className="pt-print-set-actions">
+                {done ? (
+                  <ClassicyButton isDefault onClickFunc={onClose}>Done</ClassicyButton>
+                ) : (
+                  <>
+                    <ClassicyButton disabled={saving} onClickFunc={onClose}>Cancel</ClassicyButton>
+                    <ClassicyButton isDefault buttonType="submit" disabled={saving || !draft}>
+                      {saving ? 'Saving…' : 'Save'}
+                    </ClassicyButton>
+                  </>
+                )}
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="pt-print-set-foot">
+            <div className="pt-print-set-actions">
+              <ClassicyButton isDefault onClickFunc={onClose}>Close</ClassicyButton>
+            </div>
+          </div>
+        )}
       </ClassicyForm>
     </ClassicyWindow>
   );

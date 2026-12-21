@@ -1344,7 +1344,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           collapsable={false}
           resizable={false}
           scrollable={false}
-          initialSize={[460, 330]}
+          initialSize={[460, 0]}
           initialPosition={['center', 'center']}
           onCloseFunc={() => setOpenDialog(false)}
         >
@@ -1365,8 +1365,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
                   prefillValue={openInput}
                   onChangeFunc={(e) => setOpenInput(e.target.value)}
                 />
-                <ClassicyButton buttonSize="small" buttonType="button" onClickFunc={() => setPickerOpen(true)}>
-                  Browse…
+                <ClassicyButton padding='xl' buttonType="button" onClickFunc={() => setPickerOpen(true)}>
+                  Browse
                 </ClassicyButton>
               </div>
             </div>

@@ -53,7 +53,10 @@
   `web/utils/fontStacks.ts` 的 `CJK_MONO_FALLBACK` / `withCjkFallback`。
 - 字号与字重统一走主题 token：
   - 正文、分组标题、标签、按钮、复选框：`var(--ui-font-size)`（12px）+ 常规字重 400；
-  - 次级说明 / 注释：`var(--ui-font-size-small)`（10px）。
+  - 次级说明 / 注释：与正文同为 12px 下限，靠颜色 / 间距区分层级，不缩小字号。
+- **最小字号 12px（中英文一致）**：中文与英文可见文本的字号下限统一为 12px，
+  任何内容（次级说明 / 注释、标签、状态栏、角标等）不得使用小于 12px 的字号。
+  主题 token `--ui-font-size-small`（约 10px）低于该下限，不得用于文本。
 - 不自行放大或加粗标题；层级靠分组、间距与位置表达（对齐官方控制面板）。
 - 压在边线上的标题 `line-height: var(--ui-font-size)`，其余 `normal`。
 - 不写 `calc(var(--ui-font-size) + Npx)` 之类的派生字号。
@@ -211,6 +214,29 @@
   设置窗口的动作行紧跟内容，按 §9 用 `initialSize={[W, 0]}` 让窗口高度贴合表单；
   不要用 `margin-top: auto` / 固定大高度制造按钮贴底的空白。
 
+- **按钮行间距必须先算组件自带 margin，禁止与父容器 gap 叠加。**
+  Classicy 原生组件不是无样式容器：`ClassicyFormButtonRow` 固定
+  `margin-top: var(--layout-group-gap)`（Platinum 为 16px，用途是 `ClassicyForm`
+  内分隔控件组）；`ClassicyButton` 默认 `margin="md"` =
+  `var(--window-padding-size)`（Platinum 为 6px，`sm` 为其一半）。放进已有
+  `gap: var(--layout-item-gap)`（4px）的 flex 列时，按钮上方会变成
+  `4 + 16 + 6 = 26px`，按钮下方还有 `6 + 容器 padding`，形成"上方空一大块、
+  下方贴边"的观感（文件选择器曾踩坑）。规避方法：
+  1. 用 `ClassicyFormButtonRow` 就放在 `ClassicyForm` 内作为最后一行，
+     父容器不再额外给它 gap；不要把它塞进普通 flex 列。
+  2. 非表单的紧凑对话框（文件选择器、信息窗等）用自有 `pt-*` 容器实现同等
+     按钮行语义：`display: flex; justify-content: flex-end; gap: var(--button-gap)`，
+     不引入 group-gap。
+  3. 不用 `style={{ marginTop: 0 }}` 或 `.classicy*` 选择器覆盖原生视觉（见 §2）；
+     在"是否使用该组件"这一层做选择，而不是事后打补丁。
+  4. 基准配方参考 Layout Settings（`.pt-ly-settings-form` / `.pt-ly-set-actions`）：
+     表单 `gap: 10px`、`padding: 12px 12px 10px`，按钮行用自有 flex 容器，
+     于是按钮上间距 = `10 + 6 = 16px`、下间距 = `6 + 10 = 16px`，上下一致。
+     紧凑对话框沿用这组数值即可，不要只调按钮行而把容器 padding 留在 4px。
+  5. 验收时算一遍：上间距 = 父 gap + 按钮 margin-top，下间距 =
+     按钮 margin-bottom + 容器 padding，两者应接近；上间距明显大于下间距
+     就说明有组件 margin 漏算，下间距明显过小说明容器 padding 不足。
+
 - **例外：纯文本键值行可用基线对齐。**
   两侧都是文本（如 CUPS 信息 `.pt-cups-row`）时允许 `align-items: baseline`
   + 两列网格，保证字号不同的文本底部基线一致；一旦涉及输入框、按钮等控件，
@@ -235,7 +261,8 @@
   - 每个容器只用一个统一内边距值，优先四边同值；确需不对称时水平 / 垂直各自成对
     （如分组框 `12px 10px 10px`、表单左右 `12px`，见 §9），且同一应用内保持一致；
   - 间距用父容器 `gap` 表达，不在子元素上各写 `margin` 拼留白，
-    避免相邻元素间距叠加失控；
+    避免相邻元素间距叠加失控；原生 / 第三方组件自带的 margin 同样计入
+    间距预算（典型见 §14 `ClassicyFormButtonRow`）；
   - 嵌套容器（面板内有卡片、卡片内有表单）每层各自保留内边距，
     不因外层已留白而取消内层留白；选中 / 高亮背景可铺到容器内边距，
     但文本内容仍保持对齐线（§14）。
@@ -248,6 +275,8 @@
 - 设置窗口验收：默认 / 加载 / 错误状态下窗口高度贴合表单内容；最后分组 → 说明/错误 →
   动作行的间距等于表单 `gap`（10px）与底部区 `gap`（6px）；按钮行下方只剩表单
   `padding-bottom`（10px）+ `ClassicyButton` 自身外边距（约 6px），不得出现大于正常间距的空白（见 §9）。
+- 按钮行验收：上间距（父 gap + 按钮 margin-top）与下间距（按钮 margin-bottom +
+  容器 padding）应接近；出现"按钮上方大块空白、下方贴边"时先查组件自带 margin（见 §14）。
 - 交互用无头浏览器（CDP）冒烟：打开应用、面板开关、滚动、设置保存、
   刷新后不自动打开（`resetRestoredDesktopApps()` 语义），且无控制台报错。
 - 按改动范围运行 `test/` 下对应脚本；提交前 `node scripts/check-commit-env.mjs`。

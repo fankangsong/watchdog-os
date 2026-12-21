@@ -879,29 +879,61 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-bottom: 8px;
+  min-width: 0;
 }
 .pt-chat-onboarding-lead {
-  font-weight: bold;
+  font-size: var(--ui-font-size);
   color: var(--color-black);
 }
+.pt-chat-onboarding-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--button-gap);
+}
+/* Usage Setup：控制面板范式（见 design-guide §9/§14）
+   灰底由窗口负责；表单 gap 10px + padding 12px 12px 10px，控件紧凑不铺满，
+   次级说明走 --ui-font-size-small，标题不加粗，按钮行上下各 16px。 */
 .wd-usage-setup {
   overflow: auto;
 }
 .wd-usage-setup-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: 8px;
+  padding: 12px 12px 10px;
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+}
+.wd-usage-setup-form .pt-settings-hint,
+.wd-usage-setup-form .pt-settings-error {
+  font-size: var(--ui-font-size-small);
+  line-height: normal;
+}
+.wd-usage-setup-form .pt-settings-error {
+  overflow-wrap: anywhere;
 }
 .wd-usage-setup-head {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-bottom: 8px;
+  min-width: 0;
 }
 .wd-usage-setup-lead {
-  font-weight: bold;
+  font-size: var(--ui-font-size);
+  color: var(--color-black);
+}
+/* 三档控件宽：URL 200px、密钥 160px（design-guide §9 specificity 高于原生 holder） */
+.wd-usage-setup-form .wd-usage-setup-url { width: 200px; }
+.wd-usage-setup-form .wd-usage-setup-key { width: 160px; }
+/* 自有 flex 按钮行：右对齐，不引入 ClassicyFormButtonRow 的 group-gap */
+.wd-usage-setup-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--button-gap);
 }
 
 /* 动效在 reduced-motion 下静止；光标、呼吸灯与理发店条纹只是状态提示。 */

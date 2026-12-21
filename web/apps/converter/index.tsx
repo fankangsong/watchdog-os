@@ -8,6 +8,7 @@ import {
   ClassicyAlert,
   ClassicyApp,
   ClassicyPopUpMenu,
+  ClassicyScrollArea,
   ClassicyWindow,
   dispatch,
   useClassicyAboutMenu,
@@ -275,15 +276,17 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
         {/* 内容区：工具栏 → 双栏工作区（Source / Export）→ 状态栏 */}
         <div className="pt-conv">
           <div className="pt-conv-toolbar">
-            <ClassicyPopUpMenu
-              id="cv-quality"
-              label="Quality"
-              labelPosition="left"
-              size="small"
-              options={QUALITY_LEVELS.map((q) => ({ value: q.value, label: q.label }))}
-              selected={prefs.quality}
-              onChangeFunc={(e) => setPref('quality', e.target.value)}
-            />
+            <div className="pt-conv-quality">
+              <ClassicyPopUpMenu
+                id="cv-quality"
+                label="Quality"
+                labelPosition="left"
+                size="small"
+                options={QUALITY_LEVELS.map((q) => ({ value: q.value, label: q.label }))}
+                selected={prefs.quality}
+                onChangeFunc={(e) => setPref('quality', e.target.value)}
+              />
+            </div>
             <span className="pt-conv-toolbar-sp" />
             <span className="pt-conv-toolbar-hint">HEIC / HEIF → JPEG</span>
           </div>
@@ -298,19 +301,21 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
                   <span className="pt-conv-pane-title">Source</span>
                   <span className="pt-conv-pane-meta">HEIC / HEIF</span>
                 </header>
-                <div className="pt-conv-pane-body">
-                  {!picked ? (
-                    <ConverterLanding onChoose={startPick} />
-                  ) : (
-                    <ConverterFileCard
-                      file={picked}
-                      canConvert={canConvert}
-                      busy={!!job}
-                      onChoose={startPick}
-                      onConvert={() => runConvertRef.current?.(false)}
-                    />
-                  )}
-                </div>
+                <ClassicyScrollArea className="pt-conv-pane-body" vertical="auto" horizontal="never">
+                  <div className="pt-conv-pane-content">
+                    {!picked ? (
+                      <ConverterLanding onChoose={startPick} />
+                    ) : (
+                      <ConverterFileCard
+                        file={picked}
+                        canConvert={canConvert}
+                        busy={!!job}
+                        onChoose={startPick}
+                        onConvert={() => runConvertRef.current?.(false)}
+                      />
+                    )}
+                  </div>
+                </ClassicyScrollArea>
               </section>
 
               <section className="pt-conv-pane" aria-label="Export">
@@ -321,30 +326,32 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
                   <span className="pt-conv-pane-title">Export</span>
                   <span className="pt-conv-pane-meta">JPEG · {qualityLevel.label}</span>
                 </header>
-                <div className="pt-conv-pane-body">
-                  {job ? (
-                    <ConverterProgress name={job} onCancel={cancelJob} />
-                  ) : result ? (
-                    <ConverterResult result={result} />
-                  ) : (
-                    <div className="pt-conv-export-idle">
-                      <div className="pt-conv-stamp" aria-hidden="true">
-                        JPG
+                <ClassicyScrollArea className="pt-conv-pane-body" vertical="auto" horizontal="never">
+                  <div className="pt-conv-pane-content">
+                    {job ? (
+                      <ConverterProgress name={job} onCancel={cancelJob} />
+                    ) : result ? (
+                      <ConverterResult result={result} />
+                    ) : (
+                      <div className="pt-conv-export-idle">
+                        <div className="pt-conv-stamp" aria-hidden="true">
+                          JPG
+                        </div>
+                        <div className="pt-conv-idle-title">Nothing exported yet</div>
+                        <div className="pt-conv-idle-text">
+                          Converted pictures appear here with an export address you can copy. Files are saved
+                          next to the original.
+                        </div>
                       </div>
-                      <div className="pt-conv-idle-title">Nothing exported yet</div>
-                      <div className="pt-conv-idle-text">
-                        Converted pictures appear here with an export address you can copy. Files are saved
-                        next to the original.
-                      </div>
-                    </div>
-                  )}
-                </div>
+                    )}
+                  </div>
+                </ClassicyScrollArea>
               </section>
             </div>
           </div>
 
           {/* 状态栏：左上下文 / 右全局信息（规范「Status bar」） */}
-          <div className="pt-conv-status">
+          <div className="pt-conv-status" role="status" aria-live="polite">
             <span className={`pt-conv-status-left${summary?.error ? ' pt-conv-status-err' : ''}`}>
               {statusLeft}
             </span>

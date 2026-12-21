@@ -1,7 +1,11 @@
 // 通用文件选择对话框：白名单根内单列浏览目录，选中文件后双击 / Choose 确认。
 // 目录数据源由调用方经 load 注入；应用侧统一通过 FsPickerDialog 使用。
 import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { ClassicyButton, ClassicyFormButtonRow, ClassicyWindow } from '@classicy/classicy';
+import {
+  ClassicyButton,
+  ClassicyScrollArea,
+  ClassicyWindow,
+} from '@classicy/classicy';
 import './FilePickerDialog.css';
 
 export interface FilePickerEntry {
@@ -192,43 +196,57 @@ export function FilePickerDialog<T extends FilePickerEntry>({
             <FolderUpGlyph />
           </button>
           <span className="pt-fp-path" aria-label="Current folder">
-            {currentPath || 'Roots'}
+            <span className="pt-fp-path-text">{currentPath || 'Roots'}</span>
           </span>
         </div>
 
-        <div className="pt-fp-list" role="listbox" aria-label="Files and folders">
-          {loading ? (
-            <div className="pt-fp-empty">Loading folder…</div>
-          ) : error ? (
-            <div className="pt-fp-empty">{error}</div>
-          ) : entries.length > 0 ? (
-            entries.map((entry) => {
-              const metaText = meta?.(entry);
-              return (
-                <button
-                  key={entry.path}
-                  type="button"
-                  role="option"
-                  aria-selected={entry.path === selectedPath}
-                  className={`pt-fp-row${entry.path === selectedPath ? ' sel' : ''}`}
-                  onClick={() => setSelectedPath(entry.path)}
-                  onDoubleClick={() => activateEntry(entry)}
-                  onKeyDown={(event) => handleRowKeyDown(event, entry)}
-                >
-                  {iconFor ? iconFor(entry) : entry.type === 'dir' ? <FolderGlyph /> : <FileGlyph />}
-                  <span className="pt-fp-name">{entry.name}</span>
-                  {metaText ? <span className="pt-fp-meta">{metaText}</span> : null}
-                </button>
-              );
-            })
-          ) : (
-            <div className="pt-fp-empty">{emptyText}</div>
-          )}
+        <div className="pt-fp-list">
+          <ClassicyScrollArea
+            className="pt-fp-list-scroll"
+            vertical="auto"
+            horizontal="never"
+            viewportProps={{ role: 'listbox', 'aria-label': 'Files and folders' }}
+          >
+            {loading ? (
+              <div className="pt-fp-empty">Loading folder…</div>
+            ) : error ? (
+              <div className="pt-fp-empty">{error}</div>
+            ) : entries.length > 0 ? (
+              entries.map((entry) => {
+                const metaText = meta?.(entry);
+                return (
+                  <button
+                    key={entry.path}
+                    type="button"
+                    role="option"
+                    aria-selected={entry.path === selectedPath}
+                    className={`pt-fp-row${entry.path === selectedPath ? ' sel' : ''}`}
+                    onClick={() => setSelectedPath(entry.path)}
+                    onDoubleClick={() => activateEntry(entry)}
+                    onKeyDown={(event) => handleRowKeyDown(event, entry)}
+                  >
+                    {iconFor ? iconFor(entry) : entry.type === 'dir' ? <FolderGlyph /> : <FileGlyph />}
+                    <span className="pt-fp-name">{entry.name}</span>
+                    {metaText ? <span className="pt-fp-meta">{metaText}</span> : null}
+                  </button>
+                );
+              })
+            ) : (
+              <div className="pt-fp-empty">{emptyText}</div>
+            )}
+          </ClassicyScrollArea>
         </div>
 
-        <div className="pt-fp-hint">{hint(selectableEntry)}</div>
+        <div className="pt-fp-hint" role="status" aria-live="polite">
+          <span
+            className="pt-fp-hint-dot"
+            data-state={selectableEntry ? 'ok' : 'muted'}
+            aria-hidden="true"
+          />
+          <span className="pt-fp-hint-text">{hint(selectableEntry)}</span>
+        </div>
 
-        <ClassicyFormButtonRow>
+        <div className="pt-fp-actions">
           <ClassicyButton onClickFunc={onClose}>Cancel</ClassicyButton>
           <ClassicyButton
             isDefault
@@ -237,7 +255,7 @@ export function FilePickerDialog<T extends FilePickerEntry>({
           >
             Choose
           </ClassicyButton>
-        </ClassicyFormButtonRow>
+        </div>
       </div>
     </ClassicyWindow>
   );

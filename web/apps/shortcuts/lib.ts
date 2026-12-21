@@ -3,7 +3,7 @@ import shortcutsIcon from '../../assets/icons/shortcuts.svg?no-inline';
 /** 应用 id / 名称 / 图标：入口、窗口与 About 菜单共用，避免多处重复声明漂移 */
 export const APP_ID = 'shortcuts';
 export const APP_NAME = 'Shortcuts';
-/** 应用图标：Platinum 规范自绘（白卡 + 绿色命令提示符 + 绿色运行三角），见 web/assets/icons/shortcuts.svg */
+/** 应用图标：Platinum 规范自绘（不规则绿色闪电，取「快捷」之意），见 web/assets/icons/shortcuts.svg */
 export const ICON = shortcutsIcon;
 
 /* ---------- 数据模型：阶段 1 使用本地 mock；阶段 3 改为 API 返回的形状 ---------- */

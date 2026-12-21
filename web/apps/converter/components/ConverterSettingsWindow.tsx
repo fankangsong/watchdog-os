@@ -6,6 +6,7 @@ import {
   ClassicyControlGroup,
   ClassicyControlGroupFormRow,
   ClassicyControlGroupStack,
+  ClassicyForm,
   ClassicyFormButtonRow,
   ClassicyInput,
   ClassicyWindow,
@@ -144,11 +145,20 @@ export function ConverterSettingsWindow({ onClose, onLogout }: ConverterSettings
       zoomable={false}
       collapsable={false}
       closable
-      initialSize={[480, 320]}
+      initialSize={[480, 0]}
       initialPosition={['center', 'center']}
       onCloseFunc={onClose}
     >
-      <div className="pt-conv-set">
+      <ClassicyForm
+        className="pt-conv-set"
+        onSubmitFunc={(e) => {
+          e.preventDefault();
+          void handleSave();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !saving) onClose();
+        }}
+      >
         {loading ? (
           <SettingsHint>Loading Settings…</SettingsHint>
         ) : loadError ? (
@@ -201,27 +211,27 @@ export function ConverterSettingsWindow({ onClose, onLogout }: ConverterSettings
             )}
           </>
         ) : null}
-      </div>
-      <ClassicyFormButtonRow>
-        {loading || !!loadError || !draft ? (
-          <ClassicyButton isDefault onClickFunc={onClose}>
-            Close
-          </ClassicyButton>
-        ) : restartFields !== null ? (
-          <ClassicyButton isDefault onClickFunc={onClose}>
-            Done
-          </ClassicyButton>
-        ) : (
-          <>
-            <ClassicyButton disabled={saving} onClickFunc={onClose}>
-              Cancel
+        <ClassicyFormButtonRow>
+          {loading || !!loadError || !draft ? (
+            <ClassicyButton isDefault onClickFunc={onClose}>
+              Close
             </ClassicyButton>
-            <ClassicyButton isDefault disabled={saving} onClickFunc={() => void handleSave()}>
-              {saving ? 'Saving…' : 'Save'}
+          ) : restartFields !== null ? (
+            <ClassicyButton isDefault onClickFunc={onClose}>
+              Done
             </ClassicyButton>
-          </>
-        )}
-      </ClassicyFormButtonRow>
+          ) : (
+            <>
+              <ClassicyButton disabled={saving} onClickFunc={onClose}>
+                Cancel
+              </ClassicyButton>
+              <ClassicyButton isDefault buttonType="submit" disabled={saving}>
+                {saving ? 'Saving…' : 'Save'}
+              </ClassicyButton>
+            </>
+          )}
+        </ClassicyFormButtonRow>
+      </ClassicyForm>
     </ClassicyWindow>
   );
 }

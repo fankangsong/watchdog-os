@@ -541,17 +541,19 @@
 
 .pt-editor-path-row {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+  /* align-items: center; */
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .pt-editor-path-row .pt-editor-path-input {
-  flex: 1 1 auto;
-  min-width: 0;
+  /* flex: 1 1 auto; */
+  /* 收紧路径框宽度：长路径在框内滚动，不挤压右侧 Browse 按钮（规范 §14 控件紧凑） */
+  max-width: 320px;
 }
 
-/* Recent Files 容器固定 8 行高度（与 visibleRows 上限一致），条目少时不留空、多时内部滚动 */
+/* Recent Files：固定高度滚动容器（规范 §15）——视口固定 8 行，
+   条目超出时由 ListBox 内置 ClassicyScrollArea 滚动，窗口高度不随条目数变化 */
 .pt-editor-recent-field {
   display: flex;
   flex-direction: column;

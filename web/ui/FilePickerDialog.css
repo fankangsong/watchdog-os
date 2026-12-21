@@ -12,12 +12,12 @@
   --ptfp-highlight: var(--color-highlight);
   --ptfp-highlight-text: var(--color-highlight-text);
   --ptfp-focus: var(--color-outline);
-  --ptfp-secondary: calc(var(--ui-font-size) - 1px);
-  --ptfp-tertiary: calc(var(--ui-font-size) - 2px);
 
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  /* 与 Layout Settings 表单一致：按钮上下各留 16px（gap/margin + padding） */
+  gap: 10px;
+  padding: 12px 12px 10px;
   height: 100%;
   min-height: 0;
   box-sizing: border-box;
@@ -102,9 +102,13 @@
   box-shadow:
     inset 1px 1px 0 var(--ptfp-text2),
     inset -1px -1px 0 var(--color-white);
-  font-family: var(--mono-font);
-  font-size: var(--ptfp-secondary);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size-small);
   line-height: 15px;
+}
+
+.pt-fp-path-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -113,7 +117,8 @@
 .pt-fp-list {
   flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   background: var(--ptfp-paper);
   border: 1px solid var(--ptfp-ink);
@@ -122,16 +127,22 @@
     inset -1px -1px 0 var(--color-white);
 }
 
+.pt-fp-list-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
 .pt-fp-row {
   appearance: none;
   -webkit-appearance: none;
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--control-padding);
   width: 100%;
-  min-height: 24px;
-  padding: 0 8px;
+  min-height: 20px;
+  padding: 0 6px;
   border: 0;
   border-bottom: 1px solid var(--color-system-01);
   background: transparent;
@@ -162,7 +173,7 @@
 
 .pt-fp-meta {
   flex: none;
-  font-size: var(--ptfp-tertiary);
+  font-size: var(--ui-font-size-small);
   line-height: 14px;
   color: var(--ptfp-muted);
 }
@@ -192,16 +203,47 @@
   min-height: 80px;
   padding: 12px;
   text-align: center;
-  font-size: var(--ptfp-secondary);
+  font-size: var(--ui-font-size-small);
   color: var(--ptfp-muted);
 }
 
+/* 状态栏：1px 分隔线 + 14px 面，左侧状态点 + 消息（消息可截断） */
 .pt-fp-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--control-padding);
   min-width: 0;
-  font-size: var(--ptfp-secondary);
-  line-height: 15px;
+  min-height: 14px;
+  border-top: 1px solid var(--color-black);
+  font-size: var(--ui-font-size-small);
+  line-height: 14px;
   color: var(--ptfp-muted);
-  overflow-wrap: anywhere;
+}
+
+.pt-fp-hint-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--color-system-05);
+}
+
+.pt-fp-hint-dot[data-state='ok'] {
+  background: var(--color-theme-06);
+}
+
+.pt-fp-hint-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 按钮行：只用 flex 表达右对齐，不套 ClassicyFormButtonRow
+   （它自带 margin-top: var(--layout-group-gap)，会与父容器 gap 叠加） */
+.pt-fp-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--button-gap);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -19,8 +19,8 @@
   --ptc-barber-1: var(--color-theme-01);
   --ptc-barber-2: var(--color-theme-05);
   --ptc-border: var(--color-window-border);
-  --ptc-small: calc(var(--ui-font-size) - 1px);
-  --ptc-tiny: calc(var(--ui-font-size) - 2px);
+  --ptc-small: var(--ui-font-size-small);
+  --ptc-tiny: var(--ui-font-size-small);
   --ptc-mono: var(--mono-font);
 
   display: flex;
@@ -59,6 +59,12 @@
   box-shadow:
     inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent),
     inset -1px 0 0 var(--ptc-shade);
+}
+/* Quality 控件：PopUpMenu 自带 flex:1 会撑满工具栏，用定宽容器约束（规范 §9 控件紧凑） */
+.pt-conv-quality {
+  flex: 0 0 auto;
+  width: 160px;
+  min-width: 0;
 }
 .pt-conv-toolbar-sp { flex: 1 1 auto; min-width: 0; }
 .pt-conv-toolbar-hint {
@@ -143,14 +149,19 @@
   line-height: 15px;
   color: var(--ptc-muted);
 }
+/* 面板滚动区：外观原生滚动条由 ClassicyScrollArea 负责（规范 §7）；
+   padding 加在内层 content，滚动条贴面板边缘，内容不足仍铺满（规范 §15） */
 .pt-conv-pane-body {
   flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
+}
+.pt-conv-pane-content {
+  box-sizing: border-box;
+  min-height: 100%;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
   padding: 10px;
-  overflow: auto;
 }
 
 /* ---- Source 空闲态：图标徽章 + 标题 + 说明 + 默认按钮 ---- */

@@ -5,7 +5,6 @@ import {
   ClassicyControlGroupFormRow,
   ClassicyControlGroupStack,
   ClassicyForm,
-  ClassicyFormButtonRow,
   ClassicyInput,
   ClassicyWindow,
 } from '@classicy/classicy';
@@ -163,12 +162,11 @@ export function ChatOnboardingWindow({
       icon={ICON}
       modal
       closable={false}
-      scrollable
+      scrollable={false}
       resizable={false}
       zoomable={false}
       collapsable={false}
-      initialSize={[520, 580]}
-      minimumSize={[420, 320]}
+      initialSize={[520, 0]}
       initialPosition={['center', 'center']}
     >
       {status === 'loading' ? (
@@ -176,12 +174,12 @@ export function ChatOnboardingWindow({
       ) : status === 'error' ? (
         <ClassicyForm layout="dialog" className="pt-chat-settings-form" onSubmitFunc={() => undefined}>
           <SettingsError>{loadError || 'Could Not Load Chat Settings.'}</SettingsError>
-          <ClassicyFormButtonRow>
+          <div className="pt-chat-onboarding-actions">
             <ClassicyButton onClickFunc={() => void loadConfig()}>Retry</ClassicyButton>
             <ClassicyButton isDefault onClickFunc={() => onLogout?.()}>
               Sign Out
             </ClassicyButton>
-          </ClassicyFormButtonRow>
+          </div>
         </ClassicyForm>
       ) : (
         <ClassicyForm
@@ -344,11 +342,11 @@ export function ChatOnboardingWindow({
 
           {generalError && <SettingsError>{generalError}</SettingsError>}
 
-          <ClassicyFormButtonRow>
+          <div className="pt-chat-onboarding-actions">
             <ClassicyButton isDefault buttonType="submit" disabled={saving}>
               {saving ? 'Connecting…' : 'Save & Continue'}
             </ClassicyButton>
-          </ClassicyFormButtonRow>
+          </div>
         </ClassicyForm>
       )}
     </ClassicyWindow>

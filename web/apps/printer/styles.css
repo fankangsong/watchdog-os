@@ -634,9 +634,115 @@
   .ptp-statusbar .ptp-status-right { display: none; }
 }
 
-/* ---------- Printer Settings：留白只由窗口内容区负责，表单网格与按钮行交给 Classicy ---------- */
-.pt-printer-set-form {
-  padding: var(--window-padding-size);
+/* ---------- Printer Settings：控制面板范式（规范 §9，对齐 Camera/Layout Settings） ----------
+   窗口 body 背景由 ClassicyWindow backgroundColor="var(--color-system-03)" 提供；
+   这里只画分组容器、压边线标题、左标签列与三档控件，原生控件视觉仍由框架负责。 */
+.pt-print-set-form {
+  --pt-printer-set-surface: var(--color-system-03);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 12px 10px;
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+}
+.pt-print-set-state {
+  color: var(--color-system-05);
+  font-size: var(--ui-font-size-small);
+  line-height: normal;
+}
+.pt-print-set-group {
+  position: relative;
+  margin: 0;
+  padding: 12px 10px 10px;
+  border: 2px groove color-mix(in srgb, var(--color-system-01), var(--color-white) 6%);
+  background: transparent;
+}
+.pt-print-set-title {
+  position: absolute;
+  top: calc(var(--window-border-size) * -1);
+  left: calc(var(--layout-focus-gap) - var(--group-box-title-pad, 3px));
+  margin: 0;
+  padding: 0 var(--group-box-title-pad, 3px);
+  transform: translateY(-50%);
+  background: var(--pt-printer-set-surface);
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  font-weight: 400;
+  line-height: var(--ui-font-size);
+  white-space: nowrap;
+}
+.pt-print-set-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.pt-print-set-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.pt-print-set-label {
+  flex: 0 0 128px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 20px;
+  min-width: 0;
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  font-weight: 400;
+  line-height: normal;
+  white-space: nowrap;
+}
+.pt-print-set-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.pt-print-set-control {
+  flex: none;
+  min-width: 0;
+}
+.pt-print-set-control-sm { width: 110px; }
+.pt-print-set-control-md { width: 160px; }
+.pt-print-set-control-wide { width: 200px; }
+.pt-print-set-check {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 22px;
+}
+.pt-print-set-hint {
+  color: var(--color-system-05);
+  font-size: var(--ui-font-size-small);
+  line-height: normal;
+}
+.pt-print-set-error {
+  color: var(--color-error);
+  font-size: var(--ui-font-size-small);
+  line-height: normal;
+}
+.pt-print-set-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.pt-print-set-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--button-gap);
+  min-width: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
