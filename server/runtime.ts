@@ -6,6 +6,7 @@
 
 import { state, startCollectTimers } from './api/metrics';
 import { startPrinterTimer, startPrinterHistoryTimer } from './api/printer';
+import { startCertsTimer } from './api/certs';
 import { startTerminal } from './api/terminal';
 import { startDrafts } from './api/drafts';
 import { recoverRuns } from './lib/shortcutsRunner';
@@ -25,6 +26,12 @@ export function startBackgroundServices(): void {
   startCollectTimers();
   startPrinterTimer(state);
   startPrinterHistoryTimer();
+  // SSL 证书采集：本机证书解析 + TLS 探活 + 日志解析（失败只影响自身接口）
+  try {
+    startCertsTimer();
+  } catch (e) {
+    console.warn('[warn] 证书监控启动异常，Certificates 暂不可用:', errField(e, 'message'));
+  }
   // 编辑器草稿：建目录 + 清理残留临时文件 / 过期 / 超条数；失败只 warn（编辑器保存照常）
   startDrafts().catch((e: unknown) => {
     console.warn('[warn] 草稿目录初始化失败（不影响编辑器保存）:', errField(e, 'message'));

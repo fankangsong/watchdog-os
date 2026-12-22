@@ -137,6 +137,25 @@ const SCHEMAS: Record<AppConfigKey, SchemaMap> = {
     enabled: { kind: 'bool' },
     crontabPath: { kind: 'string', allowEmpty: true, max: 1024 },
   },
+  certs: {
+    enabled: { kind: 'bool' },
+    acmeHome: { kind: 'string', allowEmpty: true, max: 1024 },
+    workspaceDir: { kind: 'string', allowEmpty: true, max: 1024 },
+    domains: { kind: 'stringList', max: 256 },
+    warnDays: { kind: 'int', min: 1, max: 365 },
+    criticalDays: { kind: 'int', min: 1, max: 365 },
+    intervalMs: { kind: 'int', min: 30000, max: 3600000 },
+    probeTimeoutMs: { kind: 'int', min: 1000, max: 30000 },
+    historyLimit: { kind: 'int', min: 50, max: 2000 },
+    renewTimeoutMs: { kind: 'int', min: 60000, max: 1800000 },
+    npm: {
+      enabled: { kind: 'bool' },
+      url: { kind: 'urlOrEmpty', max: 1024 },
+      user: { kind: 'string', allowEmpty: true, max: 256 },
+      password: { kind: 'secret', max: 1024 },
+      timeoutMs: { kind: 'int', min: 1000, max: 60000 },
+    },
+  },
   chat: {
     hermes: {
       enabled: { kind: 'bool' },
@@ -170,12 +189,14 @@ export const RESTART_FIELDS: Record<AppConfigKey, string[]> = {
   terminal: ['enabled', 'backend', 'ttydPath', 'ttydPort', 'ttydArgs', 'cwd', 'wsl'],
   shortcuts: ['roots', 'dir'],
   schedule: [],
+  certs: [],
   chat: [],
 };
 
 const SECRET_PATHS: Partial<Record<AppConfigKey, string[]>> = {
   chat: ['hermes.apiKey', 'hermes.apiServerKey', 'usage.deepseekKey', 'usage.zaiKey'],
   printer: ['cupsPassword'],
+  certs: ['npm.password'],
 };
 
 function getAt(obj: unknown, dotted: string): unknown {

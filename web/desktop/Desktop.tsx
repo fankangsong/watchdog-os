@@ -23,6 +23,7 @@ import { LedgerApp } from '../apps/ledger';
 import { TerminalApp } from '../apps/terminal';
 import { ShortcutsApp } from '../apps/shortcuts';
 import { ScheduleApp } from '../apps/schedule';
+import { CertificatesApp } from '../apps/certs';
 import { IconsApp } from '../apps/icons';
 
 const APPLE_MENU_LOGOUT_ID = 'sp-menu-logout';
@@ -161,6 +162,7 @@ export function Desktop({ onLogout }: { onLogout: () => void }) {
         <TerminalApp />
         <ShortcutsApp onLogout={onLogout} />
         <ScheduleApp onLogout={onLogout} />
+        <CertificatesApp onLogout={onLogout} />
         <IconsApp />
         {DevLayoutApp && (
           <Suspense fallback={null}>

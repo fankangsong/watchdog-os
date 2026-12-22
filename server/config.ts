@@ -144,6 +144,34 @@ export interface ScheduleConfig {
   crontabPath: string;
 }
 
+/** 证书监控的单个监控目标（来自 "domain" 或 "domain:port" 配置项） */
+export interface CertsDomainSpec {
+  domain: string;
+  port: number;
+}
+
+export interface CertsConfig {
+  enabled: boolean;
+  /** acme.sh 目录（已展开 ~；空 = 运行时回退 ~/.acme.sh） */
+  acmeHome: string;
+  /** renew-ssl 工作目录（已展开 ~；空 = 无日志/续期触发能力） */
+  workspaceDir: string;
+  domains: CertsDomainSpec[];
+  warnDays: number;
+  criticalDays: number;
+  intervalMs: number;
+  probeTimeoutMs: number;
+  historyLimit: number;
+  renewTimeoutMs: number;
+  npm: {
+    enabled: boolean;
+    url: string;
+    user: string;
+    password: string;
+    timeoutMs: number;
+  };
+}
+
 export interface AppConfig {
   port: number;
   host: string;
@@ -167,6 +195,7 @@ export interface AppConfig {
   ledger: LedgerConfig;
   shortcuts: ShortcutsConfig;
   schedule: ScheduleConfig;
+  certs: CertsConfig;
 }
 
 /* ---------- YAML 原始配置形状（system / apps） ---------- */
@@ -281,6 +310,29 @@ export interface RawScheduleConfig {
   crontabPath: string;
 }
 
+export interface RawCertsNpmConfig {
+  enabled: boolean;
+  url: string;
+  user: string;
+  password: string;
+  timeoutMs: number;
+}
+
+export interface RawCertsConfig {
+  enabled: boolean;
+  acmeHome: string;
+  workspaceDir: string;
+  /** "domain" 或 "domain:port" 字符串列表；构建 cfg 时解析为 CertsDomainSpec */
+  domains: string[];
+  warnDays: number;
+  criticalDays: number;
+  intervalMs: number;
+  probeTimeoutMs: number;
+  historyLimit: number;
+  renewTimeoutMs: number;
+  npm: RawCertsNpmConfig;
+}
+
 export interface RawChatConfig {
   hermes: {
     enabled: boolean;
@@ -313,6 +365,7 @@ export interface RawAppsConfig {
   terminal: RawTerminalConfig;
   shortcuts: RawShortcutsConfig;
   schedule: RawScheduleConfig;
+  certs: RawCertsConfig;
   chat: RawChatConfig;
 }
 
@@ -330,7 +383,7 @@ export const CURRENT_SCHEMA_VERSION = 2;
 
 export type AppConfigKey = keyof RawAppsConfig;
 export const APP_CONFIG_KEYS: AppConfigKey[] = [
-  'monitor', 'files', 'editor', 'converter', 'camera', 'printer', 'ledger', 'terminal', 'shortcuts', 'schedule', 'chat',
+  'monitor', 'files', 'editor', 'converter', 'camera', 'printer', 'ledger', 'terminal', 'shortcuts', 'schedule', 'certs', 'chat',
 ];
 
 /* ---------- 路径与项目根 ---------- */
@@ -459,6 +512,19 @@ export function defaultRawConfig(): RawConfig {
       schedule: {
         enabled: true,
         crontabPath: 'crontab',
+      },
+      certs: {
+        enabled: true,
+        acmeHome: '',
+        workspaceDir: '/srv/webdav/data/code-server/workspace/renew-ssl',
+        domains: ['memos.imcolin.fan:4433', 'nas.imcolin.fan:4433', 'imcolin.fan:443'],
+        warnDays: 30,
+        criticalDays: 14,
+        intervalMs: 60000,
+        probeTimeoutMs: 5000,
+        historyLimit: 300,
+        renewTimeoutMs: 600000,
+        npm: { enabled: false, url: '', user: '', password: '', timeoutMs: 10000 },
       },
       chat: {
         hermes: {
@@ -666,7 +732,7 @@ export function normalizeRawConfig(input: unknown): RawConfig {
   if (isPlainObject(input.apps)) {
     warnUnknown(
       input.apps,
-      ['monitor', 'files', 'editor', 'converter', 'camera', 'printer', 'ledger', 'terminal', 'shortcuts', 'schedule', 'chat'],
+      ['monitor', 'files', 'editor', 'converter', 'camera', 'printer', 'ledger', 'terminal', 'shortcuts', 'schedule', 'certs', 'chat'],
       'apps.'
     );
     const apps = input.apps;
@@ -831,6 +897,51 @@ export function normalizeRawConfig(input: unknown): RawConfig {
       d.enabled = asBool(s.enabled, d.enabled, 'apps.schedule.enabled');
       d.crontabPath = asString(s.crontabPath, d.crontabPath, 'apps.schedule.crontabPath', { max: 1024 }) || d.crontabPath;
     }
+    if (isPlainObject(apps.certs)) {
+      const c = apps.certs;
+      warnUnknown(
+        c,
+        ['enabled', 'acmeHome', 'workspaceDir', 'domains', 'warnDays', 'criticalDays', 'intervalMs', 'probeTimeoutMs', 'historyLimit', 'renewTimeoutMs', 'npm'],
+        'apps.certs.'
+      );
+      const d = def.apps.certs;
+      d.enabled = asBool(c.enabled, d.enabled, 'apps.certs.enabled');
+      d.acmeHome = asString(c.acmeHome, d.acmeHome, 'apps.certs.acmeHome', { max: 1024 });
+      d.workspaceDir = asString(c.workspaceDir, d.workspaceDir, 'apps.certs.workspaceDir', { max: 1024 });
+      d.domains = asStringList(c.domains, d.domains, 'apps.certs.domains', { max: 64 });
+      // 逐项校验 "domain" 或 "domain:port" 格式，非法项剔除（探活目标必须是可解析的主机:端口）
+      const validDomains: string[] = [];
+      for (const item of d.domains) {
+        const m = /^([A-Za-z0-9._-]+)(?::(\d{1,5}))?$/.exec(item.trim());
+        const port = m && m[2] ? Number(m[2]) : 0;
+        if (!m || !m[1].includes('.') || (m[2] !== undefined && (port < 1 || port > 65535))) {
+          warnField('apps.certs.domains', `忽略非法条目 "${item}"（应为 domain 或 domain:port）`);
+          continue;
+        }
+        validDomains.push(item.trim());
+      }
+      d.domains = validDomains;
+      d.warnDays = asInt(c.warnDays, d.warnDays, 1, 365, 'apps.certs.warnDays');
+      d.criticalDays = asInt(c.criticalDays, d.criticalDays, 1, 365, 'apps.certs.criticalDays');
+      // 临界阈值不得大于警告阈值，否则颜色阶梯失去意义
+      if (d.criticalDays > d.warnDays) {
+        warnField('apps.certs.criticalDays', '大于 warnDays，收敛为 warnDays');
+        d.criticalDays = d.warnDays;
+      }
+      d.intervalMs = asInt(c.intervalMs, d.intervalMs, 30000, 3600000, 'apps.certs.intervalMs');
+      d.probeTimeoutMs = asInt(c.probeTimeoutMs, d.probeTimeoutMs, 1000, 30000, 'apps.certs.probeTimeoutMs');
+      d.historyLimit = asInt(c.historyLimit, d.historyLimit, 50, 2000, 'apps.certs.historyLimit');
+      d.renewTimeoutMs = asInt(c.renewTimeoutMs, d.renewTimeoutMs, 60000, 1800000, 'apps.certs.renewTimeoutMs');
+      if (isPlainObject(c.npm)) {
+        const n = c.npm;
+        warnUnknown(n, ['enabled', 'url', 'user', 'password', 'timeoutMs'], 'apps.certs.npm.');
+        d.npm.enabled = asBool(n.enabled, d.npm.enabled, 'apps.certs.npm.enabled');
+        d.npm.url = asString(n.url, d.npm.url, 'apps.certs.npm.url', { max: 1024 });
+        d.npm.user = asString(n.user, d.npm.user, 'apps.certs.npm.user', { max: 256 });
+        d.npm.password = asString(n.password, d.npm.password, 'apps.certs.npm.password', { trim: false, max: 1024 });
+        d.npm.timeoutMs = asInt(n.timeoutMs, d.npm.timeoutMs, 1000, 60000, 'apps.certs.npm.timeoutMs');
+      }
+    }
     if (isPlainObject(apps.chat)) {
       const c = apps.chat;
       warnUnknown(c, ['hermes', 'usage'], 'apps.chat.');
@@ -982,6 +1093,13 @@ function computeAllowedRoots(rawRoots: string[]): string[] {
   return out;
 }
 
+/** 解析 "domain" 或 "domain:port"（默认 443）；normalize 已保证格式合法，此处静默解析 */
+function parseDomainSpec(item: string): CertsDomainSpec {
+  const m = /^([A-Za-z0-9._-]+)(?::(\d{1,5}))?$/.exec(item.trim());
+  if (!m) return { domain: item.trim(), port: 443 };
+  return { domain: m[1], port: m[2] ? Number(m[2]) : 443 };
+}
+
 function buildCfg(raw: RawConfig): AppConfig {
   const platformDisk = process.platform === 'win32' ? [process.cwd().slice(0, 3)] : ['/'];
   const ttydArgs = raw.apps.terminal.ttydArgs.length ? raw.apps.terminal.ttydArgs : DEFAULT_TTYD_ARGS;
@@ -1068,6 +1186,19 @@ function buildCfg(raw: RawConfig): AppConfig {
     schedule: {
       enabled: raw.apps.schedule.enabled,
       crontabPath: raw.apps.schedule.crontabPath,
+    },
+    certs: {
+      enabled: raw.apps.certs.enabled,
+      acmeHome: expandHome(raw.apps.certs.acmeHome),
+      workspaceDir: expandHome(raw.apps.certs.workspaceDir),
+      domains: raw.apps.certs.domains.map(parseDomainSpec),
+      warnDays: raw.apps.certs.warnDays,
+      criticalDays: raw.apps.certs.criticalDays,
+      intervalMs: raw.apps.certs.intervalMs,
+      probeTimeoutMs: raw.apps.certs.probeTimeoutMs,
+      historyLimit: raw.apps.certs.historyLimit,
+      renewTimeoutMs: raw.apps.certs.renewTimeoutMs,
+      npm: { ...raw.apps.certs.npm },
     },
   };
 }

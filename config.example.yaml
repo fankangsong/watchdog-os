@@ -176,6 +176,37 @@ apps:
     # crontab 可执行文件路径或 PATH 上的命令名；留空回退 crontab
     crontabPath: crontab
 
+  # SSL 证书监控（Certificates）
+  certs:
+    enabled: true
+    # acme.sh 目录（读取 <domain>_ecc/<domain>.cer 与 .conf 获取本机证书信息）；留空 = ~/.acme.sh
+    acmeHome: ""
+    # renew-ssl 工作目录（解析 renew.log / npm-sync.log / syno-sync.log；手动触发 renew.sh 也在此目录）；
+    # 目录不存在时应用降级为仅探活展示，不影响其余功能
+    workspaceDir: "/srv/webdav/data/code-server/workspace/renew-ssl"
+    # 监控域名与探活端口（"domain" 或 "domain:port"，默认 443）；
+    # 本机 acme.sh 未管理的域名（如主域）仅做在役证书探活与到期告警
+    domains: ["memos.imcolin.fan:4433", "nas.imcolin.fan:4433", "imcolin.fan:443"]
+    # 到期预警阈值（天）：warnDays 黄色预警，criticalDays 红色临界（不得大于 warnDays）
+    warnDays: 30
+    criticalDays: 14
+    # 采集间隔（毫秒，含 TLS 探活）；手动 Refresh 可绕过缓存立即采集
+    intervalMs: 60000
+    # 单个端点 TLS 探活超时（毫秒）
+    probeTimeoutMs: 5000
+    # 历史时间线最多条数（renew.log / npm-sync.log / syno-sync.log 合并后截断）
+    historyLimit: 300
+    # 手动续期检查超时（毫秒；真实续期含 DNS-01 验证可能需要数分钟，未到续期时间则数秒返回）
+    renewTimeoutMs: 600000
+    # Nginx Proxy Manager 实时比对（可选）：开启后按证书哈希确认 NPM 侧部署一致；
+    # 凭据仅服务端持有（持久化于本文件），API 响应脱敏、不回传明文
+    npm:
+      enabled: false
+      url: ""
+      user: ""
+      password: ""
+      timeoutMs: 10000
+
   # AI 聊天与用量（Chat）
   chat:
     hermes:

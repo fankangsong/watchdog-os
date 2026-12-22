@@ -1,0 +1,254 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ClassicyAlert, ClassicyApp, ClassicyWindow, useClassicyAboutMenu } from '@classicy/classicy';
+import { refreshCerts, runRenewalCheck, Unauthorized, type CertDomainSnapshot } from '../../api';
+import { certsPoll } from '../../common/polls';
+import { useSharedPoll } from '../../common/sharedPoll';
+import { useAppOpen } from '../../common/hooks/useAppOpen';
+import { quitMenuItem } from '../../utils/quitMenuItem';
+import { APP_ID, APP_NAME, ICON, fmtDateTime } from './lib';
+import { CertsSidebar } from './components/CertsSidebar';
+import { DomainPanel } from './components/DomainPanel';
+import { PipelineStages } from './components/PipelineStages';
+import { HistoryTimeline } from './components/HistoryTimeline';
+import { CertsSettingsWindow } from './components/CertsSettingsWindow';
+import './styles.css';
+
+/** 应用：SSL 证书监控 / 续期链路可视化（Local acme → NPM → DSM → Live TLS） */
+export function CertificatesApp({ onLogout }: { onLogout?: () => void }) {
+  // 仅在本应用启动期间轮询 /api/certs：未启动 / Quit 后不发请求
+  const open = useAppOpen(APP_ID);
+  const poll = useSharedPoll(certsPoll, open);
+  const state = poll.data;
+
+  /** 左侧选中的域名（空 = 第一项） */
+  const [selected, setSelected] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Run Renewal Check… 的确认框 */
+  const [confirmRun, setConfirmRun] = useState(false);
+  /** 手动操作的反馈（刷新 / 续期检查启动失败等），就地展示在状态栏 */
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    if (poll.error instanceof Unauthorized) onLogout?.();
+  }, [poll.error, onLogout]);
+
+  const refresh = useCallback(() => {
+    setRefreshing(true);
+    refreshCerts()
+      .then(() => setFeedback({ ok: true, text: 'Refreshed' }))
+      .catch((e: unknown) => {
+        if (e instanceof Unauthorized) onLogout?.();
+        else setFeedback({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      })
+      .finally(() => setRefreshing(false));
+  }, [onLogout]);
+
+  const domains = state?.domains ?? [];
+  // 选中域名不存在（配置删除）时回落到第一项；保持用户上次选择
+  const current: CertDomainSnapshot | null =
+    (selected ? domains.find((d) => d.domain === selected) : null) ?? domains[0] ?? null;
+
+  const startRun = useCallback(() => {
+    setConfirmRun(false);
+    runRenewalCheck()
+      .then(() => {
+        setFeedback({ ok: true, text: 'Renewal Check Started' });
+        certsPoll.reload();
+      })
+      .catch((e: unknown) => {
+        if (e instanceof Unauthorized) onLogout?.();
+        else setFeedback({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      });
+  }, [onLogout]);
+
+  const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
+
+  const appMenu = useMemo(
+    () => [
+      {
+        id: 'certs-menu',
+        title: APP_NAME,
+        menuChildren: [
+          aboutMenuItem,
+          {
+            id: 'certs-m-settings',
+            title: 'Settings…',
+            keyboardShortcut: '⌘,',
+            onClickFunc: () => setSettingsOpen(true),
+          },
+          { id: 'spacer' },
+          quitMenuItem(APP_ID, APP_NAME, ICON),
+        ],
+      },
+      {
+        id: 'certs-file',
+        title: 'File',
+        menuChildren: [
+          {
+            id: 'certs-m-refresh',
+            title: 'Refresh',
+            keyboardShortcut: '⌘R',
+            checked: false,
+            onClickFunc: refresh,
+          },
+          { id: 'spacer' },
+          {
+            id: 'certs-m-renew',
+            title: 'Run Renewal Check…',
+            checked: false,
+            onClickFunc: () => setConfirmRun(true),
+          },
+        ],
+      },
+    ],
+    [aboutMenuItem, refresh]
+  );
+
+  const renewalRun = state?.renewalRun;
+  // 续期检查结束瞬间主动拉一次快照（服务端已自动强刷，此处仅消除 UI 延迟）
+  useEffect(() => {
+    if (renewalRun && !renewalRun.running && renewalRun.finishedAt) certsPoll.reload();
+  }, [renewalRun?.running, renewalRun?.finishedAt]);
+
+  const errorText = poll.error
+    ? poll.error instanceof Error
+      ? poll.error.message
+      : String(poll.error)
+    : state && !state.available
+      ? state.error || 'Not Configured'
+      : '';
+  const feedbackBad = feedback && !feedback.ok ? feedback.text : '';
+  const statusError = errorText || feedbackBad;
+  // §11 状态点：错误红 / 运行中强调色 / 上次续期检查失败黄 / 就绪主题色 / 无数据灰
+  const statusLevel = statusError
+    ? 'bad'
+    : renewalRun?.running
+      ? 'info'
+      : state?.summary.lastCheckOk === false
+        ? 'warn'
+        : state
+          ? 'ok'
+          : 'muted';
+  const age = state?.collectedAt ? Math.max(0, Math.round((Date.now() - state.collectedAt) / 1000)) : null;
+
+  return (
+    <ClassicyApp id={APP_ID} name={APP_NAME} icon={ICON} defaultWindow="certs-main">
+      <ClassicyWindow
+        id="certs-main"
+        title={APP_NAME}
+        icon={ICON}
+        appId={APP_ID}
+        scrollable={false}
+        resizable
+        zoomable
+        collapsable
+        closable
+        initialSize={[1080, 660]}
+        initialPosition={['center', 'center']}
+        minimumSize={[760, 460]}
+        appMenu={appMenu}
+      >
+        <div className="pt-cert">
+          <div className="ptc-toolbar">
+            <span className="ptc-toolbar-note">
+              {state?.summary
+                ? `${domains.length} Domains` +
+                  (state.summary.nextRenewAt ? ` · Next Renewal ${fmtDateTime(state.summary.nextRenewAt)}` : '') +
+                  (state.summary.lastCheckAt
+                    ? ` · Last Check ${fmtDateTime(state.summary.lastCheckAt)}${state.summary.lastCheckOk === false ? ' (Failed)' : ''}`
+                    : '')
+                : 'Loading…'}
+            </span>
+            <span className="ptc-spacer" />
+            {renewalRun?.running ? (
+              <span className="ptc-toolbar-running" role="status">
+                <span className="ptc-run-spinner" aria-hidden /> Renewal Check Running…
+              </span>
+            ) : null}
+            <button type="button" className="ptc-btn" disabled={refreshing || !!errorText} onClick={refresh}>
+              {refreshing ? 'Refreshing…' : 'Refresh'}
+            </button>
+            <button
+              type="button"
+              className="ptc-btn"
+              disabled={renewalRun?.running === true || !!errorText}
+              title="Run renew.sh (Skips Automatically When Not Due)"
+              onClick={() => setConfirmRun(true)}
+            >
+              Run Renewal Check…
+            </button>
+          </div>
+          <div className="ptc-body">
+            <CertsSidebar
+              domains={domains}
+              summary={state?.summary ?? null}
+              error={errorText}
+              selected={current?.domain ?? null}
+              onSelect={setSelected}
+            />
+            {current ? (
+              <div className="ptc-main">
+                <DomainPanel domain={current} thresholds={state?.thresholds ?? { warnDays: 30, criticalDays: 14 }} />
+                <PipelineStages domain={current} />
+                <HistoryTimeline history={state?.history ?? []} renewalRun={renewalRun ?? { running: false, startedAt: null, finishedAt: null, exitCode: null, timedOut: false, error: '', outputTail: '' }} />
+              </div>
+            ) : (
+              <div className="ptc-main ptc-main-empty">
+                <div className="ptc-empty-note">No Domains Configured — Edit Settings To Add Monitoring Targets</div>
+              </div>
+            )}
+          </div>
+          <div className="ptc-statusbar" role="status" aria-live="polite">
+            <span className={`ptc-dot ${statusLevel}`} aria-hidden />
+            <span className={`ptc-status-text${statusError ? ' ptc-status-bad' : ''}`}>
+              {statusError ||
+                feedback?.text ||
+                (state ? (state.summary.lastCheckOk === false ? 'Last Renewal Check Failed' : 'Ready') : 'Loading…')}
+            </span>
+            <span className="ptc-status-right">
+              {age !== null ? <span>{age} Sec Ago</span> : null}
+            </span>
+          </div>
+        </div>
+      </ClassicyWindow>
+      {settingsOpen && (
+        <CertsSettingsWindow
+          appMenu={appMenu}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={() => {
+            certsPoll.reload();
+            setFeedback({ ok: true, text: 'Settings Saved' });
+          }}
+          onLogout={onLogout}
+        />
+      )}
+      {confirmRun && (
+        <ClassicyAlert
+          id="certs-renewal-confirm"
+          appId={APP_ID}
+          alertType="caution"
+          label="Run Renewal Check Now?"
+          message="Executes renew.sh on the server. Domains not yet due are skipped automatically (acme.sh exit code 2); an actual renewal may take a few minutes."
+          defaultButtonId="certs-renewal-cancel"
+          buttons={[
+            {
+              id: 'certs-renewal-cancel',
+              label: 'Cancel',
+              role: 'cancel',
+              onClick: () => setConfirmRun(false),
+            },
+            {
+              id: 'certs-renewal-run',
+              label: 'Run Check',
+              role: 'normal',
+              onClick: startRun,
+            },
+          ]}
+          onClose={() => setConfirmRun(false)}
+        />
+      )}
+      {aboutWindow}
+    </ClassicyApp>
+  );
+}

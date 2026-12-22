@@ -21,6 +21,7 @@ import { setupRoute } from './api/setup';
 import { configRoute } from './api/config';
 import { state, snapshotForClient, endProcess, ProcessEndError } from './api/metrics';
 import { readPrinter, printTestPage, printFile, resumePrinter, controlPrinterJob, getPrinterHistory } from './api/printer';
+import { certSnapshot, collectCerts, ensureFreshCerts, getRenewalRun, runRenewal } from './api/certs';
 import { serveFile, serveIndex, servePwaFile } from './static';
 import { terminalStatus, ttydReady, ttydError, proxyTerminalToken, proxyTerminalWs } from './api/terminal';
 import { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOptions, chatSetupStatus } from './api/chat';
@@ -117,6 +118,9 @@ const PRINTER_PATHS = [
   '/api/printer/resume',
   '/api/printer/job',
 ];
+
+/** Certificates API 路径白名单（统一 JWT 鉴权；GET 快照，POST 立即刷新 / 手动续期检查） */
+const CERT_PATHS = ['/api/certs', '/api/certs/refresh', '/api/certs/renewal-run'];
 
 /**
  * 统一 401 出口：响应体与 WWW-Authenticate 头保持原样（既有测试与前端依赖此契约）。
@@ -271,6 +275,32 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
     const status = PRINTER_ERROR_STATUS[opErr.error] || 500;
     if (opErr.error) return send(res, status, { error: opErr.error, detail: opErr.detail || '' });
     return send(res, 200, r);
+  }
+
+  /* ---- Certificates API（GET 快照 / POST 立即刷新 / POST 手动续期检查，统一 JWT 鉴权）---- */
+  if (CERT_PATHS.includes(p)) {
+    if (!checkAuth(req)) return unauthorized(req, res);
+    if (!cfg.certs.enabled) return send(res, 503, { error: 'Certificates disabled' });
+    // 快照：后台定时器维护；停转/过期时由 ensureFreshCerts 自愈补采
+    if (p === '/api/certs' && req.method === 'GET') {
+      ensureFreshCerts();
+      return send(res, 200, certSnapshot());
+    }
+    if (req.method !== 'POST') return send(res, 404, { error: 'not found' });
+    // 立即刷新：强采（绕过 NPM 比对缓存），完成后返回新快照
+    if (p === '/api/certs/refresh') {
+      await collectCerts(true);
+      return send(res, 200, certSnapshot());
+    }
+    // 手动续期检查：执行 renew.sh（幂等）；正在运行返回 409，脚本缺失返回 400
+    if (p === '/api/certs/renewal-run') {
+      const r = runRenewal();
+      if (!r.started) {
+        return send(res, r.error === 'Already running' ? 409 : 400, { error: r.error || 'Could not start renewal run' });
+      }
+      return send(res, 200, { ok: true, run: getRenewalRun() });
+    }
+    return send(res, 404, { error: 'not found' });
   }
 
   /* ---- 登出（幂等，刻意不要求有效会话）----

@@ -942,6 +942,135 @@ export async function refreshPrinterState(): Promise<PrinterState> {
   return data as PrinterState;
 }
 
+/* ---------- SSL 证书监控（Certificates，/api/certs/*）---------- */
+
+/** 本机 acme.sh 管理的证书信息（无本机证书的域名 local 为 null，仅探活展示） */
+export interface CertLocalInfo {
+  issuer: string;
+  subject: string;
+  sans: string[];
+  notBefore: number;
+  notAfter: number;
+  daysRemaining: number;
+  serial: string;
+  /** DER 的 SHA-256（十六进制），用于与在役 / NPM 侧比对 */
+  fingerprint: string;
+  nextRenewAt: number | null;
+  renewalDue: boolean;
+}
+
+/** 在役证书 TLS 探活结果（rejectUnauthorized:false，校验状态单独报告） */
+export interface CertProbeResult {
+  status: 'ok' | 'expired' | 'invalid' | 'error';
+  host: string;
+  port: number;
+  servedNotAfter: number | null;
+  servedFingerprint: string | null;
+  matchesLocal: boolean | null;
+  daysRemaining: number | null;
+  authorized: boolean | null;
+  error: string;
+  durationMs: number;
+}
+
+export interface CertNpmLive {
+  checkedAt: number;
+  hashMatch: boolean | null;
+  expiresOn: number | null;
+  error: string;
+}
+
+export interface CertNpmStage {
+  applicable: boolean;
+  lastSyncAt: number | null;
+  lastResult: 'ok' | 'skipped' | 'failed' | null;
+  lastMessage: string;
+  live: CertNpmLive | null;
+}
+
+export interface CertDsmStage {
+  applicable: boolean;
+  lastDeployAt: number | null;
+  lastResult: 'ok' | 'failed' | null;
+  lastMessage: string;
+}
+
+export interface CertDomainSnapshot {
+  domain: string;
+  probePort: number;
+  status: 'ok' | 'warn' | 'critical' | 'expired' | 'stale' | 'error';
+  local: CertLocalInfo | null;
+  npm: CertNpmStage;
+  dsm: CertDsmStage;
+  probe: CertProbeResult;
+}
+
+export interface CertHistoryEntry {
+  at: number;
+  source: 'renew' | 'npm' | 'dsm';
+  domain: string;
+  level: 'info' | 'success' | 'warn' | 'error';
+  message: string;
+}
+
+export interface CertsSummary {
+  minDaysRemaining: number | null;
+  nextRenewAt: number | null;
+  lastCheckAt: number | null;
+  lastCheckOk: boolean | null;
+  alertCount: number;
+}
+
+/** 到期预警阈值（服务端权威值，倒计时条按此着色） */
+export interface CertsThresholds {
+  warnDays: number;
+  criticalDays: number;
+}
+
+export interface RenewalRunState {
+  running: boolean;
+  startedAt: number | null;
+  finishedAt: number | null;
+  exitCode: number | null;
+  timedOut: boolean;
+  error: string;
+  outputTail: string;
+}
+
+/** GET /api/certs：快照（后台定时采集；available=false 表示无域名配置） */
+export interface CertsSnapshot {
+  available: boolean;
+  error: string;
+  collectedAt: number;
+  summary: CertsSummary;
+  thresholds: CertsThresholds;
+  domains: CertDomainSnapshot[];
+  history: CertHistoryEntry[];
+  renewalRun: RenewalRunState;
+}
+
+export const fetchCerts = () => request<CertsSnapshot>('./api/certs');
+
+/** POST /api/certs/refresh：立即强采（绕过 NPM 比对缓存）并返回新快照 */
+export async function refreshCerts(): Promise<CertsSnapshot> {
+  const r = await fetch('./api/certs/refresh', { method: 'POST' });
+  if (r.status === 401) throw unauthorized();
+  const data = (await r.json().catch(() => null)) as (CertsSnapshot & { error?: string }) | null;
+  if (!r.ok) throw new Error(data?.error || `HTTP ${r.status}`);
+  return data as CertsSnapshot;
+}
+
+/** POST /api/certs/renewal-run：执行 renew.sh（幂等，未到续期时间自动跳过）；占用 409 / 脚本缺失 400 */
+export async function runRenewalCheck(): Promise<{ ok: true; run: RenewalRunState }> {
+  const r = await fetch('./api/certs/renewal-run', { method: 'POST' });
+  if (r.status === 401) throw unauthorized();
+  const data = (await r.json().catch(() => null)) as
+    | ({ ok: true; run: RenewalRunState } & { error?: string })
+    | null;
+  if (!r.ok) throw new Error(data?.error || `HTTP ${r.status}`);
+  return data as { ok: true; run: RenewalRunState };
+}
+
 /* ---------- Chat（Hermes 聊天代理，/api/chat/*）---------- */
 
 export interface ChatStatus {
@@ -2240,6 +2369,7 @@ export type ConfigAppKey =
   | 'terminal'
   | 'shortcuts'
   | 'schedule'
+  | 'certs'
   | 'chat';
 
 export type DeepPartial<T> = {
@@ -2341,6 +2471,28 @@ export interface ScheduleAppConfig {
   crontabPath: string;
 }
 
+export interface CertsAppConfig {
+  enabled: boolean;
+  acmeHome: string;
+  workspaceDir: string;
+  /** "domain" 或 "domain:port" 列表 */
+  domains: string[];
+  warnDays: number;
+  criticalDays: number;
+  intervalMs: number;
+  probeTimeoutMs: number;
+  historyLimit: number;
+  renewTimeoutMs: number;
+  npm: {
+    enabled: boolean;
+    url: string;
+    user: string;
+    /** 只读 secret：API 不回传明文 */
+    password?: string;
+    timeoutMs: number;
+  };
+}
+
 export interface ChatAppConfig {
   hermes: {
     enabled: boolean;
@@ -2373,6 +2525,7 @@ export interface AppConfigMap {
   terminal: TerminalAppConfig;
   shortcuts: ShortcutsAppConfig;
   schedule: ScheduleAppConfig;
+  certs: CertsAppConfig;
   chat: ChatAppConfig;
 }
 
