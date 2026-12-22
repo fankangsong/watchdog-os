@@ -229,9 +229,17 @@ function certsOverrides(workspaceDir) {
     /* ---- renewal-run 状态机 ---- */
     r = await postJson(BASE + '/api/certs/renewal-run', undefined, H);
     ok('renewal-run without script 400', r.status === 400 && /Renew script/.test(r.json.error || ''), JSON.stringify(r.json));
-    fs.writeFileSync(path.join(WORKSPACE, 'renew.sh'), '#!/bin/sh\necho renew-test-ok\n', 'utf8');
+    fs.writeFileSync(path.join(WORKSPACE, 'renew.sh'), '#!/bin/sh\nsleep 0.3\necho renew-test-ok\n', 'utf8');
     r = await postJson(BASE + '/api/certs/renewal-run', undefined, H);
     ok('renewal-run started 200', r.status === 200 && r.json.ok === true && r.json.run.running === true, JSON.stringify(r.json));
+    // GET 快照必须即时反映运行状态（live 合并）：脚本仍在跑 → running=true；
+    // Windows 无 /bin/sh → ENOENT 已结束（finishedAt 非空）。旧的「空闲」快照即回归
+    r = await getJson(BASE + '/api/certs', H);
+    ok(
+      'snapshot reflects live renewalRun',
+      r.json.renewalRun && (r.json.renewalRun.running === true || r.json.renewalRun.finishedAt != null),
+      JSON.stringify(r.json.renewalRun)
+    );
     const dup = await postJson(BASE + '/api/certs/renewal-run', undefined, H);
     // 运行中的重复触发返回 409（短脚本可能已完成，两种结果都合法）
     ok('renewal-run duplicate 409 or finished', dup.status === 409 || dup.status === 200, `status=${dup.status}`);

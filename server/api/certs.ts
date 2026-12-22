@@ -4,7 +4,8 @@
  *  - renew-ssl 工作目录日志解析：renew.log / npm-sync.log / syno-sync.log → 结构化历史时间线
  *  - 在役证书 TLS 探活：rejectUnauthorized:false（监控必须能「看见」过期/无效证书并报告校验状态）
  *  - 可选 NPM（Nginx Proxy Manager）实时哈希比对：裸 fetch（POST /api/tokens + GET /api/nginx/certificates）
- *  - 手动续期检查：执行 <workspaceDir>/renew.sh（幂等：未到续期时间 acme.sh 返回 2 自动跳过）
+ *  - 手动续期检查：执行 <workspaceDir>/renew.sh（幂等：未到续期时间 acme.sh 返回 2 自动跳过）；
+ *    运行状态（running / 退出码 / 输出尾部）实时合并进 GET /api/certs 快照
  * 仅使用 Node 内置模块；配置经 cfg 运行时读取（intervalMs / 阈值等全部热生效）。
  */
 'use strict';
@@ -471,7 +472,9 @@ function emptySnapshot(): CertsSnapshot {
 }
 
 export function certSnapshot(): CertsSnapshot {
-  return snapshot;
+  // renewalRun 用模块实时状态覆盖快照嵌入值：快照只在采集完成时重建，
+  // 手动续期「运行中 / 刚结束」的状态必须随每次 GET 即时可见，而不是等下个采集周期
+  return { ...snapshot, renewalRun };
 }
 
 async function doCollect(force: boolean): Promise<void> {

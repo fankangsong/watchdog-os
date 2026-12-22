@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ClassicyAlert, ClassicyApp, ClassicyWindow, useClassicyAboutMenu } from '@classicy/classicy';
 import { refreshCerts, runRenewalCheck, Unauthorized, type CertDomainSnapshot } from '../../api';
-import { certsPoll } from '../../common/polls';
+import { CERTS_POLL_INTERVAL_MS, CERTS_RENEWAL_POLL_MS, certsPoll } from '../../common/polls';
 import { useSharedPoll } from '../../common/sharedPoll';
 import { useAppOpen } from '../../common/hooks/useAppOpen';
 import { quitMenuItem } from '../../utils/quitMenuItem';
@@ -62,6 +62,7 @@ export function CertificatesApp({ onLogout }: { onLogout?: () => void }) {
       });
   }, [onLogout]);
 
+  const renewalRun = state?.renewalRun;
   const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
 
   const appMenu = useMemo(
@@ -97,19 +98,23 @@ export function CertificatesApp({ onLogout }: { onLogout?: () => void }) {
             id: 'certs-m-renew',
             title: 'Run Renewal Check…',
             checked: false,
+            disabled: renewalRun?.running === true,
             onClickFunc: () => setConfirmRun(true),
           },
         ],
       },
     ],
-    [aboutMenuItem, refresh]
+    [aboutMenuItem, refresh, renewalRun?.running]
   );
 
-  const renewalRun = state?.renewalRun;
   // 续期检查结束瞬间主动拉一次快照（服务端已自动强刷，此处仅消除 UI 延迟）
   useEffect(() => {
     if (renewalRun && !renewalRun.running && renewalRun.finishedAt) certsPoll.reload();
   }, [renewalRun?.running, renewalRun?.finishedAt]);
+  // 续期检查运行期间加速轮询：running 与结束结果要秒级呈现；空闲恢复默认节奏
+  useEffect(() => {
+    certsPoll.setIntervalMs(renewalRun?.running ? CERTS_RENEWAL_POLL_MS : CERTS_POLL_INTERVAL_MS);
+  }, [renewalRun?.running]);
 
   const errorText = poll.error
     ? poll.error instanceof Error
@@ -163,7 +168,8 @@ export function CertificatesApp({ onLogout }: { onLogout?: () => void }) {
             <span className="ptc-spacer" />
             {renewalRun?.running ? (
               <span className="ptc-toolbar-running" role="status">
-                <span className="ptc-run-spinner" aria-hidden /> Renewal Check Running…
+                <span className="ptc-run-spinner" aria-hidden />
+                {`Renewal Check Running${renewalRun.startedAt ? ` · ${Math.max(0, Math.round((Date.now() - renewalRun.startedAt) / 1000))}s` : ''}…`}
               </span>
             ) : null}
             <button type="button" className="ptc-btn" disabled={refreshing || !!errorText} onClick={refresh}>

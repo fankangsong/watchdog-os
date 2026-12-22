@@ -22,4 +22,7 @@ export const printerPoll = createSharedPoll(fetchPrinter, { intervalMs: 5000 });
 export const printerHistoryPoll = createSharedPoll(fetchPrinterHistory, { intervalMs: 60000 });
 
 /** SSL 证书快照：服务端默认 60s 采集（含 TLS 探活），前端同频轮询即可 */
-export const certsPoll = createSharedPoll(fetchCerts, { intervalMs: 60000 });
+export const CERTS_POLL_INTERVAL_MS = 60000;
+/** 续期检查运行期间临时加速的轮询间隔：running 状态与结束结果（退出码 / 输出）需秒级可见 */
+export const CERTS_RENEWAL_POLL_MS = 2000;
+export const certsPoll = createSharedPoll(fetchCerts, { intervalMs: CERTS_POLL_INTERVAL_MS });
