@@ -66,7 +66,7 @@ const FORMATS: ExportFormatDef[] = [
 
 const CJK_SANS = '"Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Segoe UI", system-ui, sans-serif';
 const CJK_SERIF = '"Noto Serif CJK SC", "Songti SC", "SimSun", Georgia, "Times New Roman", serif';
-const MONO = 'Consolas, "SFMono-Regular", Menlo, Monaco, "Courier New", monospace';
+const MONO = 'Consolas, "SFMono-Regular", Menlo, "Courier New", monospace';
 
 const BASE_PRINT_CSS = `
 @page { size: A4; margin: 20mm; }

@@ -10,7 +10,6 @@ import {
   type ClassicyMenuItem,
 } from '@classicy/classicy';
 import { quitMenuItem } from '../../utils/quitMenuItem';
-import { withCjkFallback } from '../../utils/fontStacks';
 import {
   ScheduleError,
   Unauthorized,
@@ -31,6 +30,7 @@ import {
   FILTER_LABEL,
   ICON,
   MAIN_WIN_ID,
+  MONO_FONT_STACK,
   type FilterKey,
   type ScheduleFormError,
 } from './lib';
@@ -62,12 +62,12 @@ interface Notice {
 
 function unsupportedMessage(state: ScheduleState): string {
   if (state.reason === 'Linux only') {
-    return 'Schedule manages the Linux system crontab and is only available on Linux servers.';
+    return 'Schedule Task manages the Linux system crontab and is only available on Linux servers.';
   }
   if (state.reason === 'crontab command not found') {
     return 'The crontab command was not found. Install cron or set apps.schedule.crontabPath in config.yaml.';
   }
-  return state.reason || 'Schedule is not available on this server.';
+  return state.reason || 'Schedule Task is not available on this server.';
 }
 
 function StatePane({
@@ -92,7 +92,7 @@ function StatePane({
 }
 
 /**
- * 应用：Schedule（Linux crontab 可视化管理）。
+ * 应用：Schedule Task（Linux crontab 可视化管理）。
  * 数据来自 /api/schedule；打开窗口时加载一次，不做后台轮询，写操作成功后用返回的最新快照更新。
  */
 export function ScheduleApp({ onLogout }: { onLogout?: () => void }) {
@@ -192,7 +192,7 @@ export function ScheduleApp({ onLogout }: { onLogout?: () => void }) {
         setForm(null);
         setImportRevision(null);
         setPendingDelete(null);
-        setNotice({ text: 'Crontab changed outside Schedule', tone: 'warn' });
+        setNotice({ text: 'Crontab changed outside Schedule Task', tone: 'warn' });
         return;
       }
       const msg = e instanceof Error ? e.message : String(e);
@@ -244,7 +244,7 @@ export function ScheduleApp({ onLogout }: { onLogout?: () => void }) {
 
   const submitForm = useCallback(
     async (payload: ScheduleTaskPayload): Promise<ScheduleFormError | null> => {
-      if (!form) return { message: 'Schedule is not ready.' };
+      if (!form) return { message: 'Schedule Task is not ready.' };
       try {
         const next =
           form.mode === 'create'
@@ -270,7 +270,7 @@ export function ScheduleApp({ onLogout }: { onLogout?: () => void }) {
             setForm(null);
             setImportRevision(null);
             setPendingDelete(null);
-            setNotice({ text: 'Crontab changed outside Schedule', tone: 'warn' });
+            setNotice({ text: 'Crontab changed outside Schedule Task', tone: 'warn' });
             return null;
           }
           return { message: e.message, field: e.field, code: e.code };
@@ -283,7 +283,7 @@ export function ScheduleApp({ onLogout }: { onLogout?: () => void }) {
 
   const submitImport = useCallback(
     async (entries: ScheduleImportEntry[]): Promise<ScheduleFormError | null> => {
-      if (importRevision === null) return { message: 'Reload Schedule and try again.' };
+      if (importRevision === null) return { message: 'Reload Schedule Task and try again.' };
       try {
         const next = await importScheduleEntries(importRevision, entries);
         setState(next);
@@ -305,7 +305,7 @@ export function ScheduleApp({ onLogout }: { onLogout?: () => void }) {
             setForm(null);
             setImportRevision(null);
             setPendingDelete(null);
-            setNotice({ text: 'Crontab changed outside Schedule', tone: 'warn' });
+            setNotice({ text: 'Crontab changed outside Schedule Task', tone: 'warn' });
             return null;
           }
           return { message: e.message, field: e.field, code: e.code };
@@ -482,7 +482,7 @@ export function ScheduleApp({ onLogout }: { onLogout?: () => void }) {
       >
         <div
           className="pt-schedule"
-          style={{ '--pt-sch-mono': withCjkFallback('Consolas, var(--mono-font)') } as CSSProperties}
+          style={{ '--pt-sch-mono': MONO_FONT_STACK } as CSSProperties}
         >
           <ScheduleToolbar
             filter={filter}
@@ -506,7 +506,7 @@ export function ScheduleApp({ onLogout }: { onLogout?: () => void }) {
               loadError ? (
                 <StatePane
                   icon={<CalendarIcon size={32} />}
-                  title="Schedule Unavailable"
+                  title="Schedule Task Unavailable"
                   text={loadError}
                   action={
                     <button
@@ -523,7 +523,7 @@ export function ScheduleApp({ onLogout }: { onLogout?: () => void }) {
               ) : (
                 <StatePane
                   icon={<CalendarIcon size={32} />}
-                  title="Loading Schedule…"
+                  title="Loading Schedule Task…"
                   text="Reading the system crontab."
                 />
               )
@@ -542,13 +542,13 @@ export function ScheduleApp({ onLogout }: { onLogout?: () => void }) {
                 {!state.enabled ? (
                   <StatePane
                     icon={<CalendarIcon size={32} />}
-                    title="Schedule Disabled"
-                    text="Schedule is disabled in config.yaml. Set apps.schedule.enabled to true, then refresh."
+                    title="Schedule Task Disabled"
+                    text="Schedule Task is disabled in config.yaml. Set apps.schedule.enabled to true, then refresh."
                   />
                 ) : !state.supported ? (
                   <StatePane
                     icon={<CalendarIcon size={32} />}
-                    title="Schedule Unavailable"
+                    title="Schedule Task Unavailable"
                     text={unsupportedMessage(state)}
                     action={
                       <button
@@ -564,7 +564,7 @@ export function ScheduleApp({ onLogout }: { onLogout?: () => void }) {
                   />
                 ) : (
                   <ClassicyScrollArea className="pt-sch-main-scroll" vertical="auto" horizontal="never">
-                    <main className="pt-sch-main-content" aria-label="Schedule">
+                    <main className="pt-sch-main-content" aria-label="Schedule Task">
                       {state.warnings.length > 0 && (
                       <div className="pt-sch-banner pt-sch-banner-warn" role="status">
                         <div className="pt-sch-banner-title">
@@ -707,7 +707,7 @@ export function ScheduleApp({ onLogout }: { onLogout?: () => void }) {
           appId={APP_ID}
           alertType="caution"
           label="Crontab Changed"
-          message="The system crontab was modified outside Schedule. Reload the latest content before trying again. Your unsaved changes were not applied."
+          message="The system crontab was modified outside Schedule Task. Reload the latest content before trying again. Your unsaved changes were not applied."
           defaultButtonId="sch-conflict-reload"
           buttons={[
             {

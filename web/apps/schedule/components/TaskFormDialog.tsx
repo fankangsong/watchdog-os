@@ -553,7 +553,7 @@ export function TaskFormDialog({
           <ClassicyButton disabled={submitting} onClickFunc={onClose}>
             Cancel
           </ClassicyButton>
-          <ClassicyButton isDefault buttonType="submit" disabled={submitting || !previewReady}>
+          <ClassicyButton isDefault buttonType="submit" disabled={submitting}>
             {submitting ? 'Saving…' : 'Save'}
           </ClassicyButton>
         </div>

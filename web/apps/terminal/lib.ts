@@ -32,10 +32,10 @@ export const MAX_FONT_SIZE = 18;
 /** 与服务端 prefs 的 fontFamily 长度上限一致，避免选到无法落盘的超长字体名 */
 export const MAX_FONT_FAMILY_LENGTH = 32;
 
-/** 历史枚举 id → 字体族名，兼容旧 data.json（当时只存 font 枚举）。 */
+/** 历史枚举 id → 字体族名，兼容旧 data.json（当时只存 font 枚举）。
+ *  monaco 按设计规范（docs/design-guide.md §4）已下架，旧值回落默认字体。 */
 const LEGACY_FONT_FAMILIES: Record<string, string> = {
   meslo: 'MesloLGS NF',
-  monaco: 'Monaco',
   menlo: 'Menlo',
   consolas: 'Consolas',
   courier: 'Courier New',
@@ -44,7 +44,6 @@ const LEGACY_FONT_FAMILIES: Record<string, string> = {
 /** 本地字体 API 不可用或被拒绝时的常见等宽字体，保证仍能选字体。 */
 export const FALLBACK_FONT_FAMILIES: string[] = [
   'MesloLGS NF',
-  'Monaco',
   'Menlo',
   'Consolas',
   'Cascadia Mono',

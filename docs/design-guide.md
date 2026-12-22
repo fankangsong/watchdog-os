@@ -51,6 +51,15 @@
 
 - 字体一律 `var(--ui-font)`；等宽场景（canvas 量宽、CodeMirror）用
   `web/utils/fontStacks.ts` 的 `CJK_MONO_FALLBACK` / `withCjkFallback`。
+- **代码 / 等宽字体统一走操作系统默认等宽字体，禁止指定 "Monaco"**：
+  - CSS 场景用主题 token `var(--mono-font)` + `var(--mono-font-size)`
+    （可带回退 `var(--mono-font-size, var(--ui-font-size))`）；
+  - JS 拼栈（xterm / canvas 量宽）以 `ui-monospace` / `monospace` generic 族打底
+    （参考 `web/apps/terminal/lib.ts` 的 `BASE_MONO_STACK`）；
+  - 编辑器 / 终端设置的字体选项清单不得包含 Monaco（见
+    `EDITOR_FALLBACK_FONT_FAMILIES` / `FALLBACK_FONT_FAMILIES`）；
+    历史偏好里存的 Monaco / 含 Monaco 字体栈在读取时归一到默认或 Menlo，
+    不产生新的 Monaco 使用。
 - 字号与字重统一走主题 token：
   - 正文、分组标题、标签、按钮、复选框：`var(--ui-font-size)`（12px）+ 常规字重 400；
   - 次级说明 / 注释：与正文同为 12px 下限，靠颜色 / 间距区分层级，不缩小字号。
@@ -195,6 +204,24 @@
   可伸缩控件 `flex: 1 1 auto; min-width: 0`，固定按钮 / 图标按钮 `flex: none`；
   多行控件（textarea、带 hint 的块）整行改为 `align-items: flex-start`，
   让文本与控件首行对齐，不强行垂直居中。
+
+- **一行多项：按单项宽度是否规律选择对齐方式，整行铺满容器内容宽。**
+  工具栏、卡片行、统计格、列表行等同一行排多个项目时，首项左缘贴容器左内边距、
+  末项右缘贴容器右内边距，不留单侧闲置空白，也不靠目测 margin 推齐。
+  - **宽度不规则（各项按内容自适应宽度，如按钮组 + 搜索框、左标题 + 右操作）：
+    左右对齐。** 首项左对齐容器左缘、末项右对齐容器右缘；中间间距交给
+    `justify-content: space-between`，或由弹性项 `flex: 1 1 auto; min-width: 0`
+    吸收剩余宽度，或末项用 `margin-left: auto` 推到最右（参考 `.pt-sch-import-meta`、
+    `.pt-sch-search`）。禁止整组左堆叠后右侧留大片空白，禁止整组居中造成两端留白不等。
+  - **宽度规律（各项等宽，如统计格、等宽按钮组、等宽卡片行）：
+    左右两端对齐、居中均匀居中、间隔等比例。** 用
+    `display: grid; grid-template-columns: repeat(N, minmax(0, 1fr)); gap: <统一 gap>`
+    等分列宽（N 随容器查询切换），首列左缘与末列右缘贴齐容器，每格内容在格内
+    水平居中（`justify-items: center` 或格内 flex 居中），剩余宽度由等分列等比吸收，
+    项与项之间的可视间隔始终相等且一致缩放。项目有固定宽度时保持项宽不变，
+    行容器用 `display: flex; justify-content: space-between; gap: <统一 gap>` 让间隔
+    等比例分配；整组需要居中时（如空态操作组）用 `justify-content: center` + `gap`，
+    保持相对容器中心居中、左右留白对称。
 
 - **左 label + 右控件（设置表单）：左对齐 + 同列同线。**
   行用两列网格：`display: grid; grid-template-columns: max-content minmax(0, 1fr)`

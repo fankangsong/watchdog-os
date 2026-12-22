@@ -106,11 +106,11 @@ const jput = (url, body, H) =>
 
     // ---- 新增的类型化字段（主题/字号/字体，编辑器偏好统一到服务端）----
     const p4 = await (
-      await jput(`${BASE}/api/prefs/editor`, { editor: { theme: 'githubDark', fontSize: 18, fontFamily: 'Menlo, Monaco, monospace' } }, H)
+      await jput(`${BASE}/api/prefs/editor`, { editor: { theme: 'githubDark', fontSize: 18, fontFamily: 'Menlo, "Courier New", monospace' } }, H)
     ).json();
     ok(
       'PUT typed fields',
-      p4.editor.theme === 'githubDark' && p4.editor.fontSize === 18 && p4.editor.fontFamily === 'Menlo, Monaco, monospace',
+      p4.editor.theme === 'githubDark' && p4.editor.fontSize === 18 && p4.editor.fontFamily === 'Menlo, "Courier New", monospace',
       JSON.stringify(p4.editor)
     );
     ok('typed write keeps booleans', p4.editor.wordWrap === true && p4.editor.showPreview === true, JSON.stringify(p4.editor));
@@ -123,7 +123,7 @@ const jput = (url, body, H) =>
     ).json();
     ok(
       'typed whitelist rejects invalid',
-      p5.editor.theme === 'githubDark' && p5.editor.fontSize === 18 && p5.editor.fontFamily === 'Menlo, Monaco, monospace',
+      p5.editor.theme === 'githubDark' && p5.editor.fontSize === 18 && p5.editor.fontFamily === 'Menlo, "Courier New", monospace',
       JSON.stringify(p5.editor)
     );
     const p6 = await (await jput(`${BASE}/api/prefs/editor`, { editor: { fontSize: 99 } }, H)).json();

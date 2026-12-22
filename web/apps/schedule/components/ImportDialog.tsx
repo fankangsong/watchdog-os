@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import {
   ClassicyButton,
   ClassicyCheckbox,
@@ -8,7 +8,13 @@ import {
   ClassicyWindow,
 } from '@classicy/classicy';
 import type { ScheduleImportEntry, ScheduleUnmanagedEntry } from '../../../api';
-import { APP_ID, suggestImportName, type ScheduleFormError } from '../lib';
+import {
+  APP_ID,
+  MONO_FONT_STACK,
+  describeCronExpression,
+  suggestImportName,
+  type ScheduleFormError,
+} from '../lib';
 
 /** 导入未托管 crontab 条目：勾选、命名，原地转换为托管块 */
 export function ImportDialog({
@@ -33,6 +39,9 @@ export function ImportDialog({
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const selectedCount = selected.size;
+  const allSelected = entries.length > 0 && selectedCount === entries.length;
+
   const toggle = (key: string, checked: boolean) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -41,6 +50,16 @@ export function ImportDialog({
       return next;
     });
     setError('');
+  };
+
+  const toggleAll = (checked: boolean) => {
+    setSelected(checked ? new Set(entries.map((entry) => entry.key)) : new Set());
+    setError('');
+  };
+
+  /** 聚焦名称输入框即视为选择该行，免去先找复选框的操作 */
+  const selectOnNameFocus = (key: string) => {
+    setSelected((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
   };
 
   const handleSubmit = async () => {
@@ -74,17 +93,19 @@ export function ImportDialog({
       title="Import Crontab Entries"
       icon={undefined}
       modal
-      closable={false}
+      closable
       zoomable={false}
       collapsable={false}
       resizable={false}
       scrollable={false}
-      initialSize={[580, 420]}
+      initialSize={[600, 600]}
       initialPosition={['center', 'center']}
+      onCloseFunc={onClose}
     >
       <ClassicyForm
         layout="dialog"
         className="pt-sch-form pt-sch-import-form"
+        style={{ '--pt-sch-mono': MONO_FONT_STACK } as CSSProperties}
         onSubmitFunc={() => {
           void handleSubmit();
         }}
@@ -92,10 +113,12 @@ export function ImportDialog({
           if (event.key === 'Escape' && !submitting) onClose();
         }}
       >
-        <p className="pt-sch-import-intro">
-          Selected entries move into managed blocks in place. Unmanaged comments, empty lines and
-          environment variables are always preserved.
-        </p>
+        <div className="pt-sch-import-head">
+          <p className="pt-sch-import-intro">Selected entries become managed tasks in place.</p>
+          <p className="pt-sch-import-assure">
+            <b>Always preserved:</b> comments, blank lines and environment variables.
+          </p>
+        </div>
 
         {error && (
           <div className="pt-sch-form-error" role="alert">
@@ -103,57 +126,83 @@ export function ImportDialog({
           </div>
         )}
 
+        <div className="pt-sch-import-toolbar">
+          <ClassicyCheckbox
+            id="sch-import-all"
+            label="Select All"
+            checked={allSelected}
+            disabled={submitting}
+            onClickFunc={toggleAll}
+          />
+        </div>
+
         <div className="pt-sch-import-well">
           <ClassicyScrollArea className="pt-sch-import-scroll" vertical="auto" horizontal="never">
-            <div className="pt-sch-import-list">
+            <ul className="pt-sch-import-list">
               {entries.map((entry, index) => {
                 const isSelected = selected.has(entry.key);
+                const desc = describeCronExpression(entry.expression);
                 return (
-                  <div key={entry.key} className={`pt-sch-import-row${isSelected ? ' selected' : ''}`}>
+                  <li key={entry.key} className={`pt-sch-import-row${isSelected ? ' selected' : ''}`}>
                     <div className="pt-sch-import-check">
                       <ClassicyCheckbox
                         id={`sch-import-check-${index}`}
-                        label="Select"
+                        label=""
                         checked={isSelected}
                         disabled={submitting}
                         onClickFunc={(checked) => toggle(entry.key, checked)}
                       />
                     </div>
-                    <div className="pt-sch-import-detail">
+                    <div className="pt-sch-import-body">
                       <div className="pt-sch-import-meta">
                         <span className="pt-sch-import-line">Line {entry.line}</span>
-                        <code className="pt-sch-code pt-sch-import-expr">{entry.expression}</code>
+                        <code className="pt-sch-chip">{entry.expression}</code>
+                        {desc && <span className="pt-sch-import-desc">{desc}</span>}
                       </div>
                       <code className="pt-sch-code pt-sch-import-cmd" title={entry.command}>
                         {entry.command}
                       </code>
-                      <ClassicyInput
-                        id={`sch-import-name-${index}`}
-                        className="pt-sch-import-name"
-                        labelTitle="Task Name"
-                        labelPosition="left"
-                        prefillValue={names[entry.key] ?? ''}
-                        placeholder="Imported task"
-                        disabled={submitting}
-                        onChangeFunc={(event) => {
-                          const value = event.target.value;
-                          setNames((cur) => ({ ...cur, [entry.key]: value }));
-                        }}
-                      />
+                      <div className="pt-sch-import-name" onFocusCapture={() => selectOnNameFocus(entry.key)}>
+                        <label className="pt-sch-import-name-label" htmlFor={`sch-import-name-${index}`}>
+                          Task Name
+                        </label>
+                        <ClassicyInput
+                          id={`sch-import-name-${index}`}
+                          className="pt-sch-import-name-input"
+                          prefillValue={names[entry.key] ?? ''}
+                          placeholder="Imported task"
+                          disabled={submitting}
+                          onChangeFunc={(event) => {
+                            const value = event.target.value;
+                            setNames((cur) => ({ ...cur, [entry.key]: value }));
+                          }}
+                        />
+                      </div>
                     </div>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           </ClassicyScrollArea>
         </div>
 
         <div className="pt-sch-import-actions">
+          <span className="pt-sch-import-summary">
+            {selectedCount > 0
+              ? `${selectedCount} of ${entries.length} selected`
+              : 'No entries selected'}
+          </span>
+          <span className="pt-sch-import-actions-sp" aria-hidden="true" />
           <ClassicyButton disabled={submitting} onClickFunc={onClose}>
             Cancel
           </ClassicyButton>
-          <ClassicyButton isDefault buttonType="submit" disabled={submitting || selected.size === 0}>
-            {submitting ? 'Importing…' : `Import Selected${selected.size ? ` (${selected.size})` : ''}`}
+          <ClassicyButton
+            isDefault
+            buttonType="submit"
+            disabled={submitting || selectedCount === 0}
+            title={selectedCount === 0 ? 'Select at least one entry first' : undefined}
+          >
+            {submitting ? 'Importing…' : selectedCount > 0 ? `Import ${selectedCount} Selected` : 'Import Selected'}
           </ClassicyButton>
         </div>
       </ClassicyForm>

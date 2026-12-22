@@ -334,7 +334,7 @@ export const prefsSetFinder = (finder: FinderServerPrefs) =>
 
 /** Terminal 偏好（服务端 ~/.watchdog-os/data.json 的 terminal 键，部分合并语义） */
 export interface TerminalServerPrefs {
-  /** 历史字体枚举 id（meslo / monaco / …），新设置只写 fontFamily，前端按此顺序回落 */
+  /** 历史字体枚举 id（meslo / menlo / …；monaco 已下架，旧值回落默认），新设置只写 fontFamily，前端按此顺序回落 */
   font?: string;
   /** 屏幕配色 id（dark / light / amber / green），白名单由前端 THEME_OPTIONS 决定 */
   theme?: string;

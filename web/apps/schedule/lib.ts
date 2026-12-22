@@ -1,8 +1,12 @@
 import scheduleIcon from '../../assets/icons/schedule.svg?no-inline';
+import { withCjkFallback } from '../../utils/fontStacks';
+
+/** 等宽字体栈：主窗口与表单对话框共用（优先系统等宽，主题 --mono-font 兜底，并补中文回落） */
+export const MONO_FONT_STACK = withCjkFallback('Consolas, var(--mono-font)');
 
 /** 应用 id / 名称 / 图标：入口、窗口与 About 菜单共用 */
 export const APP_ID = 'schedule';
-export const APP_NAME = 'Schedule';
+export const APP_NAME = 'Schedule Task';
 export const MAIN_WIN_ID = 'schedule-main';
 export const ICON = scheduleIcon;
 
@@ -226,6 +230,67 @@ export function isRebootExpression(expression: string): boolean {
   return expression.trim().toLowerCase() === '@reboot';
 }
 
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function singleInt(token: string, min: number, max: number): number | null {
+  if (!/^\d+$/.test(token)) return null;
+  const n = Number(token);
+  return n >= min && n <= max ? n : null;
+}
+
+const CRON_DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** 常见 cron 表达式的人类可读描述（英文，与 UI 语言一致）；复杂表达式返回 null 不展示 */
+export function describeCronExpression(expression: string): string | null {
+  const source = expression.trim();
+  if (!source) return null;
+  const lower = source.toLowerCase();
+  const macros: Record<string, string> = {
+    '@reboot': 'At system reboot',
+    '@yearly': 'Yearly on Jan 1 at 00:00',
+    '@annually': 'Yearly on Jan 1 at 00:00',
+    '@monthly': 'Monthly on day 1 at 00:00',
+    '@weekly': 'Weekly on Sunday at 00:00',
+    '@daily': 'Daily at 00:00',
+    '@midnight': 'Daily at 00:00',
+    '@hourly': 'Every hour at :00',
+  };
+  if (macros[lower]) return macros[lower];
+
+  const tokens = source.split(/\s+/);
+  if (tokens.length !== 5) return null;
+  const [mi, ho, dom, mon, dow] = tokens;
+  const m = singleInt(mi, 0, 59);
+
+  if (mi === '*' && ho === '*' && dom === '*' && mon === '*' && dow === '*') return 'Every minute';
+  const step = /^\*\/(\d+)$/.exec(mi);
+  if (step && ho === '*' && dom === '*' && mon === '*' && dow === '*') {
+    return `Every ${step[1]} minutes`;
+  }
+  if (m !== null && ho === '*' && dom === '*' && mon === '*' && dow === '*') {
+    return `Every hour at :${pad2(m)}`;
+  }
+
+  const h = singleInt(ho, 0, 23);
+  if (m === null || h === null) return null;
+  const time = `${pad2(h)}:${pad2(m)}`;
+
+  if (dom === '*' && mon === '*' && dow === '*') return `Daily at ${time}`;
+  if (dom === '*' && mon === '*' && dow === '1-5') return `Weekdays at ${time}`;
+  if (dom === '*' && mon === '*' && dow === '0,6') return `Weekends at ${time}`;
+  const w = singleInt(dow, 0, 7);
+  if (dom === '*' && mon === '*' && w !== null) {
+    return `${CRON_DAY_NAMES[w === 7 ? 0 : w]}s at ${time}`;
+  }
+  const d = singleInt(dom, 1, 31);
+  if (mon === '*' && dow === '*' && d !== null) {
+    return `Monthly on day ${d} at ${time}`;
+  }
+  return null;
+}
+
 export function nextRunText(task: { expression: string; nextRuns: string[] }, timeZone: string): string {
   if (isRebootExpression(task.expression)) return 'At reboot';
   if (!task.nextRuns || task.nextRuns.length === 0) return 'No upcoming run';
@@ -236,12 +301,46 @@ export function upcomingRunsText(nextRuns: string[], timeZone: string): string[]
   return nextRuns.map((iso) => formatScheduleTime(iso, timeZone));
 }
 
+const SCRIPT_EXT_RE = /\.(sh|bash|zsh|py|pl|rb|php|js|mjs|ts|node)$/i;
+const WRAPPER_CMDS = new Set(['cd', 'sudo', 'exec', 'nice', 'time', 'env', 'nohup', 'sh', 'bash', 'echo', 'true', 'false']);
+
+function basenameOfPath(token: string): string {
+  const clean = token.replace(/^['"]+|['"]+$/g, '');
+  const parts = clean.split('/').filter(Boolean);
+  return parts[parts.length - 1] || '';
+}
+
+/**
+ * 从命令推断导入默认名：优先取真正执行的脚本（处理 `cd X && Y`、`sudo Y`、
+ * 前导环境变量赋值），其次取含路径分隔符或脚本扩展名的 token，最后回退序号名。
+ */
 export function suggestImportName(command: string, index: number): string {
-  const first = command.trim().split(/\s+/)[0] || '';
-  const unquoted = first.replace(/^['"]+|['"]+$/g, '');
-  const parts = unquoted.split('/').filter(Boolean);
-  const base = parts[parts.length - 1] || '';
-  return (base || `Imported task ${index + 1}`).slice(0, 64);
+  const fallback = `Imported task ${index + 1}`;
+  const trimmed = (command || '').trim();
+  if (!trimmed) return fallback;
+
+  const tokens = trimmed.split(/\s+/);
+  const firstTok = (tokens[0] || '').replace(/^['"]+|['"]+$/g, '');
+  if (WRAPPER_CMDS.has(firstTok)) {
+    const chained = /&&\s*(.+)$/.exec(trimmed);
+    if (chained) return suggestImportName(chained[1], index);
+  }
+
+  const rest = tokens.slice();
+  while (rest.length > 1 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(rest[0])) rest.shift();
+
+  for (const tok of rest) {
+    const base = basenameOfPath(tok);
+    if (base && !WRAPPER_CMDS.has(base.toLowerCase()) && (tok.includes('/') || SCRIPT_EXT_RE.test(base))) {
+      return base.slice(0, 64);
+    }
+  }
+  for (const tok of rest) {
+    const base = basenameOfPath(tok);
+    if (base && !WRAPPER_CMDS.has(base.toLowerCase())) return base.slice(0, 64);
+  }
+  const first = rest.length ? basenameOfPath(rest[0]) : '';
+  return (first || fallback).slice(0, 64);
 }
 
 export type FormFieldKey = 'name' | 'expression' | 'command' | 'scriptPath' | 'scriptArgs';

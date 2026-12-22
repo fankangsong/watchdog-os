@@ -13,13 +13,13 @@ export const EDITOR_THEMES: Array<{ id: EditorThemeId; label: string }> = [
   { id: 'vscodeDark', label: 'VSCode Dark' },
 ];
 
-/** 本地字体 API 不可用或被拒绝时的常见等宽字体，保证仍能选字体。 */
+/** 本地字体 API 不可用或被拒绝时的常见等宽字体，保证仍能选字体。
+ *  Monaco 按设计规范（docs/design-guide.md §4）已下架，不入清单。 */
 export const EDITOR_FALLBACK_FONT_FAMILIES: string[] = [
   'Consolas',
   'JetBrains Mono',
   'Source Code Pro',
   'Menlo',
-  'Monaco',
   'Courier New',
   'Cascadia Mono',
   'Cascadia Code',
@@ -38,7 +38,8 @@ export const DEFAULT_EDITOR_FONT = 'Consolas';
 /** 与服务端 prefs 的 fontFamily 长度上限一致，避免选到无法落盘的超长字体名。 */
 export const MAX_EDITOR_FONT_FAMILY_LENGTH = 64;
 
-/** 历史偏好里存的是整条 CSS 字体栈，读取时映射为对应的字体族名。 */
+/** 历史偏好里存的是整条 CSS 字体栈，读取时映射为对应的字体族名。
+ *  含 Monaco 的旧栈键仅用于把历史值归一到 Menlo（Monaco 已按规范下架），不构成新使用。 */
 const LEGACY_EDITOR_FONT_STACKS: Record<string, string> = {
   'Consolas, "Courier New", monospace': 'Consolas',
   '"JetBrains Mono", Consolas, monospace': 'JetBrains Mono',
