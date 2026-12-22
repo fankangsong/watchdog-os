@@ -14,8 +14,8 @@
   --wd-hl-ink: var(--color-highlight-text);
   --wd-green: var(--color-theme-06);
   --wd-red: var(--color-error);
-  --wd-secondary: calc(var(--ui-font-size) - 1px);
-  --wd-tertiary: calc(var(--ui-font-size) - 2px);
+  --wd-secondary: var(--ui-font-size);
+  --wd-tertiary: var(--ui-font-size);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -752,7 +752,7 @@
 
 /* ---------- Chat Settings：参考官方控制面板（Date and Time）范式 ----------
    灰底窗口、2px groove 分组、12px/400 标题压在分组边线上（遮罩用窗口底色同 token）、
-   左标签列 + 三档控件宽（110 / 160 / 200px）；提示与错误为 --ui-font-size-small 次级说明。
+   左标签列 + 三档控件宽（110 / 160 / 200px）；提示与错误同为 12px 次级说明（设计规范最小字号）。
    Classicy 原生输入 / 复选框 / 按钮的视觉仍由框架负责，这里只画分组容器。 */
 .pt-chat-settings-form {
   --pt-chat-set-surface: var(--color-system-03);
@@ -840,13 +840,13 @@
 
 .pt-chat-set-hint {
   color: var(--color-system-05);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: normal;
 }
 
 .pt-chat-set-error {
   color: var(--color-error);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: normal;
   overflow-wrap: anywhere;
 }
@@ -892,7 +892,7 @@
 }
 /* Usage Setup：控制面板范式（见 design-guide §9/§14）
    灰底由窗口负责；表单 gap 10px + padding 12px 12px 10px，控件紧凑不铺满，
-   次级说明走 --ui-font-size-small，标题不加粗，按钮行上下各 16px。 */
+   次级说明同为 12px（设计规范最小字号），标题不加粗，按钮行上下各 16px。 */
 .wd-usage-setup {
   overflow: auto;
 }
@@ -910,7 +910,7 @@
 }
 .wd-usage-setup-form .pt-settings-hint,
 .wd-usage-setup-form .pt-settings-error {
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: normal;
 }
 .wd-usage-setup-form .pt-settings-error {

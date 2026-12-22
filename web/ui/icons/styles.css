@@ -10,8 +10,8 @@
   --pt-icon-highlight: var(--color-theme-05);
   --pt-icon-highlight-2: var(--color-theme-02);
   --pt-icon-focus: var(--color-outline);
-  --pt-icon-small: var(--ui-font-size-small);
-  --pt-icon-caption: var(--ui-font-size-caption);
+  --pt-icon-small: var(--ui-font-size);
+  --pt-icon-caption: var(--ui-font-size);
   color: var(--pt-icon-ink);
   font-family: var(--ui-font);
   font-size: var(--ui-font-size);

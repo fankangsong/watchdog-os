@@ -18,7 +18,7 @@
   --pt-ly-bad: var(--color-error);
   --pt-ly-warn: var(--color-alert);
   --pt-ly-focus: var(--color-outline);
-  --pt-ly-secondary: calc(var(--ui-font-size) - 1px);
+  --pt-ly-secondary: var(--ui-font-size);
 
   display: flex;
   flex-direction: column;

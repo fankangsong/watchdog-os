@@ -141,7 +141,7 @@
 .pt-editor-bar-label {
   flex: none;
   font-family: var(--ui-font);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: 20px;
   color: var(--color-system-05);
 }
@@ -249,7 +249,7 @@
 .pt-editor-find-label {
   flex: none;
   font-family: var(--ui-font);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   color: var(--color-system-05);
 }
 
@@ -277,7 +277,7 @@
 .pt-editor-find-count {
   flex: none;
   font-family: var(--ui-font);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   color: var(--color-system-05);
   white-space: nowrap;
 }
@@ -354,7 +354,7 @@
   background: var(--color-system-02);
   border-top: 1px solid var(--color-black);
   font-family: var(--ui-font);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   color: var(--color-black);
 }
 
@@ -394,7 +394,7 @@
   gap: var(--control-padding);
   padding: var(--control-padding-tight) var(--control-padding);
   font-family: var(--ui-font);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   color: var(--color-black);
   background: var(--color-system-02);
   border: 1px solid var(--color-system-04);
@@ -521,7 +521,7 @@
 .wd-draft-meta {
   color: var(--color-system-05);
   font-family: var(--ui-font);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   overflow-wrap: anywhere;
 }
 

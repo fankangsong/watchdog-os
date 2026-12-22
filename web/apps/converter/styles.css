@@ -19,8 +19,8 @@
   --ptc-barber-1: var(--color-theme-01);
   --ptc-barber-2: var(--color-theme-05);
   --ptc-border: var(--color-window-border);
-  --ptc-small: var(--ui-font-size-small);
-  --ptc-tiny: var(--ui-font-size-small);
+  --ptc-small: var(--ui-font-size);
+  --ptc-tiny: var(--ui-font-size);
   --ptc-mono: var(--mono-font);
 
   display: flex;

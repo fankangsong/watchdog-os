@@ -34,7 +34,7 @@
 }
 
 .wd-md-preview h3 { font-size: var(--ui-font-size); }
-.wd-md-preview h4 { font-size: var(--ui-font-size-small); }
+.wd-md-preview h4 { font-size: var(--ui-font-size); }
 .wd-md-preview p { margin: 6px 0; }
 .wd-md-preview a { color: var(--color-highlight); }
 

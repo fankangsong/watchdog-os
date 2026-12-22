@@ -23,8 +23,8 @@
   --pt-sc-focus: var(--color-outline);
   --pt-sc-log-font: var(--mono-font);
   --pt-sc-log-size: calc(var(--ui-font-size) + 2px);
-  --pt-sc-secondary: calc(var(--ui-font-size) - 1px);
-  --pt-sc-tertiary: calc(var(--ui-font-size) - 2px);
+  --pt-sc-secondary: var(--ui-font-size);
+  --pt-sc-tertiary: var(--ui-font-size);
   color: var(--pt-sc-ink);
   font-family: var(--ui-font);
   font-size: var(--ui-font-size);

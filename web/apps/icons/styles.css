@@ -24,7 +24,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: 16px;
 }
 
@@ -61,7 +61,7 @@
 .pt-ic-zoom-value {
   min-width: 42px;
   text-align: center;
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: 16px;
   color: var(--color-system-05);
   font-variant-numeric: tabular-nums;
@@ -94,7 +94,7 @@
   box-sizing: border-box;
   background: var(--color-system-02);
   border-bottom: 1px solid var(--color-black);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: 14px;
 }
 
@@ -127,7 +127,7 @@
 .pt-ic-empty {
   padding: 24px 8px;
   text-align: center;
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   color: var(--color-system-05);
 }
 

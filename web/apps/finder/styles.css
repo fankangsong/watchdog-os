@@ -210,7 +210,7 @@ body.wd-fm-band-active, body.wd-fm-band-active * { cursor: crosshair !important;
   flex-direction: column;
   gap: var(--control-padding-tight);
   padding: var(--window-padding-size);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   overflow-wrap: anywhere;
 }
 

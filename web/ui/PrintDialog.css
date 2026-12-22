@@ -5,7 +5,7 @@
   align-items: center;
   gap: var(--control-padding);
   padding-bottom: var(--control-padding-tight);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   border-bottom: 1px solid var(--color-system-04);
 }
 
@@ -31,12 +31,12 @@
 }
 
 .wd-print-note {
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
   color: var(--color-system-05);
 }
 
 .wd-print-error {
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
   color: var(--color-error);
   overflow-wrap: anywhere;
 }

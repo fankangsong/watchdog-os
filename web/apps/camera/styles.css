@@ -16,8 +16,8 @@
   --pcm-text: var(--color-system-07);
   --pcm-err: var(--color-error);
   --pcm-border: var(--color-window-border);
-  --pcm-small: calc(var(--ui-font-size) - 1px);
-  --pcm-tiny: calc(var(--ui-font-size) - 2px);
+  --pcm-small: var(--ui-font-size);
+  --pcm-tiny: var(--ui-font-size);
   --pcm-mono: var(--mono-font);
   /* 主题层字面量：仅此处出现色值，规则里一律引用变量 */
   --pcm-record: #d92b2b;
@@ -557,7 +557,7 @@
 }
 .pt-cam-set-state {
   color: var(--color-system-05);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: normal;
 }
 .pt-cam-set-group {
@@ -635,19 +635,19 @@
 }
 .pt-cam-set-hint {
   color: var(--color-system-05);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: normal;
 }
 .pt-cam-set-error {
   color: var(--color-error);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: normal;
   overflow-wrap: anywhere;
 }
 .pt-cam-set-note {
   margin: 0;
   color: var(--color-system-05);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: normal;
 }
 .pt-cam-set-foot {
@@ -688,7 +688,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px var(--control-padding);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   color: var(--color-system-05);
 }
 

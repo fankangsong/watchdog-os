@@ -13,7 +13,7 @@
   --pt-px-muted: var(--color-system-05);
   --pt-px-text2: var(--color-system-06);
   --pt-px-focus: var(--color-outline);
-  --pt-px-secondary: calc(var(--ui-font-size) - 1px);
+  --pt-px-secondary: var(--ui-font-size);
 
   display: flex;
   flex-direction: column;
@@ -185,7 +185,7 @@
 
 .pt-px-cell-key {
   font-family: var(--pt-px-mono, monospace);
-  font-size: calc(var(--ui-font-size) - 2px);
+  font-size: var(--ui-font-size);
 }
 
 .pt-px-sysart {
@@ -302,7 +302,7 @@
   background: var(--pt-px-canvas);
   padding: 8px;
   font-family: var(--pt-px-mono, monospace);
-  font-size: calc(var(--ui-font-size) - 2px);
+  font-size: var(--ui-font-size);
   line-height: 1.5;
   color: var(--pt-px-text);
   white-space: pre;

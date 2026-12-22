@@ -18,8 +18,8 @@
   --ptl-bad: var(--color-error);
   --ptl-warn: var(--color-alert);
   --ptl-hl: var(--color-highlight);
-  --ptl-secondary: calc(var(--ui-font-size) - 1px);
-  --ptl-tertiary: calc(var(--ui-font-size) - 2px);
+  --ptl-secondary: var(--ui-font-size);
+  --ptl-tertiary: var(--ui-font-size);
   display: flex;
   flex-direction: column;
   height: 100%;

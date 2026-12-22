@@ -103,7 +103,7 @@
     inset 1px 1px 0 var(--ptfp-text2),
     inset -1px -1px 0 var(--color-white);
   font-family: var(--ui-font);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: 15px;
 }
 
@@ -173,7 +173,7 @@
 
 .pt-fp-meta {
   flex: none;
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: 14px;
   color: var(--ptfp-muted);
 }
@@ -203,7 +203,7 @@
   min-height: 80px;
   padding: 12px;
   text-align: center;
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   color: var(--ptfp-muted);
 }
 
@@ -215,7 +215,7 @@
   min-width: 0;
   min-height: 14px;
   border-top: 1px solid var(--color-black);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: 14px;
   color: var(--ptfp-muted);
 }

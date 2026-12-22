@@ -11,27 +11,28 @@
 .wd-ok { color: var(--color-theme-06); }
 .wd-warn { color: var(--color-alert); }
 .wd-error { color: var(--color-error); }
-.wd-small { font-size: var(--ui-font-size-small); }
-.wd-caption { font-size: var(--ui-font-size-caption); }
+/* 设计规范：可见文本最小 12px（--ui-font-size-small/caption 为 9~10px，不得用于文本） */
+.wd-small { font-size: var(--ui-font-size); }
+.wd-caption { font-size: var(--ui-font-size); }
 .wd-strong { font-weight: 700; }
 .wd-break { overflow-wrap: anywhere; word-break: break-word; }
 .wd-empty {
   margin: 0;
   padding: var(--control-padding);
   color: var(--color-system-05);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
 }
 
 .wd-form-message {
   margin: 0;
   color: var(--color-system-05);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
 }
 
 .wd-form-note {
   padding-top: var(--control-padding-tight);
   border-top: 1px solid var(--color-system-04);
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
   color: var(--color-system-05);
   overflow-wrap: anywhere;
 }

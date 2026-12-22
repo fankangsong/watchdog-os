@@ -17,8 +17,8 @@
   --wd-mon-green: var(--color-theme-06);
   --wd-mon-red: var(--color-error);
   --wd-mon-lcd: #16162e;
-  --wd-mon-secondary: calc(var(--ui-font-size) - 1px);
-  --wd-mon-tertiary: calc(var(--ui-font-size) - 2px);
+  --wd-mon-secondary: var(--ui-font-size);
+  --wd-mon-tertiary: var(--ui-font-size);
 
   container-type: inline-size;
   container-name: wd-mon;

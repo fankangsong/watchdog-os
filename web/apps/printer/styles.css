@@ -19,7 +19,7 @@
   --ptp-warn: var(--color-alert);
   --ptp-info: var(--color-theme-05);
   --ptp-highlight: var(--color-highlight);
-  --ptp-secondary: calc(var(--ui-font-size) - 1px);
+  --ptp-secondary: var(--ui-font-size);
 }
 
 .pt-printer {
@@ -652,7 +652,7 @@
 }
 .pt-print-set-state {
   color: var(--color-system-05);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: normal;
 }
 .pt-print-set-group {
@@ -724,12 +724,12 @@
 }
 .pt-print-set-hint {
   color: var(--color-system-05);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: normal;
 }
 .pt-print-set-error {
   color: var(--color-error);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: normal;
 }
 .pt-print-set-foot {

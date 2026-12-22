@@ -17,7 +17,7 @@
   --wd-term-hl: var(--color-highlight);
   --wd-term-hl-ink: var(--color-highlight-text);
   --wd-term-green: var(--color-theme-06);
-  --wd-term-secondary: calc(var(--ui-font-size) - 1px);
+  --wd-term-secondary: var(--ui-font-size);
 
   position: relative;
   display: flex;
@@ -111,7 +111,7 @@
 .wd-term-sess-meta {
   flex: 0 0 auto;
   color: var(--wd-term-muted);
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
 }
 
 .wd-term-sess-row.sel .wd-term-sess-meta,
@@ -239,7 +239,7 @@
   border: 1px solid var(--wd-term-edge);
   background: var(--wd-term-face);
   color: var(--wd-term-ink);
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -264,7 +264,7 @@
   padding: 3px 22px 3px var(--control-padding);
   border-top: 1px solid var(--wd-term-edge);
   background: var(--wd-term-face);
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
   color: var(--wd-term-ink);
 }
 
@@ -354,13 +354,13 @@
 
 .wd-term-set-hint {
   color: var(--color-system-05);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: normal;
 }
 
 .wd-term-set-error {
   color: var(--color-error);
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   line-height: normal;
   overflow-wrap: anywhere;
 }
@@ -411,7 +411,7 @@
   --wd-term-find-dark: var(--color-system-06);
   --wd-term-find-deep: var(--color-system-07);
   --wd-term-find-outline: var(--color-outline, var(--color-theme-04));
-  --wd-term-find-secondary: calc(var(--ui-font-size) - 1px);
+  --wd-term-find-secondary: var(--ui-font-size);
 
   box-sizing: border-box;
   padding: var(--window-padding-size);
@@ -633,6 +633,7 @@
   min-width: 0;
   appearance: none;
   -webkit-appearance: none;
+nce: none;
   border: 0;
   outline: 0;
   box-shadow: none;

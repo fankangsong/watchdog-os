@@ -35,13 +35,13 @@
 
 .wd-arch-meta {
   flex: 0 0 auto;
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
   color: var(--color-system-05);
 }
 
 .wd-arch-note {
   margin: 0;
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
   line-height: 1.45;
   color: var(--color-system-05);
 }
@@ -49,7 +49,7 @@
 .wd-arch-note code,
 .wd-arch-hint {
   font-family: var(--mono-font);
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
 }
 
 .wd-arch-warn {
@@ -58,7 +58,7 @@
 
 .wd-arch-error {
   padding: var(--control-padding);
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
   line-height: 1.5;
   border: 1px solid var(--color-system-04);
   background: var(--color-system-02);
@@ -77,7 +77,7 @@
 }
 
 .wd-arch-phase {
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
   font-weight: 700;
 }
 
@@ -102,7 +102,7 @@
   flex: 0 0 auto;
   width: 38px;
   text-align: right;
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
   font-variant-numeric: tabular-nums;
 }
 
@@ -112,12 +112,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--mono-font);
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
   color: var(--color-system-05);
 }
 
 .wd-arch-count {
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
   color: var(--color-system-05);
 }
 
@@ -140,7 +140,7 @@
   white-space: nowrap;
   padding: 5px 7px;
   font-family: var(--mono-font);
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
   background: var(--color-window-document);
   border: 1px solid var(--color-system-04);
 }
@@ -151,7 +151,7 @@
   overflow: auto;
   padding: 6px;
   font-family: var(--mono-font);
-  font-size: var(--ui-font-size-caption);
+  font-size: var(--ui-font-size);
   line-height: 1.45;
   white-space: pre-wrap;
   word-break: break-word;
@@ -166,5 +166,5 @@
 }
 
 .wd-arch-error-text {
-  font-size: var(--ui-font-size-small);
+  font-size: var(--ui-font-size);
 }
