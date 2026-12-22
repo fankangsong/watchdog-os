@@ -31,6 +31,7 @@ import type { Req, Res } from '../types';
 const SUPPORTED = process.platform === 'linux';
 const MJPEG_BOUNDARY = 'wdosframe';
 const START_TIMEOUT_MS = 8000;
+const PROBE_TIMEOUT_MS = 8000;
 const STOP_TIMEOUT_MS = 6000;
 const SNAPSHOT_TIMEOUT_MS = 10000;
 const PROBE_TTL_MS = 10000;
@@ -170,16 +171,19 @@ function probeFfmpeg(force = false): Promise<FfmpegProbe> {
     return Promise.resolve(ffmpegCache.value);
   }
   return new Promise<FfmpegProbe>((resolve) => {
-    execFile(bin, ['-version'], { timeout: 3000, windowsHide: true }, (err, stdout, stderr) => {
+    // 超时放宽：低配服务器/高负载时 ffmpeg -version 动态链接可能需要数秒，过紧会误报 FFmpeg 缺失
+    execFile(bin, ['-version'], { timeout: PROBE_TIMEOUT_MS, windowsHide: true }, (err, stdout, stderr) => {
       let value: FfmpegProbe;
       if (err) {
-        const e = err as NodeJS.ErrnoException;
+        const e = err as NodeJS.ErrnoException & { killed?: boolean };
         const detail =
           e.code === 'ENOENT'
             ? `FFmpeg not found (${bin})`
-            : String(stderr || '')
-                .trim()
-                .split(/\r?\n/)[0] || e.message || 'FFmpeg probe failed';
+            : e.killed
+              ? 'FFmpeg probe timed out'
+              : String(stderr || '')
+                  .trim()
+                  .split(/\r?\n/)[0] || e.message || 'FFmpeg probe failed';
         value = { available: false, bin, version: '', error: detail };
       } else {
         const first = String(stdout || '').trim().split(/\r?\n/)[0] || '';
@@ -555,12 +559,9 @@ function queuePreviewRestart(delayMs: number = PREVIEW_RETRY_MS): void {
 
 async function launchPipeline(kind: PipelineKind, args: string[]): Promise<Pipeline> {
   if (closing) throw new CameraError(503, 'Camera service is shutting down', 'FAILED');
-  const probe = await probeFfmpeg();
-  if (!probe.available) {
-    lastError = probe.error;
-    throw new CameraError(503, 'FFmpeg is not available on the server', 'FFMPEG_MISSING');
-  }
-  const bin = probe.bin;
+  // 不再等待 ffmpeg -version 探测：直接 spawn，缺失/不可执行由 spawn error 映射为 FFMPEG_MISSING，
+  // 避免探测超时拖慢首次出图甚至误判 ffmpeg 不可用
+  const bin = ffmpegBin();
   const child = spawn(bin, args, {
     stdio: kind === 'recording' ? ['pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
@@ -709,11 +710,6 @@ async function ensurePreviewLocked(): Promise<void> {
   }
   if (starting) return starting;
   clearIdleTimer();
-  const probe = await probeFfmpeg();
-  if (!probe.available) {
-    lastError = probe.error;
-    throw new CameraError(503, 'FFmpeg is not available on the server', 'FFMPEG_MISSING');
-  }
   const device = await effectiveDevice();
   const task = (async () => {
     for (let attempt = 0; ; attempt++) {
@@ -779,15 +775,10 @@ async function uniqueVideoName(dir: string): Promise<string> {
 async function captureHighQualityPhotoLocked(): Promise<Buffer> {
   const hadViewers = viewers.size > 0;
   if (current && current.kind === 'preview') await stopPreviewLocked();
-  const probe = await probeFfmpeg();
-  if (!probe.available) {
-    lastError = probe.error;
-    throw new CameraError(503, 'FFmpeg is not available on the server', 'FFMPEG_MISSING');
-  }
   const device = await effectiveDevice();
   try {
     return await new Promise<Buffer>((resolve, reject) => {
-      const child = spawn(probe.bin, buildSnapshotArgs(device), {
+      const child = spawn(ffmpegBin(), buildSnapshotArgs(device), {
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
       });
@@ -855,11 +846,6 @@ async function takePhotoLocked(): Promise<CameraItem> {
   if (mode === 'recording' || recording) {
     throw new CameraError(409, 'Camera is recording', 'RECORDING');
   }
-  const probe = await probeFfmpeg();
-  if (!probe.available) {
-    lastError = probe.error;
-    throw new CameraError(503, 'FFmpeg is not available on the server', 'FFMPEG_MISSING');
-  }
   const dir = photoDir();
   let jpeg: Buffer;
   if (cfg.camera.highQualityPhoto) {
@@ -877,11 +863,6 @@ async function startRecordingLocked(): Promise<{ name: string; startedAt: number
   assertCaptureReadyBase();
   if (mode === 'recording' || recording) {
     throw new CameraError(409, 'Already recording', 'RECORDING');
-  }
-  const probe = await probeFfmpeg();
-  if (!probe.available) {
-    lastError = probe.error;
-    throw new CameraError(503, 'FFmpeg is not available on the server', 'FFMPEG_MISSING');
   }
   const device = await effectiveDevice();
   const dir = videoDir();
