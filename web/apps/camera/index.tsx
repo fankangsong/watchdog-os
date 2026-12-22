@@ -34,6 +34,9 @@ import { Viewfinder } from './components/Viewfinder';
 import { APP_ID, APP_NAME, ICON, MAIN_WIN_ID, type AlbumKind, type CameraAlert, type CameraMode } from './lib';
 import './styles.css';
 
+/** 首次拉取状态连续失败达到该次数后才展示错误覆盖层（之前保持启动中并快速自动重试） */
+const STATUS_ERROR_THRESHOLD = 3;
+
 /** 应用：Camera（实时预览 / 拍照 / 录像 / 相册） */
 export function CameraApp({ onLogout }: { onLogout?: () => void }) {
   const open = useAppOpen(APP_ID);
@@ -62,6 +65,7 @@ export function CameraApp({ onLogout }: { onLogout?: () => void }) {
   const [recInfo, setRecInfo] = useState<CameraRecordingInfo | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [streamNonce, setStreamNonce] = useState(0);
+  const [streamReady, setStreamReady] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [alert, setAlert] = useState<CameraAlert | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -72,6 +76,10 @@ export function CameraApp({ onLogout }: { onLogout?: () => void }) {
   const flashTimerRef = useRef<number | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef(0);
+  const statusRetryTimerRef = useRef<number | null>(null);
+  const statusFailRef = useRef(0);
+  const statusLoadedRef = useRef(false);
+  const refreshStatusRef = useRef<((refreshProbe?: boolean) => Promise<CameraStatus | null>) | null>(null);
   const recRef = useRef<CameraRecordingInfo | null>(null);
   recRef.current = recInfo;
 
@@ -95,6 +103,8 @@ export function CameraApp({ onLogout }: { onLogout?: () => void }) {
       try {
         const s = await fetchCameraStatus(refreshProbe);
         if (seq !== seqRef.current) return null;
+        statusFailRef.current = 0;
+        statusLoadedRef.current = true;
         setStatus(s);
         setStatusError('');
         setRecInfo(s.recording);
@@ -105,12 +115,26 @@ export function CameraApp({ onLogout }: { onLogout?: () => void }) {
           handleLogout();
           return null;
         }
-        setStatusError(e instanceof Error ? e.message : String(e));
+        statusFailRef.current += 1;
+        const failures = statusFailRef.current;
+        // 首次打开时的偶发失败（网络抖动 / 服务端探测超时）保持「Starting Camera…」并快速重试，
+        // 连续多次失败才展示错误覆盖层；轮询仍在继续，恢复后会自动出图。
+        if (failures >= STATUS_ERROR_THRESHOLD) {
+          setStatusError(e instanceof Error ? e.message : String(e));
+        } else if (!statusLoadedRef.current) {
+          const delay = 300 * failures;
+          if (statusRetryTimerRef.current !== null) window.clearTimeout(statusRetryTimerRef.current);
+          statusRetryTimerRef.current = window.setTimeout(() => {
+            statusRetryTimerRef.current = null;
+            void refreshStatusRef.current?.(false);
+          }, delay);
+        }
         return null;
       }
     },
     [handleLogout]
   );
+  refreshStatusRef.current = refreshStatus;
 
   const refreshAlbum = useCallback(async () => {
     setAlbumLoading(true);
@@ -156,7 +180,10 @@ export function CameraApp({ onLogout }: { onLogout?: () => void }) {
       setSettingsOpen(false);
       setHelpOpen(false);
       setReconnecting(false);
+      setStreamReady(false);
       setFlash(false);
+      statusFailRef.current = 0;
+      statusLoadedRef.current = false;
       if (flashTimerRef.current !== null) {
         window.clearTimeout(flashTimerRef.current);
         flashTimerRef.current = null;
@@ -165,11 +192,18 @@ export function CameraApp({ onLogout }: { onLogout?: () => void }) {
         window.clearTimeout(reconnectTimerRef.current);
         reconnectTimerRef.current = null;
       }
+      if (statusRetryTimerRef.current !== null) {
+        window.clearTimeout(statusRetryTimerRef.current);
+        statusRetryTimerRef.current = null;
+      }
       return;
     }
     setStreamNonce((n) => n + 1);
+    setStreamReady(false);
     setReconnecting(false);
     reconnectAttemptRef.current = 0;
+    statusFailRef.current = 0;
+    statusLoadedRef.current = false;
     void refreshStatus();
     void refreshAlbum();
     const id = window.setInterval(() => {
@@ -189,6 +223,7 @@ export function CameraApp({ onLogout }: { onLogout?: () => void }) {
     () => () => {
       if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
       if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
+      if (statusRetryTimerRef.current !== null) window.clearTimeout(statusRetryTimerRef.current);
       if (recRef.current) {
         recRef.current = null;
         void stopCameraRecording().catch(() => {});
@@ -212,9 +247,11 @@ export function CameraApp({ onLogout }: { onLogout?: () => void }) {
   /* ---------- 预览流重连 ---------- */
 
   const handleStreamError = useCallback(() => {
+    setStreamReady(false);
     setReconnecting(true);
     const attempt = reconnectAttemptRef.current++;
-    const delay = Math.min(5000, 1000 * Math.pow(2, Math.min(attempt, 3)));
+    // 首次重连从 300ms 起（摄像头预热/短暂占用时快速恢复），退避上限 4s
+    const delay = Math.min(4000, 300 * Math.pow(2, Math.min(attempt, 4)));
     if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
     reconnectTimerRef.current = window.setTimeout(() => {
       reconnectTimerRef.current = null;
@@ -224,6 +261,7 @@ export function CameraApp({ onLogout }: { onLogout?: () => void }) {
   }, [refreshStatus]);
 
   const handleStreamLoad = useCallback(() => {
+    setStreamReady(true);
     setReconnecting(false);
     reconnectAttemptRef.current = 0;
   }, []);
@@ -504,6 +542,7 @@ export function CameraApp({ onLogout }: { onLogout?: () => void }) {
             flash={flash}
             busy={busy}
             streamNonce={streamNonce}
+            streamReady={streamReady}
             reconnecting={reconnecting}
             lastItem={lastItem}
             canShutter={canShutter}

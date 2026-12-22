@@ -34,6 +34,8 @@ const START_TIMEOUT_MS = 8000;
 const STOP_TIMEOUT_MS = 6000;
 const SNAPSHOT_TIMEOUT_MS = 10000;
 const PROBE_TTL_MS = 10000;
+/** 探测失败只短暂缓存：首次启动/负载抖动导致的偶发失败尽快自动恢复，不长时间卡在「FFmpeg Not Found」 */
+const PROBE_FAIL_TTL_MS = 1500;
 const DEVICE_TTL_MS = 5000;
 const AUDIO_TTL_MS = 30000;
 const PREVIEW_RETRY_MS = 1000;
@@ -163,7 +165,8 @@ let ffmpegCache: { bin: string; at: number; value: FfmpegProbe } | null = null;
 
 function probeFfmpeg(force = false): Promise<FfmpegProbe> {
   const bin = ffmpegBin();
-  if (!force && ffmpegCache && ffmpegCache.bin === bin && Date.now() - ffmpegCache.at < PROBE_TTL_MS) {
+  const ttl = ffmpegCache?.value.available ? PROBE_TTL_MS : PROBE_FAIL_TTL_MS;
+  if (!force && ffmpegCache && ffmpegCache.bin === bin && Date.now() - ffmpegCache.at < ttl) {
     return Promise.resolve(ffmpegCache.value);
   }
   return new Promise<FfmpegProbe>((resolve) => {
@@ -203,9 +206,8 @@ function probeFormats(dev: string): Promise<boolean> {
           resolve(true);
           return;
         }
-        const out = String(stdout || '');
-        // 无输出（设备忙 / 权限等）保守保留；有输出则按格式条目判断
-        resolve(out ? /^\s*\[0\]:\s/m.test(out) : true);
+        // 设备忙 / 权限 / 超时等异常保守保留节点（元数据节点正常返回 exit 0 且无 [0]: 条目，在成功分支过滤）
+        resolve(true);
         return;
       }
       resolve(/^\s*\[0\]:\s/m.test(String(stdout || '')));
@@ -714,9 +716,22 @@ async function ensurePreviewLocked(): Promise<void> {
   }
   const device = await effectiveDevice();
   const task = (async () => {
-    const p = await launchPipeline('preview', buildPreviewArgs(device));
-    mode = 'preview';
-    await p.firstFrame;
+    for (let attempt = 0; ; attempt++) {
+      const p = await launchPipeline('preview', buildPreviewArgs(device));
+      mode = 'preview';
+      try {
+        await p.firstFrame;
+        break;
+      } catch (e) {
+        // 摄像头刚被上一管线释放或被短暂占用（BUSY）时在服务端内部快速重试，避免浏览器端闪现错误
+        if (e instanceof CameraError && e.code === 'BUSY' && attempt < 2 && !closing) {
+          await new Promise((r) => setTimeout(r, 400));
+          if (closing) throw e;
+          continue;
+        }
+        throw e;
+      }
+    }
     lastError = '';
   })();
   starting = task;

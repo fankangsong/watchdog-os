@@ -14,6 +14,8 @@ interface ViewfinderProps {
   flash: boolean;
   busy: 'photo' | 'record' | null;
   streamNonce: number;
+  /** 首帧已渲染：false 时覆盖「Starting Camera…」，避免启动阶段只看到黑屏 */
+  streamReady: boolean;
   reconnecting: boolean;
   lastItem: CameraItem | null;
   canShutter: boolean;
@@ -51,6 +53,7 @@ export function Viewfinder({
   flash,
   busy,
   streamNonce,
+  streamReady,
   reconnecting,
   lastItem,
   canShutter,
@@ -63,6 +66,7 @@ export function Viewfinder({
 }: ViewfinderProps) {
   const reason = blockReasonFor(active, status, statusError);
   const showVideo = reason === null;
+  const showStarting = showVideo && !streamReady;
   const busyBanner = showVideo && /busy/i.test(status?.error || '');
   const deviceName =
     status && status.devices.length > 0
@@ -98,6 +102,7 @@ export function Viewfinder({
                 <PixelArtIcon icon={Camera} size={48} />
                 <div className="pt-cam-overlay-title">Camera Unavailable</div>
                 <div className="pt-cam-overlay-text">{statusError}</div>
+                <div className="pt-cam-overlay-hint">Retrying automatically…</div>
                 <button type="button" className="pt-cam-btn" onClick={onRetry}>
                   Retry
                 </button>
@@ -143,6 +148,14 @@ export function Viewfinder({
           </div>
         )}
 
+        {showStarting && (
+          <div className="pt-cam-overlay" role="status">
+            <PixelArtIcon icon={Camera} size={48} />
+            <div className="pt-cam-overlay-title">{reconnecting ? 'Reconnecting…' : 'Starting Camera…'}</div>
+            {busyBanner && <div className="pt-cam-overlay-text">Camera is busy — retrying…</div>}
+          </div>
+        )}
+
         {showVideo && recording && (
           <div className="pt-cam-rec" role="status">
             <span className="pt-cam-rec-dot" aria-hidden="true" />
@@ -154,8 +167,8 @@ export function Viewfinder({
             {deviceName} · {status.preview.width}×{status.preview.height}
           </div>
         )}
-        {showVideo && reconnecting && <div className="pt-cam-banner">Reconnecting…</div>}
-        {showVideo && !reconnecting && busyBanner && (
+        {showVideo && streamReady && reconnecting && <div className="pt-cam-banner">Reconnecting…</div>}
+        {showVideo && streamReady && !reconnecting && busyBanner && (
           <div className="pt-cam-banner">Camera is busy — retrying…</div>
         )}
         {flash && <div className="pt-cam-flash" aria-hidden="true" />}
