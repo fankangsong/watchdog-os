@@ -5,6 +5,7 @@ import {
   ClassicyAlert,
   ClassicyApp,
   ClassicyWindow,
+  useAppManagerDispatch,
   useClassicyAboutMenu,
   useClassicyContextualMenu,
   useClassicyEditMenu,
@@ -155,7 +156,7 @@ const HERMES_AVATAR_PATHS = pixelArtPaths(HERMES_AVATAR);
 
 function AvatarPixelSvg({ paths }: { paths: Array<{ fill: string; d: string }> }) {
   return (
-    <svg viewBox="0 0 16 16" width="16" height="16" shapeRendering="crispEdges" aria-hidden="true">
+    <svg viewBox="0 0 16 16" width="32" height="32" shapeRendering="crispEdges" aria-hidden="true">
       {paths.map((p) => (
         <path key={p.fill} fill={p.fill} d={p.d} />
       ))}
@@ -182,6 +183,7 @@ function ChatAvatar({ role }: { role: ChatBubble['role'] }) {
 export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   // 仅在本应用启动期间检查配置/拉取数据：未启动时不请求、不弹引导窗口
   const open = useAppOpen(APP_ID);
+  const dispatch = useAppManagerDispatch();
   const [state, setState] = useState<'loading' | 'setup' | 'ready' | 'unavailable'>('loading');
   const [detail, setDetail] = useState('');
   // 服务端会话（列表窗口数据源）与加载态
@@ -788,6 +790,11 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   /** 菜单入口：打开 Chat Settings 窗口 */
   const openSettings = useCallback(() => setSettingsOpen(true), []);
 
+  /** 关闭 Chat Setup 引导 = 未完成配置退出应用：派发 ClassicyAppClose 移除全部窗口，桌面解除模态阻塞 */
+  const quitOnboarding = useCallback(() => {
+    dispatch({ type: 'ClassicyAppClose', app: { id: APP_ID } });
+  }, [dispatch]);
+
   /** 确认后删除服务端会话；该会话有运行中的流则一并中止；删除当前会话时回到空会话 */
   const doDelete = useCallback(
     async (s: HermesSession) => {
@@ -1330,7 +1337,11 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         </div>
       </ClassicyWindow>
       {state === 'setup' && (
-        <ChatOnboardingWindow onConnected={() => void loadStatus()} onLogout={handleLogout} />
+        <ChatOnboardingWindow
+          onConnected={() => void loadStatus()}
+          onLogout={handleLogout}
+          onClose={quitOnboarding}
+        />
       )}
       {settingsOpen && (
         <ChatSettingsWindow appMenu={appMenu} onClose={() => setSettingsOpen(false)} onLogout={handleLogout} />

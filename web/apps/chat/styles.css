@@ -263,31 +263,27 @@
 /* 行分两列：头像列 + 气泡列。时间只占气泡列（用户右对齐），头像与气泡顶边齐平。 */
 .wd-chat-ui .wd-chat-row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 32px minmax(0, 1fr);
   grid-template-areas: ". time" "avatar bubble";
   column-gap: 8px;
   margin: 0 0 14px;
   word-break: break-word;
 }
 .wd-chat-ui .wd-chat-row.user {
-  grid-template-columns: minmax(0, 1fr) 24px;
+  grid-template-columns: minmax(0, 1fr) 32px;
   grid-template-areas: "time ." "bubble avatar";
 }
+/* 头像：无边框容器，像素画直接呈现；16px 画整数 ×2 = 32px，crispEdges 像素对齐不糊边。 */
 .wd-chat-ui .wd-chat-avatar {
   grid-area: avatar;
   flex: none;
-  box-sizing: border-box;
-  width: 24px;
-  height: 24px;
-  padding: 3px;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-theme-01);
-  border: 1px solid var(--wd-ink);
-  box-shadow: inset 1px 1px 0 var(--color-white), inset -1px -1px 0 var(--wd-edge);
 }
-.wd-chat-ui .wd-chat-avatar svg { display: block; width: 16px; height: 16px; }
+.wd-chat-ui .wd-chat-avatar svg { display: block; width: 32px; height: 32px; }
 .wd-chat-ui .wd-chat-time {
   grid-area: time;
   font-size: var(--wd-tertiary);
@@ -509,7 +505,7 @@
   overflow: auto;
   background: var(--wd-paper);
   border: 1px solid var(--wd-face);
-  font: var(--wd-tertiary)/14px var(--pt-mono-font);
+  font: var(--mono-font-size)/18px var(--pt-mono-font);
   white-space: pre-wrap;
   word-break: break-all;
 }
@@ -552,7 +548,8 @@
 .wd-chat-ui .wd-chat-row .wd-md-preview li::marker { color: var(--wd-shade); }
 .wd-chat-ui .wd-chat-row .wd-md-preview a { color: var(--wd-hl); text-decoration: underline; }
 .wd-chat-ui .wd-chat-row .wd-md-preview code {
-  font: var(--wd-secondary) var(--pt-mono-font);
+  /* 字体/字号跟随共享 MarkdownPreview 基准（--pt-mono-font + --mono-font-size，默认 14px），
+     聊天里只覆盖皮肤；不再像旧规则那样压回 12px 导致代码看不清。 */
   padding: 0 3px;
   background: var(--color-window-document);
   border: 1px solid var(--wd-edge);

@@ -37,14 +37,17 @@ function initialDraft(cfg?: ChatAppConfig): OnboardingDraft {
 
 /**
  * Chat 首次启动引导：Hermes Proxy 的 Base URL / API Key / Model 为必需项。
- * 配置不完整时由 ChatApp 以不可关闭的模态窗口强制展示，保存后重新检查状态并进入聊天。
+ * 配置不完整时由 ChatApp 以模态窗口展示，保存后重新检查状态并进入聊天；
+ * 窗口可关闭，关闭即退出 Chat 应用（由 ChatApp 派发 ClassicyAppClose），避免阻塞桌面。
  */
 export function ChatOnboardingWindow({
   onConnected,
   onLogout,
+  onClose,
 }: {
   onConnected: () => void;
   onLogout?: () => void;
+  onClose?: () => void;
 }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState('');
@@ -161,13 +164,14 @@ export function ChatOnboardingWindow({
       title="Chat Setup"
       icon={ICON}
       modal
-      closable={false}
+      closable
       scrollable={false}
       resizable={false}
       zoomable={false}
       collapsable={false}
       initialSize={[520, 0]}
       initialPosition={['center', 'center']}
+      onCloseFunc={() => onClose?.()}
     >
       {status === 'loading' ? (
         <div className="pt-chat-settings-state">Loading…</div>
