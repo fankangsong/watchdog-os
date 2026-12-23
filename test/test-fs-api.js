@@ -179,6 +179,19 @@ async function waitHealth() {
       `ct=${rawDocx.headers.get('content-type')} cd=${rawDocx.headers.get('content-disposition')}`
     );
 
+    // html 预览：标记 html，raw 仍走 attachment（由前端注入 CSP 后在沙箱 iframe 渲染，不内联同源 HTML）
+    fs.writeFileSync(path.join(TMP, 'page.html'), '<h1>hello</h1>');
+    const lst3 = await (await fetch(`${BASE}/api/fs/list?path=${encodeURIComponent(TMP)}`, { headers: H })).json();
+    const htmlEntry = (lst3.entries || []).find((e) => e.name === 'page.html');
+    const rawHtml = await fetch(`${BASE}/api/fs/raw?path=${encodeURIComponent(path.join(TMP, 'page.html'))}`, { headers: H });
+    ok(
+      'previewable html + raw attachment',
+      htmlEntry?.previewable === 'html' &&
+        rawHtml.headers.get('content-type') === 'application/octet-stream' &&
+        (rawHtml.headers.get('content-disposition') || '').startsWith('attachment'),
+      `previewable=${htmlEntry?.previewable} ct=${rawHtml.headers.get('content-type')}`
+    );
+
     // upload 二进制 + read 二进制嗅探
     const bin = Buffer.from([1, 2, 0, 3, 255]);
     const up = await (

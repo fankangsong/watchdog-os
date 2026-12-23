@@ -15,8 +15,8 @@ import { loadUserData, saveUserData } from '../lib/userdata';
 import { getFsRoots } from '../config';
 import type { Req, Res, JsonObject } from '../types';
 
-/** 前端预览能力标记：image 内联图 / markdown 渲染 / text 编辑器 / pdf 内建 viewer / docx 前端渲染 / none 仅下载 */
-export type FsPreviewKind = 'none' | 'image' | 'pdf' | 'docx' | 'markdown' | 'text';
+/** 前端预览能力标记：image 内联图 / markdown 渲染 / html 沙箱渲染 / text 编辑器 / pdf 内建 viewer / docx 前端渲染 / none 仅下载 */
+export type FsPreviewKind = 'none' | 'image' | 'pdf' | 'docx' | 'markdown' | 'html' | 'text';
 
 /** 目录/文件条目 */
 export interface FsEntry {
@@ -60,7 +60,7 @@ const FS_IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', 
 /* 视为文本的扩展名（决定前端“可预览/可编辑”提示；read 接口对任何文件都会再做二进制嗅探兜底） */
 const FS_TEXT_EXT = new Set([
   '.txt', '.log', '.md', '.markdown', '.json', '.yaml', '.yml', '.toml', '.ini', '.cfg', '.conf',
-  '.xml', '.html', '.htm', '.css', '.scss', '.less', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx',
+  '.xml', '.css', '.scss', '.less', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx',
   '.py', '.rb', '.go', '.rs', '.java', '.kt', '.c', '.h', '.cpp', '.hpp', '.cs', '.php', '.sh',
   '.bash', '.zsh', '.fish', '.ps1', '.psm1', '.sql', '.properties', '.gradle', '.cmake',
   '.vue', '.svelte', '.astro', '.graphql', '.proto', '.patch', '.diff', '.csv', '.service',
@@ -122,7 +122,7 @@ function fsModeString(mode: number): string {
   return out;
 }
 
-/** 前端预览能力标记：image 内联图 / markdown 渲染 / text 编辑器 / pdf 内建 viewer / docx 前端渲染 / none 仅下载 */
+/** 前端预览能力标记：image 内联图 / markdown 渲染 / html 沙箱渲染 / text 编辑器 / pdf 内建 viewer / docx 前端渲染 / none 仅下载 */
 function fsPreviewKind(name: string, isDir: boolean): FsPreviewKind {
   if (isDir) return 'none';
   const base = path.basename(name);
@@ -130,6 +130,7 @@ function fsPreviewKind(name: string, isDir: boolean): FsPreviewKind {
   if (FS_IMAGE_EXT.includes(ext)) return 'image';
   if (ext === '.pdf') return 'pdf';
   if (ext === '.docx') return 'docx';
+  if (ext === '.html' || ext === '.htm') return 'html';
   if (ext === '.md' || ext === '.markdown') return 'markdown';
   if (FS_TEXT_EXT.has(ext)) return 'text';
   // 无扩展名（Makefile/LICENSE）与点文件（.env/.gitignore）多为文本，read 接口有二进制嗅探兜底

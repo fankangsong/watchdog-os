@@ -1,4 +1,4 @@
-// 预览窗口：图片内联 / Markdown 渲染（可切源码）/ 文本只读高亮 / PDF 与 Docx
+// 预览窗口：图片内联 / Markdown 渲染（可切源码）/ HTML 沙箱渲染（可切源码）/ 文本只读高亮 / PDF 与 Docx
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './PreviewWindow.css';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
@@ -7,7 +7,7 @@ import type { ClassicyMenuItem } from '@classicy/classicy';
 import { fsRawUrl, fsRead, Unauthorized } from '../../../api';
 import type { FsEntry } from '../../../api';
 import { fmtBytes } from '../../../utils/format';
-import { cancelScope, loadImage } from '../../../utils/imageLoader';
+import { cancelScope, loadBlob, loadImage } from '../../../utils/imageLoader';
 import { DocxPreview } from '../../../ui/DocxPreview';
 import { APP_ID, APP_NAME, ICON, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, iconFor } from '../lib';
 import { quitMenuItem } from '../../../utils/quitMenuItem';
@@ -19,7 +19,150 @@ const MarkdownPreview = lazy(() =>
 );
 const lazyFallback = <div className="wd-fm-preview-body"><span className="wd-muted">Loading…</span></div>;
 
-/** 预览窗口：图片内联 / Markdown 渲染（可切源码）/ 文本只读高亮 */
+/* ---------- HTML 预览：沙箱 iframe + CSP + 本地相对资源内联 ---------- */
+/** 沙箱 iframe 不含 allow-same-origin（opaque origin，读不到 Cookie / 母页 DOM）；
+ *  CSP 再禁掉网络连接与表单提交，仅放行展示型资源；外链样式/脚本仍可加载以还原页面效果。 */
+const HTML_PREVIEW_CSP =
+  "default-src 'none'; script-src 'unsafe-inline' https: http: data:; " +
+  "style-src 'unsafe-inline' https: http: data:; img-src https: http: data: blob:; " +
+  "font-src https: http: data:; media-src https: http: data: blob:; " +
+  "connect-src 'none'; form-action 'none'; base-uri 'none'";
+
+/** 沙箱 iframe 是 opaque origin，真实 localStorage/sessionStorage 访问会抛 SecurityError。
+ *  在 head 最前注入内存 Storage shim（Proxy 同时支持 getItem/setItem 与属性读写），
+ *  并把 localStorage 的变更经 postMessage 交宿主页按文件路径持久化，重开预览仍保留存档。 */
+const HTML_STORAGE_PREFIX = 'wd-fm-html-storage:';
+const HTML_STORAGE_SHIM = (initialJson: string): string => `<script>
+(function(){
+  var saved = ${initialJson};
+  function makeStorage(seed, persist){
+    var d = Object.create(null);
+    if (seed) { try { var o = JSON.parse(seed); if (o && typeof o === 'object') for (var k in o) if (typeof o[k] === 'string') d[k] = o[k]; } catch(e){} }
+    var timer = 0;
+    function flush(){
+      timer = 0;
+      if (!persist) return;
+      try { parent.postMessage({ type: 'wd-fm-html-storage', data: JSON.stringify(d) }, '*'); } catch(e){}
+    }
+    function touch(){ if (persist && !timer) timer = setTimeout(flush, 100); }
+    var api = {
+      getItem: function(k){ k = String(k); return Object.prototype.hasOwnProperty.call(d, k) ? d[k] : null; },
+      setItem: function(k, v){ d[String(k)] = String(v); touch(); },
+      removeItem: function(k){ delete d[String(k)]; touch(); },
+      clear: function(){ d = Object.create(null); touch(); },
+      key: function(i){ var ks = Object.keys(d); return i >= 0 && i < ks.length ? ks[i] : null; }
+    };
+    Object.defineProperty(api, 'length', { get: function(){ return Object.keys(d).length; }, configurable: true });
+    return new Proxy(api, {
+      get: function(t, p){ if (typeof p === 'string' && p in t) return t[p]; return typeof p === 'string' && Object.prototype.hasOwnProperty.call(d, p) ? d[p] : undefined; },
+      set: function(t, p, v){ if (typeof p === 'string'){ d[p] = String(v); touch(); } return true; },
+      deleteProperty: function(t, p){ if (typeof p === 'string'){ delete d[p]; touch(); } return true; },
+      has: function(t, p){ return typeof p === 'string' && (p in t || Object.prototype.hasOwnProperty.call(d, p)); },
+      ownKeys: function(){ return Object.keys(d); },
+      getOwnPropertyDescriptor: function(t, p){ return typeof p === 'string' && Object.prototype.hasOwnProperty.call(d, p) ? { enumerable: true, configurable: true, value: d[p] } : undefined; }
+    });
+  }
+  try { Object.defineProperty(window, 'localStorage', { value: makeStorage(saved, true), configurable: true }); } catch(e){}
+  try { Object.defineProperty(window, 'sessionStorage', { value: makeStorage(null, false), configurable: true }); } catch(e){}
+})();
+</script>`;
+
+function readHtmlStorage(path: string): string {
+  try { return localStorage.getItem(HTML_STORAGE_PREFIX + path) || '{}'; } catch { return '{}'; }
+}
+
+/** 内联资源按扩展名补 MIME（/api/fs/raw 非图片/PDF 返回 octet-stream，data: URL 需真实类型） */
+const HTML_ASSET_MIME: Record<string, string> = {
+  '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+  '.webp': 'image/webp', '.bmp': 'image/bmp', '.ico': 'image/x-icon',
+  '.avif': 'image/avif', '.woff': 'font/woff', '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf', '.otf': 'font/otf', '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4', '.webm': 'video/webm',
+};
+const EXTERNAL_REF = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+const HTML_ASSET_SELECTORS: Array<[string, string]> = [
+  ['img[src]', 'src'],
+  ['link[rel~="stylesheet"][href]', 'href'],
+  ['script[src]', 'src'],
+  ['source[src]', 'src'],
+  ['video[poster]', 'poster'],
+  ['audio[src]', 'src'],
+];
+
+/** 相对路径 → 宿主机绝对路径（与 MarkdownPreview.resolveImgSrc 同规则）；外链/锚点返回 null */
+function resolveLocalRef(docPath: string, ref: string): string | null {
+  const raw = ref.trim();
+  if (!raw || EXTERNAL_REF.test(raw) || raw.startsWith('#')) return null;
+  const pathPart = raw.split(/[?#]/, 1)[0];
+  if (!pathPart) return null;
+  if (pathPart.startsWith('/') || /^[A-Za-z]:[\\/]/.test(pathPart)) return pathPart;
+  const normDoc = docPath.replace(/[\\/]+$/, '');
+  const lastSep = Math.max(normDoc.lastIndexOf('/'), normDoc.lastIndexOf('\\'));
+  const base = lastSep >= 0 ? normDoc.slice(0, lastSep) : '';
+  const segs: string[] = [];
+  for (const seg of pathPart.split(/[\\/]+/)) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') segs.pop(); // 多于目录深度时 clamp（与 path.resolve 一致）
+    else segs.push(seg);
+  }
+  return base ? `${base}/${segs.join('/')}` : segs.join('/');
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result));
+    fr.onerror = () => reject(fr.error || new Error('Failed to read asset'));
+    fr.readAsDataURL(blob);
+  });
+}
+
+/** 解析 HTML → 注入 CSP → 把相对路径的本地资源经 imageLoader 内联为 data: URL → 序列化为 srcDoc。
+ *  沙箱 iframe 无 Cookie，无法直接请求受保护的 /api/fs/raw，故资源需由宿主页鉴权后内联。 */
+async function buildHtmlSrcDoc(
+  html: string,
+  docPath: string,
+  scope: string,
+  initialStorage: string
+): Promise<string> {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const meta = doc.createElement('meta');
+  meta.setAttribute('http-equiv', 'Content-Security-Policy');
+  meta.setAttribute('content', HTML_PREVIEW_CSP);
+  doc.head.insertBefore(meta, doc.head.firstChild);
+  // 注入顺序：CSP → Storage shim → 页面自身脚本，确保页面首次读存档时 shim 已就位
+  const shim = doc.createElement('script');
+  shim.textContent = HTML_STORAGE_SHIM(initialStorage.replace(/</g, '\\u003c'));
+  doc.head.insertBefore(shim, meta.nextSibling);
+
+  const refs: Array<{ el: Element; attr: string; resolved: string }> = [];
+  for (const [sel, attr] of HTML_ASSET_SELECTORS) {
+    for (const el of Array.from(doc.querySelectorAll(sel))) {
+      const val = el.getAttribute(attr);
+      const resolved = val ? resolveLocalRef(docPath, val) : null;
+      if (resolved) refs.push({ el, attr, resolved });
+    }
+  }
+  await Promise.all(
+    refs.map(async ({ el, attr, resolved }) => {
+      try {
+        const blob = await loadBlob(fsRawUrl(resolved), scope);
+        const i = resolved.lastIndexOf('.');
+        const mime = i >= 0 ? HTML_ASSET_MIME[resolved.slice(i).toLowerCase()] : undefined;
+        const typed = mime && mime !== blob.type ? new Blob([blob], { type: mime }) : blob;
+        el.setAttribute(attr, await blobToDataUrl(typed));
+      } catch {
+        // 单个资源缺失或 scope 被取消时忽略，不影响整页渲染
+      }
+    })
+  );
+  const doctype = doc.doctype ? new XMLSerializer().serializeToString(doc.doctype) : '<!DOCTYPE html>';
+  return doctype + doc.documentElement.outerHTML;
+}
+
+/** 预览窗口：图片内联 / Markdown 渲染（可切源码）/ HTML 沙箱渲染（可切源码）/ 文本只读高亮 */
 export function PreviewWindow({
   entry,
   winId,
@@ -45,9 +188,18 @@ export function PreviewWindow({
     content: '',
   });
   const [source, setSource] = useState(false);
+  // HTML 渲染后的 srcDoc（含 CSP 与内联本地资源）
+  const [htmlDoc, setHtmlDoc] = useState('');
   // 单图 / PDF 的 blob URL（受控加载，可取消）；空串表示仍在加载
   const [mediaUrl, setMediaUrl] = useState('');
   const mediaScope = `finder:${winId}`;
+  const htmlFrameRef = useRef<HTMLIFrameElement | null>(null);
+
+  const isMd = entry.previewable === 'markdown';
+  const isImage = entry.previewable === 'image';
+  const isHtml = entry.previewable === 'html';
+  const canRender = isMd || isHtml;
+  const canEdit = entry.previewable === 'text' || canRender;
 
   // 单图 / PDF：经 imageLoader 受控加载，关闭窗口/切文件时整 scope 取消，
   // 归还同源连接，避免原生 <img>/<iframe> 请求无法 abort 而挤占列表接口。
@@ -69,10 +221,52 @@ export function PreviewWindow({
     };
   }, [entry.path, entry.previewable, mediaScope]);
 
+  // HTML：经 loadBlob 取原文（不受 2MB 文本上限约束，且可随 scope 取消），
+  // 注入 CSP + 内联本地相对资源后作为 srcDoc 渲染；Source View 仍展示原始源码
+  useEffect(() => {
+    if (!isHtml) return;
+    let alive = true;
+    setHtmlDoc('');
+    setState({ loading: true, error: '', content: '' });
+    void (async () => {
+      try {
+        const blob = await loadBlob(fsRawUrl(entry.path), mediaScope);
+        if (!alive) return;
+        const html = await blob.text();
+        if (!alive) return;
+        const doc = await buildHtmlSrcDoc(html, entry.path, mediaScope, readHtmlStorage(entry.path));
+        if (!alive) return;
+        setHtmlDoc(doc);
+        setState({ loading: false, error: '', content: html });
+      } catch (e) {
+        if (!alive || (e instanceof DOMException && e.name === 'AbortError')) return;
+        setState({ loading: false, error: (e as Error).message, content: '' });
+      }
+    })();
+    return () => {
+      alive = false;
+      cancelScope(mediaScope);
+    };
+  }, [isHtml, entry.path, mediaScope]);
+
+  // 接收 HTML 沙箱内的存档变更：只接受当前预览 iframe 的消息，且只写当前文件路径对应的键
+  useEffect(() => {
+    if (!isHtml) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== htmlFrameRef.current?.contentWindow) return;
+      const data = e.data as { type?: unknown; data?: unknown } | null;
+      if (!data || data.type !== 'wd-fm-html-storage' || typeof data.data !== 'string') return;
+      try { localStorage.setItem(HTML_STORAGE_PREFIX + entry.path, data.data); } catch { /* 配额/隐私模式忽略 */ }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [isHtml, entry.path]);
+
   useEffect(() => {
     let alive = true;
-    // pdf/docx 不走文本 read 通道（read 对二进制只返回 binary:true 标记），与 image 同为「无文本内容」分支
-    if (entry.previewable === 'image' || entry.previewable === 'pdf' || entry.previewable === 'docx') {
+    // pdf/docx 不走文本 read 通道（read 对二进制只返回 binary:true 标记），与 image 同为「无文本内容」分支；
+    // html 由上面的专用 effect 加载并渲染
+    if (isImage || entry.previewable === 'pdf' || entry.previewable === 'docx' || isHtml) {
       setState({ loading: false, error: '', content: '' });
       return;
     }
@@ -97,11 +291,7 @@ export function PreviewWindow({
     return () => {
       alive = false;
     };
-  }, [entry.path, entry.previewable, onLogout]);
-
-  const isMd = entry.previewable === 'markdown';
-  const isImage = entry.previewable === 'image';
-  const canEdit = entry.previewable === 'text' || isMd;
+  }, [entry.path, entry.previewable, isImage, isHtml, onLogout]);
 
   // ---- 图片缩放 / 平移 ----
   // 两种模式：fitMode（默认，等比缩放到不超出预览区，小图保持 100%）与手动 scale。
@@ -272,7 +462,7 @@ export function PreviewWindow({
             id: 'fm-pv-m-edit',
             title: 'Open with Editor',
             keyboardShortcut: '⌘E',
-            // 仅文本/Markdown 可编辑：不可用时保留菜单项置灰而非隐藏
+            // 仅文本/Markdown/HTML 可编辑：不可用时保留菜单项置灰而非隐藏
             disabled: !canEdit,
             onClickFunc: () => onEdit(entry),
           },
@@ -289,15 +479,15 @@ export function PreviewWindow({
           {
             id: 'fm-pv-m-rendered',
             title: 'Rendered View',
-            disabled: !isMd,
-            checked: isMd && !source,
+            disabled: !canRender,
+            checked: canRender && !source,
             onClickFunc: () => setSource(false),
           },
           {
             id: 'fm-pv-m-source',
             title: 'Source View',
-            disabled: !isMd,
-            checked: isMd && source,
+            disabled: !canRender,
+            checked: canRender && source,
             onClickFunc: () => setSource(true),
           },
           { id: 'spacer' },
@@ -341,7 +531,7 @@ export function PreviewWindow({
     [
       aboutMenuItem,
       canEdit,
-      isMd,
+      canRender,
       source,
       isImage,
       fitMode,
@@ -480,6 +670,16 @@ export function PreviewWindow({
             )
           ) : entry.previewable === 'docx' ? (
             <DocxPreview path={entry.path} scope={mediaScope} />
+          ) : isHtml && !source ? (
+            <div className="wd-fm-preview-body wd-fm-html">
+              <iframe
+                ref={htmlFrameRef}
+                srcDoc={htmlDoc}
+                title={entry.name}
+                sandbox="allow-scripts"
+                referrerPolicy="no-referrer"
+              />
+            </div>
           ) : isMd && !source ? (
             <div className="wd-fm-preview-body wd-fm-md">
               <Suspense fallback={lazyFallback}>
