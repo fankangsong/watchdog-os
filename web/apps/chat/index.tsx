@@ -246,6 +246,24 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   // 会话多选集（Ctrl 切换 / Shift 区间）与 Shift 区间锚点；普通点击清空并切换会话
   const [pickedIds, setPickedIds] = useState<Set<string>>(new Set());
   const anchorRef = useRef<string | null>(null);
+  // 删除事务：pending=已提交但 DELETE 未返回；failed=删除失败待重试；
+  // done=本批已成功删除（防止过期 GET 响应复活）；total=本批总数。
+  // 与 pickedIds 解耦，使删除期间切换会话不丢失待删状态；ref 同步供异步回调读取。
+  const [deleteTx, setDeleteTx] = useState<{
+    pending: Set<string>;
+    failed: Set<string>;
+    done: Set<string>;
+    total: number;
+  }>({ pending: new Set(), failed: new Set(), done: new Set(), total: 0 });
+  const deleteTxRef = useRef(deleteTx);
+  const commitDeleteTx = useCallback(
+    (fn: (prev: typeof deleteTx) => typeof deleteTx) => {
+      const next = fn(deleteTxRef.current);
+      deleteTxRef.current = next;
+      setDeleteTx(next);
+    },
+    []
+  );
   // 消息一键复制：成功后短暂显示 Copied 状态的气泡 id 集
   const [copiedIds, setCopiedIds] = useState<Set<string>>(new Set());
   // 会话工作文件夹：sessionId → 目录（本地映射持久化）；folderVersion 驱动派生重算
@@ -554,17 +572,28 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
 
   /** 拉取服务端会话列表（打开窗口 / Refresh / 新会话首次发送后静默刷新共用）；silent 时不闪 Loading */
   const loadSessions = useCallback(async (silent = false) => {
+    // 删除事务进行中跳过对账：避免 SSE 结束的静默刷新覆盖逐条删除进度；事务结束后统一对账
+    if (deleteTxRef.current.pending.size > 0) return;
     if (!silent) setSessionsLoading(true);
     setSessionsError(null);
     try {
       const sessions = await fetchChatSessions(50);
-      setServerSessions(sessions);
+      // 排除本批已成功删除的会话，防止事务前发出的过期 GET 响应把它们复活
+      const done = deleteTxRef.current.done;
+      const visible = done.size > 0 ? sessions.filter((s) => !done.has(s.id)) : sessions;
+      setServerSessions(visible);
+      const alive = new Set(visible.map((s) => s.id));
       // 多选集修剪：只保留仍存在的会话，避免删除/刷新后残留无效选择
       setPickedIds((prev) => {
         if (prev.size === 0) return prev;
-        const alive = new Set(sessions.map((s) => s.id));
         const next = new Set([...prev].filter((id) => alive.has(id)));
         return next.size === prev.size ? prev : next;
+      });
+      // 权威列表到手：修剪服务端已不存在的失败项，并清空 done 防复活屏障
+      commitDeleteTx((prev) => {
+        if (prev.failed.size === 0 && prev.done.size === 0) return prev;
+        const nextFailed = new Set([...prev.failed].filter((id) => alive.has(id)));
+        return { ...prev, failed: nextFailed, done: new Set() };
       });
     } catch (e) {
       if (e instanceof Unauthorized) {
@@ -575,7 +604,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     } finally {
       setSessionsLoading(false);
     }
-  }, [handleLogout]);
+  }, [commitDeleteTx, handleLogout]);
 
   // 就绪后自动拉取一次会话列表（仅应用启动期间）
   useEffect(() => {
@@ -925,66 +954,115 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     dispatch({ type: 'ClassicyAppClose', app: { id: APP_ID } });
   }, [dispatch]);
 
+  /** 清理被删会话的运行中流与工作文件夹映射；删到当前会话时立即回到空会话 */
+  const cleanupDeletedSessions = useCallback(
+    (ids: string[]) => {
+      const idSet = new Set(ids);
+      for (const id of idSet) {
+        const run = runsRef.current.get(id);
+        if (run) {
+          if (run.running) run.controller.abort();
+          runsRef.current.delete(id);
+        }
+        if (foldersRef.current.delete(id)) setFolderVersion((v) => v + 1);
+      }
+      saveFolders(foldersRef.current);
+      bumpRuns();
+      if (currentIdRef.current && idSet.has(currentIdRef.current)) {
+        applyCurrentId(null);
+        setMessages([]);
+      }
+    },
+    [applyCurrentId, bumpRuns]
+  );
+
+  const clearDeleteFailed = useCallback(() => {
+    commitDeleteTx((prev) => ({ ...prev, failed: new Set() }));
+  }, [commitDeleteTx]);
+
+  const doDeleteRef = useRef<(ids: string[]) => Promise<void>>(async () => {});
+  /** 重试全部失败项：复用同一删除事务（清空 failed 标记、重新进入 pending） */
+  const retryFailedDelete = useCallback(() => {
+    const ids = [...deleteTxRef.current.failed];
+    if (ids.length > 0) void doDeleteRef.current(ids);
+  }, []);
+
   /**
    * 确认后批量删除服务端会话（单个/多个共用）：
-   * 并发删除互不阻塞，逐一收口结果；被删会话的运行中流一并中止，
-   * 删除当前会话时回到空会话；部分失败时弹出汇总提示。
+   * 提交即进入 pending 中间态（与 pickedIds 解耦，切换会话不丢失），逐条收口：
+   * 成功立刻从列表移除并中止运行流；失败留在原位标红可重试；整批结束后与服务端对账一次。
    */
   const doDelete = useCallback(
     async (ids: string[]) => {
-      const results = await Promise.allSettled(ids.map((id) => deleteChatSession(id)));
-      const deleted = new Set<string>();
-      const failed: string[] = [];
-      let unauthorized = false;
-      results.forEach((r, i) => {
-        if (r.status === 'fulfilled') deleted.add(ids[i]);
-        else if (r.reason instanceof Unauthorized) unauthorized = true;
-        else failed.push(ids[i]);
+      if (ids.length === 0 || deleteTxRef.current.pending.size > 0) return;
+      const idSet = new Set(ids);
+      commitDeleteTx((prev) => ({
+        pending: new Set(ids),
+        failed: new Set([...prev.failed].filter((id) => !idSet.has(id))),
+        done: new Set([...prev.done].filter((id) => !idSet.has(id))),
+        total: ids.length,
+      }));
+      setPickedIds((prev) => {
+        if (prev.size === 0) return prev;
+        const next = new Set(prev);
+        ids.forEach((id) => next.delete(id));
+        return next;
       });
+      if (anchorRef.current && idSet.has(anchorRef.current)) anchorRef.current = null;
+      // 运行中流与当前视图立即收口，不等最慢的 DELETE
+      cleanupDeletedSessions(ids);
+
+      let unauthorized = false;
+      await Promise.all(
+        ids.map(async (id) => {
+          try {
+            await deleteChatSession(id);
+            commitDeleteTx((prev) => {
+              const nextPending = new Set(prev.pending);
+              nextPending.delete(id);
+              return { ...prev, pending: nextPending, done: new Set([...prev.done, id]) };
+            });
+            setServerSessions((prev) => prev.filter((s) => s.id !== id));
+          } catch (e) {
+            if (e instanceof Unauthorized) {
+              unauthorized = true;
+              return;
+            }
+            commitDeleteTx((prev) => {
+              const nextPending = new Set(prev.pending);
+              nextPending.delete(id);
+              return { ...prev, pending: nextPending, failed: new Set([...prev.failed, id]) };
+            });
+          }
+        })
+      );
+      commitDeleteTx((prev) => ({ ...prev, pending: new Set(), total: 0 }));
       if (unauthorized) {
         handleLogout();
         return;
       }
-      if (deleted.size > 0) {
-        setServerSessions((prev) => prev.filter((x) => !deleted.has(x.id)));
-        setPickedIds((prev) => {
-          if (prev.size === 0) return prev;
-          const next = new Set(prev);
-          deleted.forEach((id) => next.delete(id));
-          return next;
-        });
-        for (const id of deleted) {
-          const run = runsRef.current.get(id);
-          if (run) {
-            if (run.running) run.controller.abort();
-            runsRef.current.delete(id);
-          }
-          // 同步清理该会话的工作文件夹映射
-          if (foldersRef.current.delete(id)) setFolderVersion((v) => v + 1);
-        }
-        saveFolders(foldersRef.current);
-        bumpRuns();
-        if (currentIdRef.current && deleted.has(currentIdRef.current)) {
-          applyCurrentId(null);
-          setMessages([]);
-        }
-      }
-      if (failed.length > 0) {
+      if (deleteTxRef.current.failed.size > 0) {
         setAlert({
           alertType: 'stop',
-          label: 'Delete Failed',
-          message: `${failed.length} Session${failed.length > 1 ? 's' : ''} Could Not Be Deleted. Retry From The Sessions List.`,
-          buttons: [{ id: 'ok', label: 'OK', role: 'default' }],
+          label: `${deleteTxRef.current.failed.size} Session${deleteTxRef.current.failed.size > 1 ? 's' : ''} Could Not Be Deleted`,
+          message: 'Failed Sessions Are Marked In The Sessions List. Click One To Retry, Or Retry All.',
+          defaultButtonId: 'dismiss',
+          buttons: [
+            { id: 'dismiss', label: 'Dismiss', role: 'cancel', onClick: clearDeleteFailed },
+            { id: 'retry', label: 'Retry Failed', role: 'normal', onClick: retryFailedDelete },
+          ],
         });
       }
+      void loadSessions(true);
     },
-    [applyCurrentId, bumpRuns, handleLogout]
+    [cleanupDeletedSessions, clearDeleteFailed, commitDeleteTx, handleLogout, loadSessions, retryFailedDelete]
   );
+  doDeleteRef.current = doDelete;
 
   /** 删除入口：弹确认框（单个显示标题，多个显示数量），确认后批量删除 */
   const requestDelete = useCallback(
     (list: HermesSession[]) => {
-      if (list.length === 0) return;
+      if (list.length === 0 || deleteTxRef.current.pending.size > 0) return;
       setAlert({
         alertType: 'caution',
         label: list.length === 1 ? `Delete “${list[0].title || list[0].id}”?` : `Delete ${list.length} Sessions?`,
@@ -1086,9 +1164,14 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     setVisibleCount((v) => Math.max(v, serverSessions.length));
   }, [serverSessions.length]);
 
-  /** 会话项点击：Shift 区间多选 / Ctrl·⌘ 切换多选 / 普通点击清空多选并切换会话 */
+  /** 会话项点击：删除中忽略；失败项点击重试；其余 Shift 区间 / Ctrl·⌘ 多选 / 普通点击切换会话 */
   const onSessionClick = useCallback(
     (e: ReactMouseEvent<HTMLDivElement>, s: HermesSession) => {
+      if (deleteTx.pending.has(s.id)) return;
+      if (deleteTx.failed.has(s.id)) {
+        void doDelete([s.id]);
+        return;
+      }
       const ids = visibleSessions.map((x) => x.id);
       if (e.shiftKey) {
         const anchor = anchorRef.current ?? currentIdRef.current;
@@ -1120,14 +1203,16 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       anchorRef.current = s.id;
       void switchSession(s.id);
     },
-    [visibleSessions, pickedIds, switchSession]
+    [visibleSessions, pickedIds, switchSession, deleteTx.pending, deleteTx.failed, doDelete]
   );
 
-  // Delete 按钮目标：有多选时批量删除选中项，否则删除当前会话
+  // Delete 按钮目标：有多选时批量删除选中项，否则删除当前会话；排除删除中的会话
   const deleteTargets = useMemo(() => {
-    if (pickedIds.size > 0) return serverSessions.filter((s) => pickedIds.has(s.id));
-    return selectedSession ? [selectedSession] : [];
-  }, [pickedIds, serverSessions, selectedSession]);
+    if (pickedIds.size > 0) {
+      return serverSessions.filter((s) => pickedIds.has(s.id) && !deleteTx.pending.has(s.id));
+    }
+    return selectedSession && !deleteTx.pending.has(selectedSession.id) ? [selectedSession] : [];
+  }, [pickedIds, serverSessions, selectedSession, deleteTx.pending]);
 
   const appMenu = useMemo(
     () => [
@@ -1292,18 +1377,24 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                 <aside className="wd-chat-side" id="chat-side">
                   <div className="wd-chat-side-header">
                     <span className="wd-chat-side-title">Sessions</span>
-                    {!sessionsLoading && !sessionsError && serverSessions.length > 0 && (
-                      <span className="wd-chat-side-count">{serverSessions.length}</span>
-                    )}
+                    {deleteTx.pending.size > 0 ? (
+                      <span className="wd-chat-side-count deleting">
+                        Deleting {deleteTx.total - deleteTx.pending.size}/{deleteTx.total}
+                      </span>
+                    ) : !sessionsLoading && !sessionsError && serverSessions.length > 0 ? (
+                      <span className="wd-chat-side-count">
+                        {serverSessions.length}{deleteTx.failed.size > 0 ? ` · ${deleteTx.failed.size} Failed` : ''}
+                      </span>
+                    ) : null}
                   </div>
                   <div
                     className="wd-chat-sessions"
                     onKeyDown={(e) => {
                       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
                       e.preventDefault();
-                      const ids = sessionOptions.map((o) => o.value);
+                      const ids = sessionOptions.map((o) => o.value).filter((id) => !deleteTx.pending.has(id));
                       const i = ids.indexOf(currentId ?? '');
-                      const next = ids[i + (e.key === 'ArrowDown' ? 1 : -1)];
+                      const next = ids[i < 0 ? 0 : i + (e.key === 'ArrowDown' ? 1 : -1)];
                       if (!next) return;
                       if (pickedIds.size > 0) setPickedIds(new Set());
                       void switchSession(next);
@@ -1326,16 +1417,32 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                         <div role="listbox" aria-label="Sessions" aria-multiselectable="true" tabIndex={0}>
                           {visibleSessions.map((s) => {
                             const picked = pickedIds.has(s.id);
+                            const deleting = deleteTx.pending.has(s.id);
+                            const failed = deleteTx.failed.has(s.id);
+                            const label = deleting
+                              ? 'Deleting…'
+                              : failed
+                                ? `${s.title || s.id} (Failed)`
+                                : runningIds.has(s.id)
+                                  ? `● ${s.title || s.id}`
+                                  : s.title || s.id;
                             return (
                               <div
                                 key={s.id}
-                                className={`sitem${currentId === s.id ? ' sel' : ''}${picked ? ' picked' : ''}`}
+                                className={`sitem${currentId === s.id && !deleting ? ' sel' : ''}${picked ? ' picked' : ''}${deleting ? ' deleting' : ''}${failed ? ' failed' : ''}`}
                                 role="option"
                                 aria-selected={currentId === s.id || picked}
-                                title={s.title || s.id}
+                                aria-busy={deleting || undefined}
+                                title={
+                                  deleting
+                                    ? 'Deleting…'
+                                    : failed
+                                      ? `${s.title || s.id} — Delete Failed. Click To Retry.`
+                                      : s.title || s.id
+                                }
                                 onClick={(e) => onSessionClick(e, s)}
                               >
-                                {truncateSessionLabel(runningIds.has(s.id) ? `● ${s.title || s.id}` : s.title || s.id)}
+                                {truncateSessionLabel(label)}
                               </div>
                             );
                           })}
@@ -1361,13 +1468,15 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                     <button
                       className="ghost chat-popup-btn"
                       type="button"
-                      disabled={deleteTargets.length === 0}
+                      disabled={deleteTargets.length === 0 || deleteTx.pending.size > 0}
                       title={
-                        deleteTargets.length === 0
-                          ? 'Select A Session To Delete'
-                          : deleteTargets.length === 1
-                            ? `Delete “${deleteTargets[0].title || deleteTargets[0].id}”`
-                            : `Delete ${deleteTargets.length} Selected Sessions`
+                        deleteTx.pending.size > 0
+                          ? `Deleting ${deleteTx.pending.size} Session${deleteTx.pending.size > 1 ? 's' : ''}…`
+                          : deleteTargets.length === 0
+                            ? 'Select A Session To Delete'
+                            : deleteTargets.length === 1
+                              ? `Delete “${deleteTargets[0].title || deleteTargets[0].id}”`
+                              : `Delete ${deleteTargets.length} Selected Sessions`
                       }
                       onClick={() => requestDelete(deleteTargets)}
                     >

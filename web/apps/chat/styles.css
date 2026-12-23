@@ -132,6 +132,7 @@
 }
 .wd-chat-ui .wd-chat-side-title { font-weight: bold; font-size: var(--wd-secondary); }
 .wd-chat-ui .wd-chat-side-count { font-size: var(--wd-tertiary); color: var(--wd-shade); }
+.wd-chat-ui .wd-chat-side-count.deleting { color: var(--wd-dark); font-weight: bold; }
 .wd-chat-ui .wd-chat-sessions {
   flex: 1;
   min-height: 0;
@@ -165,6 +166,9 @@
 }
 .wd-chat-ui .wd-chat-session-list .sitem.sel,
 .wd-chat-ui .wd-chat-session-list .sitem.picked { background: var(--wd-hl); color: var(--wd-hl-ink); }
+/* 删除中间态：deleting 灰化，failed 警示色可点击重试（无 hover 态）。 */
+.wd-chat-ui .wd-chat-session-list .sitem.deleting { color: var(--wd-shade); font-style: italic; }
+.wd-chat-ui .wd-chat-session-list .sitem.failed { color: var(--wd-red); }
 /* Show More：列表内扁平文字行（无 ghost 边框/bevel），不与会话项争夺视觉；
    按下反色（高亮底），无 hover 态。 */
 .wd-chat-ui .wd-chat-session-more {
