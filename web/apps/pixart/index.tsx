@@ -124,7 +124,7 @@ export function PixArtApp() {
       >
         <div
           className="pt-px"
-          style={{ '--pt-px-mono': withCjkFallback('Consolas, var(--mono-font)') } as CSSProperties}
+          style={{ '--pt-px-mono': withCjkFallback('Consolas, var(--pt-mono-font)') } as CSSProperties}
         >
           <div className="pt-px-toolbar">
             <span className="pt-px-toolbar-title">Pixel Art Glyphs</span>

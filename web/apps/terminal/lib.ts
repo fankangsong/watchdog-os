@@ -61,7 +61,8 @@ export function normalizeFontFamily(raw: unknown): string {
   return sanitizeFontFamily(raw, MAX_FONT_FAMILY_LENGTH);
 }
 
-const BASE_MONO_STACK = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New"';
+/** 与 web/styles.css 的 --pt-mono-font 同栈（不含中文回落，由 withCjkFallback 追加）。 */
+const BASE_MONO_STACK = 'ui-monospace, "Cascadia Mono", Consolas, Menlo';
 
 /**
  * 字体栈在 JS 侧拼接：xterm 用 fontFamily 直接绘制，CJK 回落沿用

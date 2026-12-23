@@ -325,12 +325,12 @@
 
 /* ---------- 文本 / 数字 ---------- */
 .ptl-mono {
-  font-family: var(--mono-font);
+  font-family: var(--pt-mono-font);
   font-size: var(--ptl-secondary);
 }
 
 .ptl-num {
-  font-family: var(--mono-font);
+  font-family: var(--pt-mono-font);
   font-variant-numeric: tabular-nums;
 }
 
@@ -343,7 +343,7 @@
   color: var(--ptl-text2);
 }
 
-.ptl-check { font-family: var(--mono-font); }
+.ptl-check { font-family: var(--pt-mono-font); }
 
 .ptl-warnings {
   display: flex;
@@ -497,7 +497,7 @@
 
 .ptl-chart-tip-title { margin-bottom: 2px; font-weight: 700; }
 .ptl-chart-tip i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; vertical-align: -1px; }
-.ptl-chart-tip b { font-family: var(--mono-font); font-weight: 700; }
+.ptl-chart-tip b { font-family: var(--pt-mono-font); font-weight: 700; }
 
 .ptl-chart-tip-hint {
   margin-top: 3px;
@@ -532,7 +532,7 @@
   color: var(--ptl-text2);
 }
 
-.ptl-drill-head b { font-family: var(--mono-font); }
+.ptl-drill-head b { font-family: var(--pt-mono-font); }
 
 .ptl-drill-actions {
   display: inline-flex;

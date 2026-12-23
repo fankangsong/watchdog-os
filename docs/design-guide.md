@@ -52,10 +52,16 @@
 - 字体一律 `var(--ui-font)`；等宽场景（canvas 量宽、CodeMirror）用
   `web/utils/fontStacks.ts` 的 `CJK_MONO_FALLBACK` / `withCjkFallback`。
 - **代码 / 等宽字体统一走操作系统默认等宽字体，禁止指定 "Monaco"**：
-  - CSS 场景用主题 token `var(--mono-font)` + `var(--mono-font-size)`
-    （可带回退 `var(--mono-font-size, var(--ui-font-size))`）；
-  - JS 拼栈（xterm / canvas 量宽）以 `ui-monospace` / `monospace` generic 族打底
-    （参考 `web/apps/terminal/lib.ts` 的 `BASE_MONO_STACK`）；
+  - CSS 场景用项目 token `var(--pt-mono-font)`（定义于 `web/styles.css`：
+    `ui-monospace, "Cascadia Mono", Consolas, Menlo` + 中文回落（同
+    `CJK_MONO_FALLBACK`）+ `monospace`），字号仍走主题 knob
+    `var(--mono-font-size)`（可带回退 `var(--mono-font-size, var(--ui-font-size))`）；
+  - **禁止再引用 `var(--mono-font)`**：它由 Platinum 外观包注册，实际是打包的
+    Monaco 位图字体（主题默认字号 14），12px 等小字号下笔画细、观感偏小，
+    2026-12 已全量迁移到 `--pt-mono-font`，新代码同样不得回退到它；
+  - JS 拼栈（xterm / canvas 量宽）与 CSS token 同栈：以 `ui-monospace` /
+    `monospace` generic 族打底（参考 `web/apps/terminal/lib.ts` 的
+    `BASE_MONO_STACK`；改栈时与 `--pt-mono-font` 两处同步）；
   - 编辑器 / 终端设置的字体选项清单不得包含 Monaco（见
     `EDITOR_FALLBACK_FONT_FAMILIES` / `FALLBACK_FONT_FAMILIES`）；
     历史偏好里存的 Monaco / 含 Monaco 字体栈在读取时归一到默认或 Menlo，

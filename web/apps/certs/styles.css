@@ -689,7 +689,7 @@
   padding: 6px 8px;
   background: var(--ptc-paper);
   border: 1px solid var(--ptc-edge);
-  font-family: var(--mono-font);
+  font-family: var(--pt-mono-font);
   font-size: var(--ui-font-size);
   line-height: 1.4;
   color: var(--ptc-text);

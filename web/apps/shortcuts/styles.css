@@ -21,7 +21,7 @@
   --pt-sc-highlight: var(--color-highlight);
   --pt-sc-highlight-text: var(--color-highlight-text);
   --pt-sc-focus: var(--color-outline);
-  --pt-sc-log-font: var(--mono-font);
+  --pt-sc-log-font: var(--pt-mono-font);
   --pt-sc-log-size: calc(var(--ui-font-size) + 2px);
   --pt-sc-secondary: var(--ui-font-size);
   --pt-sc-tertiary: var(--ui-font-size);
@@ -1173,7 +1173,7 @@
 }
 
 .pt-sc-object-path {
-  font-family: var(--mono-font);
+  font-family: var(--pt-mono-font);
   font-size: var(--pt-sc-secondary);
   line-height: 15px;
   color: var(--pt-sc-text2);
@@ -1247,7 +1247,7 @@
 
 .pt-sc-terminal-note {
   margin-bottom: 5px;
-  font-family: var(--mono-font);
+  font-family: var(--pt-mono-font);
   font-size: var(--pt-sc-secondary);
   line-height: 15px;
   color: var(--pt-sc-warn);

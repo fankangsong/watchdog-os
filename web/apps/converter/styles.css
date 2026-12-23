@@ -21,7 +21,7 @@
   --ptc-border: var(--color-window-border);
   --ptc-small: var(--ui-font-size);
   --ptc-tiny: var(--ui-font-size);
-  --ptc-mono: var(--mono-font);
+  --ptc-mono: var(--pt-mono-font);
 
   display: flex;
   flex-direction: column;

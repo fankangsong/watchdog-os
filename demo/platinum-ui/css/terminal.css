@@ -1,0 +1,282 @@
+/* Terminal — one Platinum window holding a terminal screen.
+   Loads after tokens / scrollbar / controls / checkbox / menu / desk / demo.
+   Rules taken from docs/platinum.md: "Chrome the desktop draws", "Controls,
+   with the HIG's numbers", "Seams, stability, phones" and the terminal
+   paragraphs (TERM_FONT, status figures, tmux drag, key row, held row,
+   session column). The screen is a picture: its #000 ground keeps the day
+   when the desk turns night. */
+
+body.terminal-page {
+  margin: 0; min-height: 100vh; padding: 24px 12px 44px;
+  font: 12px/1.45 var(--font); color: var(--black); cursor: default;
+  background: #ccf url("../img/mac-os-default.png") repeat;
+  -webkit-user-select: none; user-select: none;
+}
+body.terminal-page code, body.terminal-page kbd { font: 11px/1.45 var(--mono); }
+
+.window.app-window { position: relative; left: auto; top: auto; margin: 0 auto;
+  width: min(900px, 100%); max-width: 100%; --term-h: 420px; --sess-w: 160px; }
+.window.app-window.zoomed { width: 100%; }
+.app-window .win-frame { background: var(--g300); }
+.app-window .statusbar { padding-right: 22px; }
+
+/* One line under the toolbar; the app bar is a held row's construction. */
+.app-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px;
+  background: var(--g300); border-bottom: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.6), inset -1px -1px 0 #aaa; }
+.app-bar .sp, .statusbar .sp { flex: 1; }
+.app-node { display: inline-flex; align-items: center; font-size: 11px; color: #333; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.night-check { font-size: 12px; }
+.demo-btn { min-width: 58px; }
+.demo-btn .pop-tri { display: inline-block; width: 0; height: 0; margin-left: 6px; vertical-align: 2px;
+  border-left: 3px solid transparent; border-right: 3px solid transparent; border-top: 4px solid currentColor; }
+.app-bar button.ghost.open { background: #666; color: #fff;
+  box-shadow: inset 1px 1px 0 #444, inset -1px -1px 0 #888, inset 2px 2px 0 #555, inset -2px -2px 0 #777; }
+.app-bar button.ghost:focus-visible { outline: 2px solid #9999fe; outline-offset: 1px; }
+
+/* One pop-over under a toolbar button: the shared panel face, a 2px gap. */
+.bar-wrap { position: relative; display: inline-flex; }
+.pop-panel { position: absolute; top: calc(100% + 2px); left: 0; z-index: 30;
+  background: var(--g300); color: var(--black); border: 1px solid var(--black);
+  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #aaa, 2px 2px 0 rgba(0,0,0,.35);
+  padding: 8px; max-width: calc(100vw - 32px); }
+.pop-panel[hidden] { display: none; }
+
+/* Find: one field, Find and the two match steps, then a count that keeps height. */
+.search-pop { width: 288px; }
+.search-bar { display: flex; align-items: center; gap: 4px; }
+.search-bar input[type=text] { flex: 1; min-width: 0; }
+.search-bar button.ghost { padding: 2px 9px; }
+.search-bar button.ghost.nav { width: 20px; min-width: 20px; padding: 0 3px; }
+.search-bar button.ghost.nav svg { display: block; margin: 0 auto; }
+.search-meta { min-height: 14px; margin-top: 6px; font-size: 11px; color: #555; }
+.search-meta .none { color: #7a1010; }
+
+/* Settings: its own window, dragged by the striped bar; label left, control right. */
+.settings-window { position: fixed; left: 0; top: 0; z-index: 60;
+  width: 300px; max-width: calc(100vw - 16px); }
+.settings-window .win-frame { padding: 10px 10px 8px; }
+.settings-window .titlebar { cursor: move; }
+.set-body { display: flex; flex-direction: column; gap: 7px; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 20px; font-size: 11px; }
+.set-row .set-name { flex: none; }
+.set-row label.check { gap: 5px; }
+.stepper { display: inline-flex; align-items: center; gap: 4px; }
+.stepper button.ghost { width: 22px; min-width: 22px; padding: 0; }
+.step-val { min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
+.set-select { box-sizing: border-box; height: 20px; max-width: 150px; padding: 2px 4px;
+  background: #fff; color: var(--black); border: 1px solid var(--black); border-radius: 0;
+  font: 11px/14px var(--font);
+  box-shadow: -1px -1px 0 var(--g600), -1px 0 0 var(--g600), 0 -1px 0 var(--g600),
+    1px 1px 0 #fff, 1px 0 0 #fff, 0 1px 0 #fff; }
+.set-select:focus-visible { outline: 2px solid #9999fe; outline-offset: 0; }
+.set-cursor { display: inline-flex; gap: 4px; }
+.set-cursor button.ghost { width: 18px; min-width: 18px; height: 18px; padding: 0;
+  background: var(--sw); box-shadow: inset 1px 1px 0 rgba(255,255,255,.5), inset -1px -1px 0 rgba(0,0,0,.35); }
+.set-cursor button.ghost[aria-pressed=true] { outline: 2px solid var(--hl); outline-offset: 1px; }
+.set-cursor .sw-white { --sw: #fff; } .set-cursor .sw-green { --sw: #33cc66; }
+.set-cursor .sw-amber { --sw: #ffcc33; } .set-cursor .sw-cyan { --sw: #66ccff; }
+.set-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px;
+  padding-top: 8px; border-top: 1px solid var(--g600); box-shadow: 0 -1px 0 #fff; }
+
+/* ---------- session column beside the terminal -------------------------- */
+.agent-main { display: flex; height: var(--term-h); min-height: 200px; }
+.sess-col { position: relative; flex: none; width: var(--sess-w); display: flex; flex-direction: column;
+  border-right: 1px solid var(--black); background: var(--g300); contain: size; }
+.sess-strip { display: none; }
+.sess-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; background: #fff;
+  border: 0; box-shadow: none; }
+.sess-row { display: flex; align-items: center; gap: 6px; height: 18px; padding: 0 6px 0 5px;
+  white-space: nowrap; cursor: default; }
+.sess-row .mark { flex: none; width: 7px; height: 7px; position: relative; }
+.sess-row .mark.wait { border-radius: 50%; background: #000; }
+.sess-row .mark.live { width: 6px; height: 6px; border-radius: 50%; background: var(--green);
+  animation: sess-pulse 1.2s ease-in-out infinite; }
+.sess-row .mark.subs { border: 1px solid var(--green); border-radius: 50%;
+  animation: sess-breathe 2.4s ease-in-out infinite; }
+.sess-row .sess-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sess-row .sess-meta { flex: none; font-size: 10px; color: #777; }
+.sess-row .sess-subs { margin-left: 3px; }
+.sess-row.sel { background: var(--hl); color: #fff; }
+.sess-row.sel .sess-meta, .sess-row.sel .sess-subs { color: #fff; }
+.sess-row.sel .mark.wait { background: currentColor; }
+.sess-row.sel .mark.live, .sess-row.sel .mark.subs { border-color: currentColor;
+  background: currentColor; }
+.sess-row.sel .mark.subs { background: transparent; }
+.sess-row:focus-visible { outline: 2px solid #9999fe; outline-offset: -2px; }
+@keyframes sess-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+@keyframes sess-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+.sess-actions { display: flex; justify-content: center; gap: 12px; padding: 10px 8px;
+  border-top: 1px solid var(--black); background: var(--g300);
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.6); }
+.sess-actions button.ghost { min-width: 58px; }
+.sess-col.tight .sess-actions { padding-left: 4px; padding-right: 4px; }
+
+/* the 6px grip astride the column's single seam */
+.sess-grip { position: absolute; right: -3px; top: 0; width: 6px; height: 15px; cursor: ew-resize; z-index: 3; }
+.sess-grip::after { content: ""; position: absolute; left: 2px; top: 5px; width: 2px; height: 5px;
+  background: var(--g600); box-shadow: inset 1px 0 0 #fff; }
+
+/* ---------- the terminal screen ---------------------------------------- */
+.term-side { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.term-screen { position: relative; flex: 1; min-height: 0; background: #000; color: #fff; overflow: hidden;
+  --term-fs: 12px; --term-lh: 15px; --term-caret: #fff;
+  --term-font: "MesloLGS NF", "Monaco", ui-monospace, SFMono-Regular, Menlo, monospace, "exe Terminal Symbols";
+  font: var(--term-fs)/var(--term-lh) var(--term-font);
+  -webkit-user-select: text; user-select: text; cursor: text; touch-action: none; }
+.term-scroll { position: absolute; inset: 6px 8px; overflow-y: auto; overflow-x: hidden;
+  scrollbar-width: none; }
+.term-scroll::-webkit-scrollbar { display: none; }
+.term-scroll.show-bar { scrollbar-width: auto; }
+.term-scroll.show-bar::-webkit-scrollbar { display: block; }
+.tline { min-height: var(--term-lh); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tline.dim, .tline .dim { color: #808080; }
+.tline .p { color: #33cc66; }
+.tline .c, .tline .d { color: #fff; }
+.tline .d { color: #66ccff; }
+.tline .cmd { color: #fff; }
+.tline .err { color: #ff6666; }
+.tline .b { color: #66ccff; }
+/* Find's marks stay bright on the screen's black, day or night. */
+.term-hit { background: #ffcc00; color: #000; }
+.term-hit.cur { background: #ff6600; color: #fff; outline: 1px solid #fff; }
+.tinput { display: flex; align-items: baseline; min-width: 0; }
+.tinput input { flex: 1; min-width: 0; appearance: none; -webkit-appearance: none; border: 0; outline: 0;
+  box-shadow: none; height: var(--term-lh); padding: 0; margin: 0; background: transparent;
+  color: #fff; caret-color: var(--term-caret); font: inherit; line-height: var(--term-lh); }
+.drop-ring { display: none; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--hl); }
+.drop-ring.on { display: block; }
+
+/* A phone's key row, off the desk otherwise. */
+.keyrow { display: none; }
+
+/* A held row has its own seam with the screen; the status bar keeps its own. */
+.held { display: flex; align-items: center; gap: 12px; flex: none; padding: 12px;
+  border-top: 1px solid var(--black); background: var(--g300); }
+.held[hidden] { display: none; }
+.held-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.held-btns { display: flex; gap: 12px; }
+.held-btns button.ghost { width: 68px; min-width: 68px; padding: 0 4px; }
+
+/* ---------- status line ------------------------------------------------- */
+.linecount { white-space: nowrap; font-variant-numeric: tabular-nums; color: #333; }
+.conn { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.conn .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--green);
+  animation: conn-breathe 3s ease-in-out infinite; }
+@keyframes conn-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.figclip { display: inline-block; max-width: 240px; overflow: hidden; white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+.figures { display: inline-block; white-space: nowrap; will-change: transform; }
+
+.term-hint { max-width: 900px; margin: 12px auto 0; font-size: 11px; color: #555; }
+.term-hint code { font-size: 11px; }
+
+/* ---------- phone / forced phone preview -------------------------------- */
+body:is(.narrow, .phone-mode) .window.app-window { width: 100%; --term-h: 340px; }
+body.phone-mode:not(.narrow) .window.app-window { width: min(430px, 100%); }
+body:is(.narrow, .phone-mode) .app-node { display: none; }
+body:is(.narrow, .phone-mode) .agent-main { flex-direction: column; }
+body:is(.narrow, .phone-mode) .sess-col { width: 100%; height: 32px; flex: none;
+  border-right: 0; border-bottom: 1px solid var(--black); }
+body:is(.narrow, .phone-mode) .sess-list,
+body:is(.narrow, .phone-mode) .sess-actions,
+body:is(.narrow, .phone-mode) .sess-grip { display: none; }
+body:is(.narrow, .phone-mode) .sess-strip { display: flex; gap: 0; height: 31px; overflow-x: auto;
+  background: var(--g300); scrollbar-width: none; }
+body:is(.narrow, .phone-mode) .sess-strip::-webkit-scrollbar { display: none; }
+body:is(.narrow, .phone-mode) .sess-tab { flex: 0 0 auto; max-width: 180px; height: 31px; padding: 0 10px;
+  border: 0; border-right: 1px solid var(--black); background: transparent; color: var(--black);
+  font: 11px/30px var(--font); cursor: default; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body:is(.narrow, .phone-mode) .sess-tab.on { background: var(--hl); color: #fff; }
+body:is(.narrow, .phone-mode) .term-scroll { inset: 4px 6px; }
+body:is(.narrow, .phone-mode) .keyrow { display: flex; flex: none; height: 32px; align-items: center;
+  gap: 8px; padding: 0 12px; border-top: 1px solid var(--black); background: var(--g300);
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.6); }
+body:is(.narrow, .phone-mode) .keyrow button.ghost { position: relative; flex: 1 1 0; min-width: 0;
+  width: auto; height: 20px; padding: 0 4px; display: inline-flex; align-items: center;
+  justify-content: center; gap: 3px; font-size: 11px; }
+body:is(.narrow, .phone-mode) .keyrow button.ghost::before { content: ""; position: absolute;
+  inset: -6px -4px; }
+body:is(.narrow, .phone-mode) .keyrow button.ghost svg { flex: none; display: block; }
+body:is(.narrow, .phone-mode) .held { flex-wrap: wrap; padding: 8px 12px; }
+body:is(.narrow, .phone-mode) .held-btns { width: 100%; }
+body:is(.narrow, .phone-mode) .held-btns button.ghost { flex: 1; }
+body:is(.narrow, .phone-mode) .statusbar .conn { position: absolute; left: 50%; transform: translateX(-50%); }
+body:is(.narrow, .phone-mode) .statusbar .word { position: absolute; width: 1px; height: 1px;
+  clip-path: inset(50%); overflow: hidden; }
+body:is(.narrow, .phone-mode) .statusbar { position: relative; }
+body:is(.narrow, .phone-mode) .figclip { max-width: 34%; }
+body:is(.narrow, .phone-mode) .linecount { font-size: 10px; }
+body:is(.narrow, .phone-mode) .statusbar a { display: none; }
+body:is(.narrow, .phone-mode) .app-bar { gap: 6px 8px; }
+body:is(.narrow, .phone-mode) .term-hint { padding: 0 4px; }
+
+/* ---------- night (docs/platinum.md, "Appearance: day and night") -------- */
+html.night { --hl: #3d3dad; }
+html.night body.terminal-page { color: #e2e2e2;
+  background-color: #ccf;
+  background-image: linear-gradient(rgba(18,18,18,.78), rgba(18,18,18,.78)), url("../img/mac-os-default.png"); }
+html.night .window:is(.app-window, .settings-window) { background: #3b3b3b; border-color: #000; box-shadow: 2px 2px 0 #000; }
+html.night .window:is(.app-window, .settings-window)::before { box-shadow: inset 1px 1px 0 #6c6c6c, inset -1px -1px 0 #1c1c1c, inset 1px 1px 0 #2b2b2b; }
+html.night .window:is(.app-window, .settings-window) .titlebar { background: #3b3b3b; }
+html.night .window:is(.app-window, .settings-window) .titlebar .title { background: #3b3b3b; color: #e2e2e2; }
+html.night .window:is(.app-window, .settings-window) .titlebar .stripe { background-color: #4a4a4a;
+  background-image: linear-gradient(#6c6c6c, #6c6c6c 50%, #2b2b2b 50%, #2b2b2b); }
+html.night .window:is(.app-window, .settings-window) .titlebar .stripe::before {
+  background-image: linear-gradient(#6c6c6c, #6c6c6c 50%, #4a4a4a 50%, #4a4a4a); border-bottom-color: #4a4a4a; }
+html.night .window:is(.app-window, .settings-window) .titlebar .stripe::after {
+  background-image: linear-gradient(#4a4a4a, #4a4a4a 50%, #2b2b2b 50%, #2b2b2b); }
+html.night .window:is(.app-window, .settings-window) .tbox { background: linear-gradient(135deg, #3a3a3a 0%, #6c6c6c 100%) 50% / 9px 9px no-repeat;
+  box-shadow: inset 1px 1px 0 #2b2b2b, inset -1px -1px 0 #6c6c6c, inset 0 0 0 2px #000,
+    inset 3px 3px 0 #6c6c6c, inset -3px -3px 0 #2b2b2b; }
+html.night .window:is(.app-window, .settings-window) .tbox.zoom::before, html.night .window:is(.app-window, .settings-window) .tbox.shade::before { box-shadow: inset 0 0 0 1px #000; }
+html.night .window:is(.app-window, .settings-window) .win-frame { background: #3b3b3b; border-color: #000;
+  box-shadow: -1px -1px 0 #1c1c1c, -1px 0 0 #1c1c1c, 0 -1px 0 #1c1c1c,
+    1px 1px 0 #6c6c6c, 1px 0 0 #6c6c6c, 0 1px 0 #6c6c6c; }
+html.night .app-bar, html.night .sess-col, html.night .sess-actions,
+html.night .keyrow, html.night .held { background: #4a4a4a; border-color: #000; color: #e2e2e2;
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.2), inset -1px -1px 0 #2a2a2a; }
+html.night .app-node { color: #c8c8c8; }
+html.night .window:is(.app-window, .settings-window) button.ghost { background: #4a4a4a; color: #e2e2e2; border-color: #000;
+  box-shadow: inset 1px 1px 0 #4a4a4a, inset -1px -1px 0 #2a2a2a, inset 2px 2px 0 #6c6c6c, inset -2px -2px 0 #3a3a3a; }
+html.night .window:is(.app-window, .settings-window) button.ghost:active, html.night .app-bar button.ghost.open { background: #2f2f2f; color: #fff;
+  box-shadow: inset 1px 1px 0 #1f1f1f, inset -1px -1px 0 #3a3a3a, inset 2px 2px 0 #262626, inset -2px -2px 0 #333; }
+html.night .window:is(.app-window, .settings-window) button.ghost:disabled { background: #3a3a3a; color: #777; border-color: #2a2a2a; box-shadow: none; }
+html.night .window:is(.app-window, .settings-window) label.check { color: #e2e2e2; }
+html.night .window:is(.app-window, .settings-window) input[type=checkbox] { background-color: #1c1c1c; border-color: #000;
+  box-shadow: inset 1px 1px 0 #000, 1px 1px 0 #4a4a4a; }
+html.night .sess-strip { background: #4a4a4a; }
+html.night .sess-tab { color: #e2e2e2; }
+html.night .sess-tab.on { background: #3d3dad; color: #fff; }
+html.night .sess-list { background: #1c1c1c; color: #e2e2e2; }
+html.night .sess-row.sel { background: #3d3dad; color: #fff; }
+html.night .sess-row .sess-meta, html.night .sess-row .sess-subs { color: #999; }
+html.night .sess-row.sel .sess-meta, html.night .sess-row.sel .sess-subs { color: #fff; }
+html.night .sess-grip::after { background: #000; box-shadow: inset 1px 0 0 #6c6c6c; }
+html.night .statusbar { background: #4a4a4a; border-top-color: #000; color: #e2e2e2;
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.2), inset -1px -1px 0 #2a2a2a; }
+html.night .statusbar a { color: #a9a9ff; }
+html.night .linecount { color: #c8c8c8; }
+html.night .term-hint { color: #b0b0b0; }
+/* the screen is a picture: #000, its ANSI colours and the prompt keep the day */
+html.night .term-screen { background: #000; color: #fff; }
+html.night .pop-panel { background: #4a4a4a; color: #e2e2e2;
+  border-color: #000; box-shadow: inset 1px 1px 0 #6c6c6c, inset -1px -1px 0 #2a2a2a, 2px 2px 0 rgba(0,0,0,.5); }
+html.night .set-foot { border-color: #2a2a2a; box-shadow: 0 -1px 0 #6c6c6c; }
+html.night .search-meta { color: #b0b0b0; }
+html.night .set-select { background: #1c1c1c; color: #e2e2e2; border-color: #000;
+  box-shadow: -1px -1px 0 #2a2a2a, -1px 0 0 #2a2a2a, 0 -1px 0 #2a2a2a,
+    1px 1px 0 #6c6c6c, 1px 0 0 #6c6c6c, 0 1px 0 #6c6c6c; }
+html.night .set-select:focus-visible { outline-color: #9999fe; }
+html.night .step-val { color: #e2e2e2; }
+html.night .window:is(.app-window, .settings-window) .set-cursor button.ghost { background: var(--sw); }
+
+@media (prefers-reduced-motion: reduce) {
+  .conn .dot, .sess-row .mark.live, .sess-row .mark.subs { animation: none; }
+}
+body.reduce-motion .conn .dot, body.reduce-motion .sess-row .mark.live,
+body.reduce-motion .sess-row .mark.subs { animation: none; }

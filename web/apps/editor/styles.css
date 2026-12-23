@@ -492,7 +492,7 @@
 
 .wd-editor-preview .wd-md-preview code,
 .wd-editor-preview .wd-md-preview pre {
-  font-family: var(--pt-editor-preview-font, var(--mono-font));
+  font-family: var(--pt-editor-preview-font, var(--pt-mono-font));
   font-size: var(--ui-font-size);
 }
 
@@ -500,7 +500,7 @@
   margin: 0;
   padding: var(--window-padding-size);
   box-sizing: border-box;
-  font-family: var(--pt-editor-preview-font, var(--mono-font));
+  font-family: var(--pt-editor-preview-font, var(--pt-mono-font));
   font-size: var(--mono-font-size);
   line-height: 1.45;
   color: var(--color-black);

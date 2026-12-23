@@ -410,7 +410,7 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
             {
               '--pt-sc-side-w': `${sideWidth}px`,
               '--pt-sc-log-h': `${logHeight}px`,
-              '--pt-sc-log-font': withCjkFallback('Consolas, var(--mono-font)'),
+              '--pt-sc-log-font': withCjkFallback('Consolas, var(--pt-mono-font)'),
             } as CSSProperties
           }
         >

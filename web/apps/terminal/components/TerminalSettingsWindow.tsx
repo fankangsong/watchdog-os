@@ -65,7 +65,7 @@ type ServerField =
 
 const SERVER_TAB = 2;
 
-const MONO_VAR = { '--pt-settings-mono': withCjkFallback('var(--mono-font)') } as CSSProperties;
+const MONO_VAR = { '--pt-settings-mono': withCjkFallback('var(--pt-mono-font)') } as CSSProperties;
 
 function serverFieldOf(field?: string): ServerField | null {
   if (!field) return null;

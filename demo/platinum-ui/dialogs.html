@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dialogs &amp; Alerts — Platinum UI</title>
+<link rel="stylesheet" href="platinum/tokens.css">
+<link rel="stylesheet" href="platinum/chrome.css">
+<link rel="stylesheet" href="platinum/scrollbar.css">
+<link rel="stylesheet" href="platinum/controls.css">
+<link rel="stylesheet" href="platinum/checkbox.css">
+<link rel="stylesheet" href="platinum/dialog.css">
+<link rel="stylesheet" href="css/demo.css">
+</head>
+<body class="with-notices">
+
+<div class="window wide">
+  <div class="titlebar"><div class="stripe"></div><div class="title">Dialogs &amp; Alerts</div><div class="stripe"></div></div>
+  <div class="frame">
+    <div class="body">
+      <div class="head">
+        <img src="img/icons/macos9.svg" alt="" width="32" height="32">
+        <h1>Dialogs, alerts &amp; notices<small>HIG dialog spacing, the red-striped alert bar, OS 9 notices and Stickies notes.</small></h1>
+      </div>
+
+      <!-- Alert -->
+      <div class="sect">
+        <h2>Movable alert</h2>
+        <p class="hint">Red-striped bar, no title and no title-bar boxes: an icon, a bold label beside it, a plain narrative and the button set at the lower right, the default rightmost.</p>
+        <div class="window alert-demo" role="alertdialog" aria-labelledby="alert-lead" aria-describedby="alert-body">
+          <div class="titlebar alert-bar"><div class="stripe"></div></div>
+          <div class="frame">
+            <div class="body">
+              <div class="alert-box">
+                <span class="ico"><img src="img/icons/macos9.svg" alt="" width="32" height="32"></span>
+                <div class="txt">
+                  <div class="lead" id="alert-lead">Are you sure you want to delete the VM “demo”?</div>
+                  <p id="alert-body">Its disk and snapshots will be removed. This cannot be undone.</p>
+                </div>
+              </div>
+              <div class="btnrow">
+                <button class="ghost" type="button" id="alert-cancel">Cancel</button>
+                <button class="ghost default" type="button" id="alert-delete">Delete</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="readout" id="alert-readout">Delete asks twice: the first click arms the red face, the second deletes.</div>
+      </div>
+
+      <!-- Modal dialog -->
+      <div class="sect">
+        <h2>Dialog on a veil</h2>
+        <p class="hint">The panel is 330px wide, 12px inside every edge, <code>#ddd</code> with a 1px line and white/<code>#999</code> inside bevel. Tab stays inside while it is up; Return presses the default, Escape cancels.</p>
+        <div class="row">
+          <button class="ghost" type="button" id="open-rename" aria-haspopup="dialog">Show Dialog…</button>
+          <span class="faint">A 20px field with a status line that keeps its height.</span>
+        </div>
+        <div class="readout" id="rename-readout">VM name: <b>demo</b></div>
+      </div>
+
+      <!-- Stickies -->
+      <div class="sect">
+        <h2>Stickies</h2>
+        <p class="hint">Sampled from Mac OS 9's Stickies: a 1px checkerboard dither bar with 7px close and collapse boxes, text right under it, an 8px size box on the corner. Tints: yellow, blue, green, pink.</p>
+        <div class="stickies">
+          <div class="sticky-window">
+            <div class="sb">
+              <button class="sbox close" type="button" aria-label="Close note"><svg viewBox="0 0 7 7" shape-rendering="crispEdges"><path fill="var(--stk-ink)" d="M6 0h1v6H6zM1 1h4v1H1zM1 2h1v3H1zM0 6h7v1H0z"/></svg></button>
+              <button class="sbox collapse" type="button" aria-label="Collapse note"><svg viewBox="0 0 7 7" shape-rendering="crispEdges"><path fill="var(--stk-ink)" d="M6 0h1v6H6zM4 1h1v1H4zM3 2h1v1H3zM2 3h1v1H2zM1 4h1v1H1zM0 6h7v1H0z"/></svg></button>
+            </div>
+            <div class="stxt">One seam, one line.
+Buttons are 20px; OK and
+Cancel are 58px wide.</div>
+            <svg class="ssize" width="8" height="8" viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="var(--stk-ink)" d="M4 0h4v1H4zM4 1h1v3H4zM7 1h1v6H7zM0 4h5v1H0zM0 5h1v2H0zM0 7h8v1H0z"/></svg>
+          </div>
+          <div class="sticky-window blue">
+            <div class="sb">
+              <button class="sbox close" type="button" aria-label="Close note"><svg viewBox="0 0 7 7" shape-rendering="crispEdges"><path fill="var(--stk-ink)" d="M6 0h1v6H6zM1 1h4v1H1zM1 2h1v3H1zM0 6h7v1H0z"/></svg></button>
+              <button class="sbox collapse" type="button" aria-label="Collapse note"><svg viewBox="0 0 7 7" shape-rendering="crispEdges"><path fill="var(--stk-ink)" d="M6 0h1v6H6zM4 1h1v1H4zM3 2h1v1H3zM2 3h1v1H2zM1 4h1v1H1zM0 6h7v1H0z"/></svg></button>
+            </div>
+            <div class="stxt">Night palette:
+window #3b3b3b, button #4a4a4a,
+text #e2e2e2, highlight #3d3dad.</div>
+            <svg class="ssize" width="8" height="8" viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="var(--stk-ink)" d="M4 0h4v1H4zM4 1h1v3H4zM7 1h1v6H7zM0 4h5v1H0zM0 5h1v2H0zM0 7h8v1H0z"/></svg>
+          </div>
+          <div class="sticky-window green">
+            <div class="sb">
+              <button class="sbox close" type="button" aria-label="Close note"><svg viewBox="0 0 7 7" shape-rendering="crispEdges"><path fill="var(--stk-ink)" d="M6 0h1v6H6zM1 1h4v1H1zM1 2h1v3H1zM0 6h7v1H0z"/></svg></button>
+              <button class="sbox collapse" type="button" aria-label="Collapse note"><svg viewBox="0 0 7 7" shape-rendering="crispEdges"><path fill="var(--stk-ink)" d="M6 0h1v6H6zM4 1h1v1H4zM3 2h1v1H3zM2 3h1v1H2zM1 4h1v1H1zM0 6h7v1H0z"/></svg></button>
+            </div>
+            <div class="stxt">Green means live:
+a 6px pulsing dot until
+the work is done.</div>
+            <svg class="ssize" width="8" height="8" viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="var(--stk-ink)" d="M4 0h4v1H4zM4 1h1v3H4zM7 1h1v6H7zM0 4h5v1H0zM0 5h1v2H0zM0 7h8v1H0z"/></svg>
+          </div>
+          <div class="sticky-window pink">
+            <div class="sb">
+              <button class="sbox close" type="button" aria-label="Close note"><svg viewBox="0 0 7 7" shape-rendering="crispEdges"><path fill="var(--stk-ink)" d="M6 0h1v6H6zM1 1h4v1H1zM1 2h1v3H1zM0 6h7v1H0z"/></svg></button>
+              <button class="sbox collapse" type="button" aria-label="Collapse note"><svg viewBox="0 0 7 7" shape-rendering="crispEdges"><path fill="var(--stk-ink)" d="M6 0h1v6H6zM4 1h1v1H4zM3 2h1v1H3zM2 3h1v1H2zM1 4h1v1H1zM0 6h7v1H0z"/></svg></button>
+            </div>
+            <div class="stxt">Words in a light grey
+are dim words and
+stay dim by night.</div>
+            <svg class="ssize" width="8" height="8" viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="var(--stk-ink)" d="M4 0h4v1H4zM4 1h1v3H4zM7 1h1v6H7zM0 4h5v1H0zM0 5h1v2H0zM0 7h8v1H0z"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Notices explanation -->
+      <div class="sect">
+        <h2>Notices</h2>
+        <p class="hint">Two OS 9 notices sit at the bottom left, 16px from the left and 26px from the bottom, stacked 2px apart. The close box removes one; the collapse box folds it to its 10px strip. See them at the bottom-left of the page.</p>
+      </div>
+    </div>
+    <div class="statusbar">
+      <span>Dialogs &amp; Alerts</span><span class="sp"></span><span><a href="index.html">← All demos</a></span>
+    </div>
+  </div>
+</div>
+
+<!-- modal dialog on a veil -->
+<div class="veil" id="rename-veil" aria-hidden="true">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="rename-title">
+    <h2 id="rename-title">Rename VM</h2>
+    <p class="guide">Give the virtual machine a new name. Letters, digits and dashes only.</p>
+    <div class="fieldrow">
+      <input type="text" id="rename-input" value="demo" aria-label="VM name" aria-describedby="rename-status">
+      <div class="statusline" id="rename-status">The name is used for SSH login.</div>
+    </div>
+    <div class="btns">
+      <button class="ghost" type="button" id="rename-cancel">Cancel</button>
+      <button class="ghost default" type="button" id="rename-ok">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- OS 9 notices -->
+<div id="notices" aria-live="polite">
+  <div class="notice">
+    <div class="nt-box">
+      <div class="nt-strip">
+        <button class="nt-btn close" type="button" aria-label="Close notice" data-close>
+          <svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#222" d="M1 1h1v1H1zM6 1h1v1H6zM2 2h1v1H2zM5 2h1v1H5zM3 3h2v2H3zM2 5h1v1H2zM5 5h1v1H5zM1 6h1v1H1zM6 6h1v1H6z"/></svg>
+        </button>
+        <span class="nt-grip" aria-hidden="true"></span>
+        <button class="nt-btn shade" type="button" aria-label="Collapse notice" data-shade aria-expanded="true">
+          <svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#222" d="M1 2h6v2H1zM1 5h6v2H1z"/></svg>
+        </button>
+      </div>
+      <div class="nt-well">
+        <div class="nt-txt"><b>Software Update</b>A newer release is ready to install.</div>
+      </div>
+    </div>
+  </div>
+  <div class="notice">
+    <div class="nt-box">
+      <div class="nt-strip">
+        <button class="nt-btn close" type="button" aria-label="Close notice" data-close>
+          <svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#222" d="M1 1h1v1H1zM6 1h1v1H6zM2 2h1v1H2zM5 2h1v1H5zM3 3h2v2H3zM2 5h1v1H2zM5 5h1v1H5zM1 6h1v1H1zM6 6h1v1H6z"/></svg>
+        </button>
+        <span class="nt-grip" aria-hidden="true"></span>
+        <button class="nt-btn shade" type="button" aria-label="Collapse notice" data-shade aria-expanded="true">
+          <svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#222" d="M1 2h6v2H1zM1 5h6v2H1z"/></svg>
+        </button>
+      </div>
+      <div class="nt-well">
+        <div class="nt-txt"><b>System Monitor</b>CPU load stayed above 85% for five minutes.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="platinum/dialog.js"></script>
+<script src="js/dialogs.js"></script>
+</body>
+</html>

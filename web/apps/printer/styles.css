@@ -87,7 +87,7 @@
 
 .pt-cups-value {
   min-width: 0;
-  font-family: var(--mono-font);
+  font-family: var(--pt-mono-font);
   font-size: var(--ptp-secondary);
   line-height: 16px;
   color: var(--ptp-text);
@@ -307,7 +307,7 @@
 
 .ptp-card-uri {
   display: block;
-  font-family: var(--mono-font);
+  font-family: var(--pt-mono-font);
   font-size: var(--ui-font-size);
   line-height: 17px;
   color: var(--ptp-ink);

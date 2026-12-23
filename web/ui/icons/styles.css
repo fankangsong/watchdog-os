@@ -186,7 +186,7 @@
 }
 
 .pt-icon-meta code {
-  font-family: var(--mono-font);
+  font-family: var(--pt-mono-font);
   color: var(--pt-icon-text2);
   overflow-wrap: anywhere;
 }
@@ -197,7 +197,7 @@
   background: var(--pt-icon-face);
   border: 1px solid var(--pt-icon-edge);
   color: var(--pt-icon-ink);
-  font-family: var(--mono-font);
+  font-family: var(--pt-mono-font);
   font-size: var(--pt-icon-caption);
   line-height: 14px;
   white-space: pre-wrap;

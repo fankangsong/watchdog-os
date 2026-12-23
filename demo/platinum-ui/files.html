@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Files — Platinum UI</title>
+<link rel="stylesheet" href="platinum/tokens.css">
+<link rel="stylesheet" href="platinum/scrollbar.css">
+<link rel="stylesheet" href="platinum/controls.css">
+<link rel="stylesheet" href="platinum/checkbox.css">
+<link rel="stylesheet" href="platinum/menu.css">
+<link rel="stylesheet" href="platinum/dialog.css">
+<link rel="stylesheet" href="css/demo.css">
+<link rel="stylesheet" href="css/desk.css">
+<link rel="stylesheet" href="css/files.css">
+</head>
+<body class="files-page">
+
+<div class="window app-window front fm-win" id="win-main" data-win="main">
+  <div class="titlebar">
+    <button class="tbox close" type="button" aria-label="Close" title="Close"></button>
+    <div class="stripe"></div>
+    <div class="title" data-role="title">Files</div>
+    <div class="stripe"></div>
+    <button class="tbox zoom" type="button" aria-label="Zoom" title="Zoom"></button>
+    <button class="tbox shade" type="button" aria-label="Collapse" title="Collapse"></button>
+  </div>
+  <div class="win-frame app-frame">
+    <div class="app-menubar" role="menubar" aria-label="Files menus">
+      <button class="menu-title" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-menu="file">File</button>
+      <button class="menu-title" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-menu="edit">Edit</button>
+      <button class="menu-title" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-menu="view">View</button>
+      <button class="menu-title" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-menu="favorites">Favorites</button>
+      <button class="menu-title" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-menu="help">Help</button>
+    </div>
+    <div class="app-bar fm-toolbar">
+      <button class="ghost ico" type="button" data-act="toggle-sidebar" title="Show or hide the Favorites sidebar" aria-label="Favorites sidebar">
+        <img class="fm-tb-icon" src="../../web/assets/icons/fm-sidebar.svg" width="16" height="16" alt="">
+      </button>
+      <button class="ghost ico" type="button" data-act="back" title="Back (Command-[)" aria-label="Back">
+        <img class="fm-tb-icon" src="../../web/assets/icons/fm-back.svg" width="16" height="16" alt="">
+      </button>
+      <button class="ghost ico" type="button" data-act="up" title="Up (Command-Up Arrow)" aria-label="Up">
+        <img class="fm-tb-icon" src="../../web/assets/icons/fm-up.svg" width="16" height="16" alt="">
+      </button>
+      <span class="bar-sep" aria-hidden="true"></span>
+      <input type="text" class="fm-addr" data-role="addr" aria-label="Address" spellcheck="false" autocomplete="off">
+      <span class="sp"></span>
+      <span class="fm-pick-hint" data-role="pick-hint" hidden>Choose a file, then press Return. Escape cancels.</span>
+    </div>
+    <div class="fm-body">
+      <div class="fm-side" data-role="side">
+        <div class="side-head">Favorites</div>
+        <div class="listbox fm-favlist" data-role="favlist" tabindex="0" role="listbox" aria-label="Favorites"></div>
+      </div>
+      <div class="fm-view" data-role="view" tabindex="0"></div>
+    </div>
+    <div class="fm-uploads" data-role="uploads" hidden></div>
+    <svg class="grow-box" width="15" height="15" viewBox="0 0 15 15" shape-rendering="crispEdges" aria-hidden="true"><rect width="15" height="15" fill="#ccc"/><path fill="#000" d="M0 0h15v1H0zM0 1h1v14H0z"/><path fill="#fff" d="M1 1h14v1H1zM1 2h1v13H1z"/><path fill="#777" d="M10 5h1v1h-1zM9 6h1v1H9zM8 7h1v1H8zM7 8h1v1H7zM6 9h1v1H6zM12 7h1v1h-1zM11 8h1v1h-1zM10 9h1v1h-1zM9 10h1v1H9zM8 11h1v1H8zM14 9h1v1h-1zM13 10h1v1h-1zM12 11h1v1h-1zM11 12h1v1h-1z"/></svg>
+  </div>
+</div>
+
+<input type="file" id="fm-file-input" multiple hidden>
+
+<div class="dropdown" id="menu-file" role="menu" hidden></div>
+<div class="dropdown" id="menu-edit" role="menu" hidden></div>
+<div class="dropdown" id="menu-view" role="menu" hidden></div>
+<div class="dropdown" id="menu-favorites" role="menu" hidden></div>
+<div class="dropdown" id="menu-help" role="menu" hidden></div>
+<div class="dropdown" id="menu-ctx" role="menu" hidden></div>
+<div class="dropdown" id="menu-fav" role="menu" hidden></div>
+<div id="fm-dialogs"></div>
+<div id="fm-windows"></div>
+
+<script src="platinum/menu.js"></script>
+<script src="platinum/dialog.js"></script>
+<script src="js/files.js"></script>
+</body>
+</html>

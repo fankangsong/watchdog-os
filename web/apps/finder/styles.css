@@ -242,7 +242,7 @@ body.wd-fm-band-active, body.wd-fm-band-active * { cursor: crosshair !important;
 }
 
 .wd-fm-info-path {
-  font-family: var(--mono-font);
+  font-family: var(--pt-mono-font);
 }
 
 .wd-fm-info-path-btn {

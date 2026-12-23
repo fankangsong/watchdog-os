@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controls — Platinum UI</title>
+<link rel="stylesheet" href="platinum/tokens.css">
+<link rel="stylesheet" href="platinum/chrome.css">
+<link rel="stylesheet" href="platinum/scrollbar.css">
+<link rel="stylesheet" href="platinum/controls.css">
+<link rel="stylesheet" href="platinum/checkbox.css">
+<link rel="stylesheet" href="platinum/popup.css">
+<link rel="stylesheet" href="platinum/combo.css">
+<link rel="stylesheet" href="platinum/menu.css">
+<link rel="stylesheet" href="css/demo.css">
+</head>
+<body>
+
+<div class="window wide">
+  <div class="titlebar"><div class="stripe"></div><div class="title">Controls</div><div class="stripe"></div></div>
+  <div class="frame">
+    <div class="body">
+      <div class="head">
+        <img src="img/icons/agents.svg" alt="" width="32" height="32">
+        <h1>Controls<small>The HIG's numbers: 20px controls, bevelled push buttons, sunken fields and one shared block per control.</small></h1>
+      </div>
+
+      <!-- Push buttons -->
+      <div class="sect">
+        <h2>Push buttons</h2>
+        <p class="hint">20px high, <code>#ddd</code> face, four-layer bevel, bold 12px. Pressed goes <code>#666</code> white; disabled is flat; the default wears the black ring.</p>
+        <div class="row">
+          <button class="ghost" type="button">Cancel</button>
+          <button class="ghost default" type="button">OK</button>
+          <button class="ghost on" type="button" aria-pressed="true">Pressed</button>
+          <button class="ghost" type="button" disabled>Disabled</button>
+          <button class="ghost sm" type="button">Small</button>
+        </div>
+        <div class="row">
+          <button class="ghost danger" type="button" id="danger-btn">Delete</button>
+          <span class="faint">Danger words are <code>#7a1010</code>; the second click arms the face <code>#cc3333</code> for 4 seconds.</span>
+        </div>
+        <div class="row">
+          <div class="seg" role="group" aria-label="Range">
+            <button class="ghost on" type="button" aria-pressed="true">1 Hour</button>
+            <button class="ghost" type="button" aria-pressed="false">24 Hours</button>
+            <button class="ghost" type="button" aria-pressed="false">7 Days</button>
+          </div>
+          <span class="faint">Joined segments: the chosen one stays depressed (<code>.on</code>).</span>
+        </div>
+        <div class="readout" id="btn-readout"></div>
+      </div>
+
+      <!-- Text fields -->
+      <div class="sect">
+        <h2>Text fields</h2>
+        <p class="hint">White, 1px <code>#262626</code>, 20px high, sunken frame as shadows outside the border. Click or Tab in for the 2px <code>#9999fe</code> ring.</p>
+        <div class="row" style="align-items: flex-end">
+          <label class="field"><span>Name</span><input type="text" value="demo"></label>
+          <label class="field"><span>Password</span><input type="password" value="hunter22"></label>
+          <label class="field"><span>Placeholder</span><input type="text" placeholder="search VMs…"></label>
+          <label class="field"><span>Disabled</span><input type="text" value="172.30.0.2" disabled></label>
+        </div>
+      </div>
+
+      <!-- Checkboxes, pop-up, combo -->
+      <div class="sect">
+        <h2>Checkboxes, pop-up and combo buttons</h2>
+        <p class="hint">A 12px white box with a 10px pixel check and 5px to its label; the pop-up is HIG fig. 2-7; the combo joins a body and an arrow that opens a menu.</p>
+        <div class="row" style="align-items: flex-start; gap: 28px">
+          <div class="checks">
+            <label class="check"><input type="checkbox" checked> Show this window when the desktop opens</label>
+            <label class="check"><input type="checkbox"> Check for updates automatically</label>
+            <label class="check off"><input type="checkbox" disabled> Disabled (label <code>.off</code>)</label>
+          </div>
+          <div class="stack">
+            <span class="popup w180">
+              <select aria-label="Scale">
+                <option>Each pixel</option>
+                <option>Every 10 seconds</option>
+                <option>Every minute</option>
+              </select>
+              <span class="well"><i><b></b></i></span>
+            </span>
+            <span class="combo" id="combo">
+              <button class="cb-body" type="button" id="combo-body">Corkboard</button>
+              <button class="cb-arrow" type="button" aria-haspopup="menu" aria-label="More note actions" id="combo-arrow"></button>
+            </span>
+          </div>
+        </div>
+        <div class="readout" id="combo-readout"></div>
+        <div class="dropdown" id="combo-menu" role="menu" hidden></div>
+      </div>
+
+      <!-- Menus -->
+      <div class="sect">
+        <h2>Menus</h2>
+        <p class="hint">The shared Platinum menu: one row lights (<code>.on</code>) from the pointer or the arrow keys, disabled rows never light, Escape closes. A press-and-drag picks as a Mac's menu does.</p>
+        <div class="row">
+          <button class="ghost" type="button" id="actions-btn" aria-haspopup="menu">Actions</button>
+          <button class="ghost" type="button" id="apps-btn" aria-haspopup="menu">Choose App</button>
+          <span class="faint">Arrow keys work once a menu is open.</span>
+        </div>
+        <div class="readout" id="menu-readout"></div>
+        <div class="dropdown" id="actions-menu" role="menu" hidden></div>
+        <div class="dropdown icons" id="apps-menu" role="menu" hidden></div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="sect">
+        <h2>Tabs</h2>
+        <p class="hint">Trapezoid tabs; the active one runs 3px down over the pane border and bevel.</p>
+        <div class="tabbar" role="tablist" aria-label="Settings">
+          <button class="tab active" type="button" role="tab" aria-selected="true" aria-controls="pane-general" id="tab-general">General</button>
+          <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="pane-appearance" id="tab-appearance" tabindex="-1">Appearance</button>
+          <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="pane-network" id="tab-network" tabindex="-1">Network</button>
+        </div>
+        <div class="tabpanel" id="pane-general" role="tabpanel" aria-labelledby="tab-general">
+          <div class="pane-row"><span class="k">Node</span><span class="v">spark · Linux 6.8 · 4 cores</span></div>
+          <div class="pane-row"><span class="k">Desktop pattern</span><span class="v">Mac OS Default (128 × 128, 16K)</span></div>
+          <div class="pane-row"><span class="k">Menus</span><span class="v">One shared block, never copied into an app.</span></div>
+        </div>
+        <div class="tabpanel" id="pane-appearance" role="tabpanel" aria-labelledby="tab-appearance" hidden>
+          <div class="pane-row">
+            <span class="k">Look</span>
+            <span class="v"><span class="popup w180"><select aria-label="Look"><option>Platinum</option><option>CDE</option></select><span class="well"><i><b></b></i></span></span></span>
+          </div>
+          <div class="pane-row">
+            <span class="k">Appearance</span>
+            <span class="v"><label class="check"><input type="checkbox" checked> Follow the system (Auto)</label></span>
+          </div>
+        </div>
+        <div class="tabpanel" id="pane-network" role="tabpanel" aria-labelledby="tab-network" hidden>
+          <div class="pane-row">
+            <span class="k">Subdomain</span>
+            <span class="v"><input type="text" value="guestbook" aria-label="Subdomain"></span>
+          </div>
+          <div class="pane-row"><span class="k">Tunnel</span><span class="v">cloudflared · LAN reverse proxy on :8090</span></div>
+        </div>
+      </div>
+
+      <!-- List & progress -->
+      <div class="sect">
+        <h2>List and progress</h2>
+        <p class="hint">A sunken white list with a Finder-style header and an always-on OS 9 scroll bar. Click a row to select it.</p>
+        <div class="row" style="align-items: flex-start; gap: 16px">
+          <div class="listbox" style="flex: 1 1 420px; height: 158px; overflow-y: scroll" tabindex="0" aria-label="Files">
+            <table class="tbl" id="file-list">
+              <thead><tr><th>Name</th><th>Kind</th><th class="num">Size</th><th>Modified</th></tr></thead>
+              <tbody>
+                <tr class="sel"><td>README.md</td><td>Markdown</td><td class="num">7 K</td><td>Today, 9:14 AM</td></tr>
+                <tr><td>docs</td><td>Folder</td><td class="num">—</td><td>Yesterday, 6:02 PM</td></tr>
+                <tr><td>platinum.md</td><td>Markdown</td><td class="num">121 K</td><td>Nov 28, 2026, 4:03 PM</td></tr>
+                <tr><td>screenshot.png</td><td>PNG image</td><td class="num">684 K</td><td>Nov 28, 2026, 4:03 PM</td></tr>
+                <tr><td>notes.txt</td><td>Text</td><td class="num">zero K</td><td>Nov 27, 2026, 11:40 PM</td></tr>
+                <tr><td>release.tar.gz</td><td>Archive</td><td class="num">18 MB</td><td>Nov 26, 2026, 8:21 AM</td></tr>
+                <tr><td>icon.svg</td><td>SVG image</td><td class="num">2 K</td><td>Nov 25, 2026, 10:05 AM</td></tr>
+                <tr><td>config.json</td><td>JSON</td><td class="num">1 K</td><td>Nov 25, 2026, 9:48 AM</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="stack" style="flex: 0 1 250px">
+            <div class="faint">Software Update's barber pole — slanted bands in a sunken well, a 16px tile in eight steps a second; still under reduced motion.</div>
+            <div class="row"><span class="barber" role="progressbar" aria-label="Working"></span><span class="faint">Working…</span></div>
+            <div class="readout" id="list-readout">Selected: <b>README.md</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="statusbar">
+      <span>Controls</span><span class="sp"></span><span><a href="index.html">← All demos</a></span>
+    </div>
+  </div>
+</div>
+
+<script src="platinum/menu.js"></script>
+<script src="js/controls.js"></script>
+</body>
+</html>

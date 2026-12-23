@@ -1,6 +1,16 @@
 /* Project-owned, namespaced helpers for first-batch Classicy apps.
    Colors, typography, and spacing come only from the active Classicy theme tokens. */
 
+/* 项目等宽字体栈（docs/design-guide.md §4）：不用 Platinum 打包的 Monaco
+   （主题 token --mono-font，12px 下笔画细、观感偏小）。栈与
+   web/apps/terminal/lib.ts 的 BASE_MONO_STACK 保持一致，中文回落同
+   web/utils/fontStacks.ts 的 CJK_MONO_FALLBACK。字号仍用主题 knob
+   --mono-font-size。 */
+:root {
+  --pt-mono-font: ui-monospace, "Cascadia Mono", Consolas, Menlo, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", monospace;
+}
+
 .wd-selectable,
 .wd-selectable * {
   -webkit-user-select: text;

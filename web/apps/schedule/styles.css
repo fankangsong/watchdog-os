@@ -19,7 +19,7 @@
   --pt-sch-bad: var(--color-error);
   --pt-sch-warn: var(--color-alert);
   --pt-sch-focus: var(--color-outline);
-  --pt-sch-mono: var(--mono-font);
+  --pt-sch-mono: var(--pt-mono-font);
   color: var(--pt-sch-ink);
   font-family: var(--ui-font);
   font-size: var(--ui-font-size);

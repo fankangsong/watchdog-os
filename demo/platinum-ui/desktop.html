@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop — Platinum UI</title>
+<link rel="stylesheet" href="platinum/tokens.css">
+<link rel="stylesheet" href="platinum/scrollbar.css">
+<link rel="stylesheet" href="platinum/controls.css">
+<link rel="stylesheet" href="platinum/checkbox.css">
+<link rel="stylesheet" href="platinum/menu.css">
+<link rel="stylesheet" href="css/desk.css">
+</head>
+<body class="desktop-page">
+
+<div id="menubar">
+  <div class="menu appl" data-menu="apple" title="About This Demo"><svg width="15" height="15" viewBox="0 0 32 32" shape-rendering="crispEdges"><rect x="6.5" y="1.5" width="19" height="24" fill="#DAD5CA" stroke="#000"/><rect x="9.5" y="4.5" width="13" height="10" fill="#6e6a61" stroke="#000"/><rect x="10.5" y="5.5" width="11" height="8" fill="#7FD67F" stroke="#000"/><rect x="12" y="18" width="8" height="2" fill="#55524B"/><rect x="9.5" y="25.5" width="13" height="3" fill="#C8C3B8" stroke="#000"/></svg></div>
+  <div class="menu" data-menu="file">File</div>
+  <div class="menu" data-menu="windows">Windows</div>
+  <div class="menu" data-menu="special">Special</div>
+  <div class="menu" data-menu="help">Help</div>
+  <div class="mb-right">
+    <button id="showdesk-btn" type="button" title="Show the desktop">
+      <svg width="15" height="15" viewBox="0 0 15 15" shape-rendering="crispEdges" fill="currentColor"><path d="M1 2h13v1H1zM1 3h1v9H1zM13 3h1v9h-1zM1 12h13v1H1zM8 4h4v2H8zM9 8h3v1H9zM9 9h1v2H9zM11 9h1v2h-1zM10 10h1v1h-1z"/></svg>
+    </button>
+    <button id="showall-btn" type="button" title="Show all windows">
+      <svg width="15" height="15" viewBox="0 0 15 15" shape-rendering="crispEdges" fill="currentColor"><path d="M1 2h6v2H1zM1 4h1v2H1zM6 4h1v2H6zM1 6h6v1H1zM8 2h6v2H8zM8 4h1v2H8zM13 4h1v2h-1zM8 6h6v1H8zM1 8h6v2H1zM1 10h1v2H1zM6 10h1v2H6zM1 12h6v1H1zM8 8h6v2H8zM8 10h1v2H8zM13 10h1v2h-1zM8 12h6v1H8z"/></svg>
+    </button>
+    <button id="search-btn" type="button" title="Search — not wired in this static demo">
+      <svg width="15" height="15" viewBox="0 0 15 15" shape-rendering="crispEdges" fill="currentColor"><path d="M4 1h4v1H4zM3 2h1v1H3zM8 2h1v1H8zM2 3h1v4H2zM9 3h1v4H9zM3 7h1v1H3zM8 7h1v1H8zM4 8h4v1H4zM8 8h1v1H8zM9 9h2v2H9zM10 10h2v2h-2zM11 11h2v2h-2z"/></svg>
+    </button>
+    <div id="clock"></div>
+  </div>
+</div>
+
+<div id="desktop">
+  <!-- Control Strip -->
+  <div id="cstrip">
+    <div class="cs-body">
+      <div class="cs-well cs-l" title="Control Strip — scroll"><svg width="8" height="10" viewBox="0 0 8 10" shape-rendering="crispEdges"><path fill="#555" d="M4 0h1v1H4zM3 1h2v1H3zM2 2h1v1H2zM4 2h4v1H4zM1 3h1v1H1zM7 3h1v1H7zM0 4h1v1H0zM7 4h1v1H7zM0 5h1v1H0zM7 5h1v1H7zM1 6h1v1H1zM7 6h1v1H7zM2 7h1v1H2zM4 7h4v1H4zM3 8h2v1H3zM4 9h1v1H4z"/><path fill="#ddd" d="M3 2h1v1H3zM2 3h5v1H2zM1 4h6v1H1zM1 5h6v1H1zM2 6h5v1H2zM3 7h1v1H3z"/></svg></div>
+      <div class="cs-mods">
+        <div class="cs-mod" id="cs-look" title="Appearance — Auto"><span class="f"><span class="b"><span class="cs-ico"><img id="look-ico" src="img/icons/look-auto.svg" alt="" width="16" height="16"></span><svg class="cs-tri" width="4" height="8" viewBox="0 0 4 8" shape-rendering="crispEdges"><path d="M0 0h1v8H0zM1 1h1v6H1zM2 2h1v4H2zM3 3h1v2H3z"/></svg></span></span></div>
+        <div class="cs-mod wide" id="cs-mon" title="System Monitor" style="width:96px"><span class="f"><span class="b"><span class="cs-ico"><img src="img/icons/monitor16.svg" alt="" width="16" height="16"></span><span class="cs-chart"><canvas></canvas></span><span class="cs-txt">42%</span><svg class="cs-tri" width="4" height="8" viewBox="0 0 4 8" shape-rendering="crispEdges"><path d="M0 0h1v8H0zM1 1h1v6H1zM2 2h1v4H2zM3 3h1v2H3z"/></svg></span></span></div>
+        <div class="cs-mod wide" id="cs-cf" title="Cloudflare Tunnel — connected (decorative in this demo)" style="width:64px"><span class="f"><span class="b"><span class="cs-ico"><img src="img/icons/cloud16.svg" alt="" width="16" height="16"></span><span class="cs-txt">OK</span><svg class="cs-tri" width="4" height="8" viewBox="0 0 4 8" shape-rendering="crispEdges"><path d="M0 0h1v8H0zM1 1h1v6H1zM2 2h1v4H2zM3 3h1v2H3z"/></svg></span></span></div>
+      </div>
+      <div class="cs-well cs-r" title="Control Strip — scroll"><svg width="8" height="10" viewBox="0 0 8 10" shape-rendering="crispEdges"><path fill="#555" d="M4 0h1v1H4zM3 1h2v1H3zM2 2h1v1H2zM4 2h4v1H4zM1 3h1v1H1zM7 3h1v1H7zM0 4h1v1H0zM7 4h1v1H7zM0 5h1v1H0zM7 5h1v1H7zM1 6h1v1H1zM7 6h1v1H7zM2 7h1v1H2zM4 7h4v1H4zM3 8h2v1H3zM4 9h1v1H4z"/><path fill="#ddd" d="M3 2h1v1H3zM2 3h5v1H2zM1 4h6v1H1zM1 5h6v1H1zM2 6h5v1H2zM3 7h1v1H3z"/></svg></div>
+    </div>
+    <svg id="cs-tab" width="18" height="24" viewBox="0 0 18 24" shape-rendering="crispEdges"><title>Control Strip — click to hide or show it</title><path d="M0 0h10v1H0zM0 1h2v1H0zM9 1h2v1H9zM0 2h2v1H0zM10 2h2v1H10zM0 3h2v1H0zM11 3h2v1H11zM0 4h2v1H0zM12 4h2v1H12zM0 5h2v1H0zM13 5h2v1H13zM0 6h2v1H0zM14 6h2v1H14zM0 7h2v1H0zM11 7h2v1H11zM15 7h2v1H15zM0 8h2v1H0zM11 8h1v1H11zM13 8h1v1H13zM16 8h2v1H16zM0 9h2v1H0zM11 9h1v1H11zM14 9h1v1H14zM17 9h1v1H17zM0 10h2v1H0zM11 10h1v1H11zM14 10h1v1H14zM17 10h1v1H17zM0 11h2v1H0zM11 11h1v1H11zM14 11h1v1H14zM17 11h1v1H17zM0 12h2v1H0zM11 12h1v1H11zM14 12h1v1H14zM17 12h1v1H17zM0 13h2v1H0zM11 13h1v1H11zM14 13h1v1H14zM17 13h1v1H17zM0 14h2v1H0zM11 14h1v1H11zM14 14h1v1H14zM17 14h1v1H17zM0 15h2v1H0zM11 15h1v1H11zM13 15h1v1H13zM16 15h2v1H16zM0 16h2v1H0zM11 16h2v1H11zM15 16h2v1H15zM0 17h2v1H0zM14 17h2v1H14zM0 18h2v1H0zM13 18h2v1H13zM0 19h2v1H0zM12 19h2v1H12zM0 20h2v1H0zM11 20h2v1H11zM0 21h2v1H0zM10 21h2v1H10zM0 22h2v1H0zM9 22h2v1H9zM0 23h10v1H0z"/><path class="f" d="M2 1h7v1H2zM2 2h1v1H2zM2 3h1v1H2zM4 3h7v1H4zM2 4h1v1H2zM5 4h7v1H5zM2 5h1v1H2zM4 5h1v1H4zM6 5h7v1H6zM2 6h1v1H2zM4 6h3v1H4zM8 6h6v1H8zM2 7h1v1H2zM4 7h4v1H4zM9 7h2v1H9zM13 7h2v1H13zM2 8h1v1H2zM5 8h6v1H5zM14 8h2v1H14zM2 9h1v1H2zM4 9h1v1H4zM6 9h5v1H6zM15 9h1v1H15zM2 10h1v1H2zM4 10h3v1H4zM8 10h3v1H8zM15 10h1v1H15zM2 11h1v1H2zM4 11h4v1H4zM9 11h2v1H9zM15 11h1v1H15zM2 12h1v1H2zM5 12h6v1H5zM15 12h1v1H15zM2 13h1v1H2zM4 13h1v1H4zM6 13h5v1H6zM15 13h1v1H15zM2 14h1v1H2zM4 14h3v1H4zM8 14h3v1H8zM15 14h1v1H15zM2 15h1v1H2zM4 15h4v1H4zM9 15h2v1H9zM14 15h2v1H14zM2 16h1v1H2zM5 16h6v1H5zM13 16h2v1H13zM2 17h1v1H2zM4 17h1v1H4zM6 17h8v1H6zM2 18h1v1H2zM4 18h9v1H4zM2 19h1v1H2zM4 19h8v1H4zM2 20h1v1H2zM4 20h7v1H4zM2 21h1v1H2z"/><path class="h" d="M3 2h7v1H3zM3 3h1v1H3zM3 4h2v1H3zM3 5h1v1H3zM3 6h1v1H3zM7 6h1v1H7zM3 7h1v1H3zM3 8h2v1H3zM12 8h1v1H12zM3 9h1v1H3zM12 9h2v1H12zM3 10h1v1H3zM7 10h1v1H7zM12 10h2v1H12zM3 11h1v1H3zM12 11h2v1H12zM3 12h2v1H3zM12 12h2v1H12zM3 13h1v1H3zM12 13h2v1H12zM3 14h1v1H3zM7 14h1v1H7zM12 14h2v1H12zM3 15h1v1H3zM12 15h1v1H12zM3 16h2v1H3zM3 17h1v1H3zM3 18h1v1H3zM3 19h1v1H3zM3 20h1v1H3z"/><path class="d" d="M5 5h1v1H5zM8 7h1v1H8zM5 9h1v1H5zM8 11h1v1H8zM5 13h1v1H5zM8 15h1v1H8zM5 17h1v1H5z"/><path class="s1" d="M16 9h1v1H16zM16 10h1v1H16zM16 11h1v1H16zM16 12h1v1H16zM16 13h1v1H16zM16 14h1v1H16zM3 21h7v1H3zM2 22h1v1H2z"/><path class="s2" d="M3 22h6v1H3z"/></svg>
+  </div>
+
+  <!-- desktop icons: main column wraps leftward, system icons stay pinned at the bottom -->
+  <div id="rail">
+    <div id="icons">
+      <div class="dicon" data-win="win-monitor" title="System Monitor — double-click to open"><img src="img/icons/activity.svg" alt="" width="32" height="32"><span class="lbl">System Monitor</span></div>
+      <div class="dicon" data-win="win-vms" title="Virtual Machines — double-click to open"><img src="img/icons/macos9.svg" alt="" width="32" height="32"><span class="lbl">Virtual Machines</span></div>
+      <div class="dicon" data-win="win-welcome" title="Welcome — double-click to open"><img src="img/icons/welcome.svg" alt="" width="32" height="32"><span class="lbl">Welcome</span></div>
+      <div class="dicon" title="Analytics (decorative in this demo)"><img src="img/icons/analytics.svg" alt="" width="32" height="32"><span class="lbl">Analytics</span></div>
+      <div class="dicon" title="Hub (decorative in this demo)"><img src="img/icons/hub.svg" alt="" width="32" height="32"><span class="lbl">Hub</span></div>
+      <div class="dicon" title="Dict (decorative in this demo)"><img src="img/icons/dict.svg" alt="" width="32" height="32"><span class="lbl">Dict</span></div>
+      <div class="dicon" title="Darkroom (decorative in this demo)"><img src="img/icons/darkroom.svg" alt="" width="32" height="32"><span class="lbl">Darkroom</span></div>
+    </div>
+    <div id="sys-icons">
+      <div class="dicon" id="trash-icon" title="Trash — nothing to empty"><img src="img/icons/trash.svg" alt="" width="32" height="32"><span class="lbl">Trash</span></div>
+    </div>
+  </div>
+
+  <!-- Virtual Machines -->
+  <div class="window" id="win-vms" style="left:36px; top:34px; width:660px;">
+    <div class="titlebar">
+      <button class="tbox close" type="button" aria-label="Close"></button>
+      <div class="stripe"></div>
+      <div class="title">Virtual Machines</div>
+      <div class="stripe"></div>
+      <button class="tbox zoom" type="button" aria-label="Zoom"></button>
+      <button class="tbox shade" type="button" aria-label="Collapse"></button>
+    </div>
+    <div class="win-frame paper">
+      <div class="win-body paper-table" style="max-height: 260px">
+        <table class="vmt" id="vm-table">
+          <thead><tr><th>Name</th><th>State</th><th>Specs</th><th>IP</th><th></th></tr></thead>
+          <tbody id="vm-rows">
+            <tr>
+              <td>demo</td>
+              <td><span class="st-dot"></span><span class="st-txt">running</span></td>
+              <td>2 cpu · 2048 MB · 20 GB</td>
+              <td>172.30.0.2</td>
+              <td class="acts"><button class="ghost sm" type="button" data-stop>Stop</button><button class="ghost sm danger" type="button" data-del>Delete</button></td>
+            </tr>
+            <tr>
+              <td>build</td>
+              <td><span class="st-dot"></span><span class="st-txt">running</span></td>
+              <td>4 cpu · 4096 MB · 40 GB</td>
+              <td>172.30.0.3</td>
+              <td class="acts"><button class="ghost sm" type="button" data-stop>Stop</button><button class="ghost sm danger" type="button" data-del>Delete</button></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="vm-foot">
+          <span class="muted" id="vm-count">2 items</span>
+          <span class="sp" style="flex:1"></span>
+          <button class="ghost sm" type="button" id="new-vm">New VM…</button>
+          <button class="ghost sm" type="button" id="refresh-vms">Refresh</button>
+        </div>
+      </div>
+      <div class="statusbar">
+        <span>double-click a VM to open it</span>
+        <span class="sp"></span>
+        <span class="mono">kvm · firecracker</span>
+      </div>
+      <svg class="grow-box" width="15" height="15" viewBox="0 0 15 15" shape-rendering="crispEdges"><rect width="15" height="15" fill="#ccc"/><path fill="#000" d="M0 0h15v1H0zM0 1h1v14H0z"/><path fill="#fff" d="M1 1h14v1H1zM1 2h1v13H1z"/><path fill="#fff" d="M9 4h2v1H9zM8 5h1v1H8zM7 6h1v1H7zM6 7h1v1H6zM5 8h1v1H5zM4 9h1v1H4zM11 6h2v1h-2zM10 7h1v1h-1zM9 8h1v1H9zM8 9h1v1H8zM7 10h1v1H7zM6 11h1v1H6zM13 8h2v1h-2zM12 9h1v1h-1zM11 10h1v1h-1zM10 11h1v1h-1zM9 12h1v1H9zM8 13h1v1H8z"/><path fill="#777" d="M10 5h1v1h-1zM9 6h1v1H9zM8 7h1v1H8zM7 8h1v1H7zM6 9h1v1H6zM5 10h1v1H5zM12 7h1v1h-1zM11 8h1v1h-1zM10 9h1v1h-1zM9 10h1v1H9zM8 11h1v1H8zM7 12h1v1H7zM14 9h1v1h-1zM13 10h1v1h-1zM12 11h1v1h-1zM11 12h1v1h-1zM10 13h1v1h-1zM9 14h1v1H9z"/><path fill="#aaa" d="M4 10h1v1H4zM6 12h1v1H6zM8 14h1v1H8z"/></svg>
+    </div>
+  </div>
+
+  <!-- System Monitor (mini) -->
+  <div class="window front" id="win-monitor" style="left:560px; top:286px; width:390px;">
+    <div class="titlebar">
+      <button class="tbox close" type="button" aria-label="Close"></button>
+      <div class="stripe"></div>
+      <div class="title">System Monitor</div>
+      <div class="stripe"></div>
+      <button class="tbox zoom" type="button" aria-label="Zoom"></button>
+      <button class="tbox shade" type="button" aria-label="Collapse"></button>
+    </div>
+    <div class="win-frame">
+      <div class="win-body">
+        <div class="mon-mini">
+          <div class="mh"><b>watchdog-os</b><span id="mini-updated">4 cores · updated now</span></div>
+          <div class="mfig"><span class="k">Processor</span><span class="lcd"><canvas class="meter" data-frac="0.42" aria-label="CPU 42%"></canvas></span><span class="v">42%</span></div>
+          <div class="mfig"><span class="k">Memory</span><span class="lcd"><canvas class="meter" data-frac="0.68" aria-label="Memory 68%"></canvas></span><span class="v">68%</span></div>
+          <div class="mfig"><span class="k">Disk</span><span class="lcd"><canvas class="meter" data-frac="0.54" aria-label="Disk 54%"></canvas></span><span class="v">54%</span></div>
+          <div class="lcd"><canvas id="mini-hist" class="chart" aria-label="CPU load over the last 60 seconds"></canvas></div>
+          <div class="muted" style="display:flex;justify-content:space-between"><span>60 s ago</span><span>now</span></div>
+        </div>
+      </div>
+      <div class="btnrow" style="padding-top: 0">
+        <button class="ghost default" type="button" id="open-monitor-page">Open Full Monitor…</button>
+      </div>
+      <div class="statusbar">
+        <span>Linux 6.8 · 4 cores</span>
+        <span class="sp"></span>
+        <span>live</span>
+      </div>
+      <svg class="grow-box" width="15" height="15" viewBox="0 0 15 15" shape-rendering="crispEdges"><rect width="15" height="15" fill="#ccc"/><path fill="#000" d="M0 0h15v1H0zM0 1h1v14H0z"/><path fill="#fff" d="M1 1h14v1H1zM1 2h1v13H1z"/><path fill="#fff" d="M9 4h2v1H9zM8 5h1v1H8zM7 6h1v1H7zM6 7h1v1H6zM5 8h1v1H5zM4 9h1v1H4zM11 6h2v1h-2zM10 7h1v1h-1zM9 8h1v1H9zM8 9h1v1H8zM7 10h1v1H7zM6 11h1v1H6zM13 8h2v1h-2zM12 9h1v1h-1zM11 10h1v1h-1zM10 11h1v1h-1zM9 12h1v1H9zM8 13h1v1H8z"/><path fill="#777" d="M10 5h1v1h-1zM9 6h1v1H9zM8 7h1v1H8zM7 8h1v1H7zM6 9h1v1H6zM5 10h1v1H5zM12 7h1v1h-1zM11 8h1v1h-1zM10 9h1v1h-1zM9 10h1v1H9zM8 11h1v1H8zM7 12h1v1H7zM14 9h1v1h-1zM13 10h1v1h-1zM12 11h1v1h-1zM11 12h1v1h-1zM10 13h1v1h-1zM9 14h1v1H9z"/><path fill="#aaa" d="M4 10h1v1H4zM6 12h1v1H6zM8 14h1v1H8z"/></svg>
+    </div>
+  </div>
+
+  <!-- Welcome -->
+  <div class="window" id="win-welcome" hidden style="left:300px; top:150px; width:490px;">
+    <div class="titlebar">
+      <button class="tbox close" type="button" aria-label="Close"></button>
+      <div class="stripe"></div>
+      <div class="title">Welcome</div>
+      <div class="stripe"></div>
+      <button class="tbox zoom" type="button" aria-label="Zoom"></button>
+      <button class="tbox shade" type="button" aria-label="Collapse"></button>
+    </div>
+    <div class="win-frame paper">
+      <div class="welcome-box">
+        <div class="wb-head">
+          <img src="img/icons/welcome.svg" alt="" width="32" height="32">
+          <h1>Welcome to the Platinum demo<small>Mac OS 9's desktop grammar, from the Platinum design guide's docs/platinum.md.</small></h1>
+        </div>
+        <p>Try the things the guide calls out by name:</p>
+        <ul>
+          <li><b>Windows:</b> drag a title bar, click another window to make it front (inactive stripes and boxes disappear), or use the close, zoom and collapse boxes.</li>
+          <li><b>Menus:</b> open <b>File → New VM…</b> to add a row, or <b>Help</b> to jump to the other demo pages.</li>
+          <li><b>Desktop:</b> double-click an icon to open its window; the Control Strip's Appearance module opens a Platinum menu with a check mark on the choice in force.</li>
+        </ul>
+      </div>
+      <div class="btnrow">
+        <button class="ghost left" type="button" id="welcome-monitor">System Monitor…</button>
+        <button class="ghost default" type="button" id="welcome-ok">OK</button>
+      </div>
+      <div class="statusbar">
+        <span>Platinum guide · docs/platinum.md</span>
+        <span class="sp"></span>
+        <span><a href="index.html">All demos</a></span>
+      </div>
+      <svg class="grow-box" width="15" height="15" viewBox="0 0 15 15" shape-rendering="crispEdges"><rect width="15" height="15" fill="#ccc"/><path fill="#000" d="M0 0h15v1H0zM0 1h1v14H0z"/><path fill="#fff" d="M1 1h14v1H1zM1 2h1v13H1z"/><path fill="#fff" d="M9 4h2v1H9zM8 5h1v1H8zM7 6h1v1H7zM6 7h1v1H6zM5 8h1v1H5zM4 9h1v1H4zM11 6h2v1h-2zM10 7h1v1h-1zM9 8h1v1H9zM8 9h1v1H8zM7 10h1v1H7zM6 11h1v1H6zM13 8h2v1h-2zM12 9h1v1h-1zM11 10h1v1h-1zM10 11h1v1h-1zM9 12h1v1H9zM8 13h1v1H8z"/><path fill="#777" d="M10 5h1v1h-1zM9 6h1v1H9zM8 7h1v1H8zM7 8h1v1H7zM6 9h1v1H6zM5 10h1v1H5zM12 7h1v1h-1zM11 8h1v1h-1zM10 9h1v1h-1zM9 10h1v1H9zM8 11h1v1H8zM7 12h1v1H7zM14 9h1v1h-1zM13 10h1v1h-1zM12 11h1v1h-1zM11 12h1v1h-1zM10 13h1v1h-1zM9 14h1v1H9z"/><path fill="#aaa" d="M4 10h1v1H4zM6 12h1v1H6zM8 14h1v1H8z"/></svg>
+    </div>
+  </div>
+</div>
+
+<script src="platinum/menu.js"></script>
+<script src="js/desk.js"></script>
+</body>
+</html>

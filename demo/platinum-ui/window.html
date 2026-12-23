@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Window Layout — Platinum UI</title>
+<link rel="stylesheet" href="platinum/tokens.css">
+<link rel="stylesheet" href="platinum/scrollbar.css">
+<link rel="stylesheet" href="platinum/controls.css">
+<link rel="stylesheet" href="platinum/checkbox.css">
+<link rel="stylesheet" href="platinum/popup.css">
+<link rel="stylesheet" href="css/demo.css">
+<link rel="stylesheet" href="css/desk.css">
+<link rel="stylesheet" href="css/window.css">
+</head>
+<body class="wl-page">
+
+<!-- One app window, four regions around its canvas: a library sidebar on the
+     left, a toolbar across the top, an extension bar on the right, and a 15px
+     status line at the foot. The dividers drag; double-click resets a width. -->
+<div class="window app-window wl-window front" id="win-wl">
+  <div class="titlebar">
+    <button class="tbox close" type="button" aria-label="Close" title="Close — back to the demo index"></button>
+    <div class="stripe"></div>
+    <div class="title">Field Notes — Window Layout</div>
+    <div class="stripe"></div>
+    <button class="tbox zoom" type="button" aria-label="Zoom" title="Zoom"></button>
+    <button class="tbox shade" type="button" aria-label="Collapse" title="Collapse"></button>
+  </div>
+  <div class="win-frame app-frame">
+
+    <!-- Top toolbar: labelled action, view segments, pop-up, search, panel toggles -->
+    <div class="wl-toolbar" role="toolbar" aria-label="Notes toolbar">
+      <button class="ghost wl-tb-labeled" type="button" id="wl-new" title="New Note" aria-label="New Note">
+        <svg width="12" height="12" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M5 1h2v4h4v2H7v4H5V7H1V5h4z"/></svg>
+        <span class="wl-tb-label">New Note</span>
+      </button>
+      <span class="wl-sep" aria-hidden="true"></span>
+      <div class="seg" id="wl-view-seg" role="group" aria-label="View as">
+        <button class="ghost on" type="button" data-view="list" aria-pressed="true">List</button>
+        <button class="ghost" type="button" data-view="cards" aria-pressed="false">Cards</button>
+      </div>
+      <span class="wl-sep" aria-hidden="true"></span>
+      <span class="popup wl-sort">
+        <select id="wl-sort" aria-label="Sort notes">
+          <option value="newest">Newest First</option>
+          <option value="oldest">Oldest First</option>
+          <option value="title">Title A–Z</option>
+        </select>
+        <span class="well"><i><b></b></i></span>
+      </span>
+      <span class="wl-tb-sp" aria-hidden="true"></span>
+      <span class="wl-search">
+        <svg class="wl-search-ico" width="12" height="12" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M4 1h4v1H4zM3 2h1v4H3zM8 2h1v4H8zM4 6h4v1H4zM7 7h2v1H7zM8 8h2v1H8zM9 9h2v1H9zM10 10h1v1h-1z"/></svg>
+        <input type="text" id="wl-search" placeholder="Search notes" aria-label="Search notes" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button class="wl-search-clear" type="button" id="wl-search-clear" aria-label="Clear search" title="Clear search" hidden><svg width="12" height="12" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M2 2h2v1H2zM8 2h2v1H8zM3 3h2v1H3zM7 3h2v1H7zM4 4h2v1H4zM6 4h2v1H6zM5 5h2v2H5zM4 7h2v1H4zM6 7h2v1H6zM3 8h2v1H3zM7 8h2v1H7zM2 9h2v1H2zM8 9h2v1H8z"/></svg></button>
+      </span>
+      <span class="wl-sep" aria-hidden="true"></span>
+      <button class="wl-tool-btn" type="button" id="wl-toggle-side" aria-pressed="true" aria-label="Hide Sidebar" title="Hide Sidebar">
+        <svg width="12" height="12" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M1 1h10v1H1zM1 2h1v8H1zM10 2h1v8h-1zM1 10h10v1H1zM2 2h3v8H2z"/></svg>
+      </button>
+      <button class="wl-tool-btn" type="button" id="wl-toggle-insp" aria-pressed="true" aria-label="Hide Inspector" title="Hide Inspector">
+        <svg width="12" height="12" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M1 1h10v1H1zM1 2h1v8H1zM10 2h1v8h-1zM1 10h10v1H1zM7 2h3v8H7z"/></svg>
+      </button>
+      <label class="check wl-night"><input type="checkbox" id="wl-night"> Night</label>
+    </div>
+
+    <div class="wl-body" id="wl-body">
+      <!-- Left sidebar: grouped library filters, 22px rows, counts at the right -->
+      <aside class="wl-side" id="wl-side" aria-label="Library sidebar">
+        <div class="wl-panel-head">
+          <span class="wl-panel-title">Library</span>
+          <span class="wl-panel-meta" id="wl-side-total">10 notes</span>
+          <button class="wl-panel-close" type="button" id="wl-side-close" aria-label="Hide Sidebar" title="Hide Sidebar">
+            <svg width="12" height="12" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M2 2h2v1H2zM8 2h2v1H8zM3 3h2v1H3zM7 3h2v1H7zM4 4h2v1H4zM6 4h2v1H6zM5 5h2v2H5zM4 7h2v1H4zM6 7h2v1H6zM3 8h2v1H3zM7 8h2v1H7zM2 9h2v1H2zM8 9h2v1H8z"/></svg>
+          </button>
+        </div>
+        <div class="wl-side-scroll" id="wl-side-list"></div>
+        <div class="wl-grip" data-resize="side" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-valuemin="140" aria-valuemax="280" aria-valuenow="184" tabindex="0" title="Drag to resize sidebar · double-click to reset"></div>
+      </aside>
+
+      <!-- Canvas: list or cards on grey paper -->
+      <main class="wl-main" id="wl-main">
+        <div class="wl-main-head">
+          <h2 class="wl-main-title" id="wl-main-title">All Notes</h2>
+          <span class="wl-main-count" id="wl-main-count">10 notes</span>
+          <span class="wl-main-hint" id="wl-main-hint">Newest first</span>
+        </div>
+        <div class="wl-main-body" id="wl-main-body">
+          <div class="wl-list" id="wl-list" role="listbox" aria-label="Notes"></div>
+          <div class="wl-cards" id="wl-cards" role="listbox" aria-label="Notes" hidden></div>
+          <div class="wl-empty" id="wl-empty" hidden>
+            <svg width="32" height="32" viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8 4h12l4 4v21H8zM9 5h10v4h4v19H9z"/><path fill="currentColor" d="M11 11h10v1H11zM11 15h10v1H11zM11 19h10v1H11zM11 23h6v1h-6z"/></svg>
+            <b id="wl-empty-title">No Notes Found</b>
+            <span id="wl-empty-text">Try another word or clear the search field.</span>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right extension bar: selected note's fields and details -->
+      <aside class="wl-insp" id="wl-insp" aria-label="Inspector extension bar">
+        <div class="wl-panel-head">
+          <span class="wl-panel-title">Inspector</span>
+          <button class="wl-panel-close" type="button" id="wl-insp-close" aria-label="Hide Inspector" title="Hide Inspector">
+            <svg width="12" height="12" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M2 2h2v1H2zM8 2h2v1H8zM3 3h2v1H3zM7 3h2v1H7zM4 4h2v1H4zM6 4h2v1H6zM5 5h2v2H5zM4 7h2v1H4zM6 7h2v1H6zM3 8h2v1H3zM7 8h2v1H7zM2 9h2v1H2zM8 9h2v1H8z"/></svg>
+          </button>
+        </div>
+        <div class="wl-insp-scroll" id="wl-insp-scroll" tabindex="-1">
+          <div class="wl-insp-empty" id="wl-insp-empty" hidden>
+            <svg width="32" height="32" viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8 4h12l4 4v21H8zM9 5h10v4h4v19H9z"/><path fill="currentColor" d="M11 11h10v1H11zM11 15h10v1H11zM11 19h10v1H11zM11 23h6v1h-6z"/></svg>
+            <b>No Note Selected</b>
+            <span>Select a note to inspect its properties.</span>
+          </div>
+          <div class="wl-insp-body" id="wl-insp-body">
+            <div class="wl-insp-note">
+              <span class="wl-note-tile" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" fill-rule="evenodd" d="M3 1h8l2 2v12H3zM4 2h6l2 2v10H4z"/><path fill="currentColor" d="M5 6h6v1H5zM5 8h6v1H5zM5 10h6v1H5zM5 12h4v1H5z"/></svg></span>
+              <span class="wl-insp-id"><b id="wl-insp-name">Untitled Note</b><span id="wl-insp-sub">Field Journal · Dec 18</span></span>
+            </div>
+
+            <section class="wl-insp-sec" aria-labelledby="wl-sec-note">
+              <h3 class="wl-sec-title" id="wl-sec-note">Note</h3>
+              <label class="wl-field"><span>Title</span><input type="text" id="wl-insp-title" value="" autocomplete="off" spellcheck="false"></label>
+              <label class="wl-field"><span>Notebook</span>
+                <span class="popup wl-popup-full">
+                  <select id="wl-insp-notebook" aria-label="Notebook">
+                    <option value="Field Journal">Field Journal</option>
+                    <option value="Sketches">Sketches</option>
+                    <option value="Reading">Reading</option>
+                    <option value="Archive">Archive</option>
+                  </select>
+                  <span class="well"><i><b></b></i></span>
+                </span>
+              </label>
+              <label class="wl-field"><span>Tag</span>
+                <span class="popup wl-popup-full">
+                  <select id="wl-insp-tag" aria-label="Tag">
+                    <option value="Field">Field</option>
+                    <option value="Idea">Idea</option>
+                    <option value="Task">Task</option>
+                    <option value="Ref">Ref</option>
+                  </select>
+                  <span class="well"><i><b></b></i></span>
+                </span>
+              </label>
+            </section>
+
+            <section class="wl-insp-sec" aria-labelledby="wl-sec-options">
+              <h3 class="wl-sec-title" id="wl-sec-options">Options</h3>
+              <div class="wl-checks"><label class="check"><input type="checkbox" id="wl-insp-star"> Starred</label></div>
+            </section>
+
+            <section class="wl-insp-sec" aria-labelledby="wl-sec-details">
+              <h3 class="wl-sec-title" id="wl-sec-details">Details</h3>
+              <div class="wl-kv">
+                <div class="wl-kv-row"><span class="k">Created</span><span class="v" id="wl-insp-created">—</span></div>
+                <div class="wl-kv-row"><span class="k">Modified</span><span class="v" id="wl-insp-modified">—</span></div>
+                <div class="wl-kv-row"><span class="k">Words</span><span class="v" id="wl-insp-words">—</span></div>
+                <div class="wl-kv-row"><span class="k">Note ID</span><span class="v" id="wl-insp-note-id">—</span></div>
+              </div>
+            </section>
+          </div>
+        </div>
+        <div class="wl-grip" data-resize="insp" role="separator" aria-orientation="vertical" aria-label="Resize inspector" aria-valuemin="190" aria-valuemax="320" aria-valuenow="224" tabindex="0" title="Drag to resize inspector · double-click to reset"></div>
+      </aside>
+    </div>
+
+    <!-- Bottom status bar: 1px black rule, 14px #ddd face, 11px words, right side yields to the grow box -->
+    <div class="statusbar wl-statusbar">
+      <i class="wl-status-dot" aria-hidden="true"></i>
+      <span class="wl-status-msg" id="wl-status-msg" aria-live="polite">Ready</span>
+      <span class="wl-status-sp" aria-hidden="true"></span>
+      <span class="wl-status-stat wl-status-sel" id="wl-status-sel">No selection</span>
+      <span class="wl-status-stat wl-status-count" id="wl-status-count">10 notes</span>
+      <span class="wl-status-link"><a href="index.html">← All demos</a></span>
+    </div>
+
+    <svg class="grow-box" width="15" height="15" viewBox="0 0 15 15" shape-rendering="crispEdges" aria-hidden="true"><rect width="15" height="15" fill="#ccc"/><path fill="#000" d="M0 0h15v1H0zM0 1h1v14H0z"/><path fill="#fff" d="M1 1h14v1H1zM1 2h1v13H1z"/><path fill="#fff" d="M9 4h2v1H9zM8 5h1v1H8zM7 6h1v1H7zM6 7h1v1H6zM5 8h1v1H5zM4 9h1v1H4zM11 6h2v1h-2zM10 7h1v1h-1zM9 8h1v1H9zM8 9h1v1H8zM7 10h1v1H7zM6 11h1v1H6zM13 8h2v1h-2zM12 9h1v1h-1zM11 10h1v1h-1zM10 11h1v1h-1zM9 12h1v1H9zM8 13h1v1H8z"/><path fill="#777" d="M10 5h1v1h-1zM9 6h1v1H9zM8 7h1v1H8zM7 8h1v1H7zM6 9h1v1H6zM5 10h1v1H5zM12 7h1v1h-1zM11 8h1v1h-1zM10 9h1v1h-1zM9 10h1v1H9zM8 11h1v1H8zM7 12h1v1H7zM14 9h1v1h-1zM13 10h1v1h-1zM12 11h1v1h-1zM11 12h1v1h-1zM10 13h1v1h-1zM9 14h1v1H9z"/><path fill="#aaa" d="M4 10h1v1H4zM6 12h1v1H6zM8 14h1v1H8z"/></svg>
+  </div>
+</div>
+
+<script src="js/window.js"></script>
+</body>
+</html>

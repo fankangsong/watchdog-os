@@ -18,7 +18,7 @@
   --pcm-border: var(--color-window-border);
   --pcm-small: var(--ui-font-size);
   --pcm-tiny: var(--ui-font-size);
-  --pcm-mono: var(--mono-font);
+  --pcm-mono: var(--pt-mono-font);
   /* 主题层字面量：仅此处出现色值，规则里一律引用变量 */
   --pcm-record: #d92b2b;
   --pcm-overlay: rgba(0, 0, 0, 0.68);

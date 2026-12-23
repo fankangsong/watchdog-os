@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terminal — Platinum UI</title>
+<link rel="stylesheet" href="platinum/tokens.css">
+<link rel="stylesheet" href="platinum/scrollbar.css">
+<link rel="stylesheet" href="platinum/controls.css">
+<link rel="stylesheet" href="platinum/checkbox.css">
+<link rel="stylesheet" href="platinum/menu.css">
+<link rel="stylesheet" href="css/desk.css">
+<link rel="stylesheet" href="css/demo.css">
+<link rel="stylesheet" href="css/terminal.css">
+</head>
+<body class="terminal-page">
+
+<div class="window app-window front" id="win-term">
+  <div class="titlebar">
+    <button class="tbox close" type="button" aria-label="Close" title="Close — back to the demo index"></button>
+    <div class="stripe"></div>
+    <div class="title" id="term-title">Terminal 2 — ✳ Fix the build</div>
+    <div class="stripe"></div>
+    <button class="tbox zoom" type="button" aria-label="Zoom" title="Zoom"></button>
+    <button class="tbox shade" type="button" aria-label="Collapse" title="Collapse"></button>
+  </div>
+
+  <div class="win-frame app-frame">
+    <div class="app-bar">
+      <span class="app-node">zsh · tmux 3.5a · spark.local</span>
+      <span class="sp"></span>
+
+      <div class="bar-wrap search-wrap">
+        <button class="ghost" type="button" id="btn-search" aria-haspopup="dialog" aria-expanded="false" aria-controls="search-pop">Search</button>
+        <div class="pop-panel search-pop" id="search-pop" role="dialog" aria-label="Find in screen" hidden>
+          <div class="search-bar">
+            <input type="text" id="search-input" placeholder="Find in screen…" aria-label="Find in screen" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <button class="ghost" type="button" id="search-find">Find</button>
+            <button class="ghost nav" type="button" id="search-prev" aria-label="Previous match" title="Previous match"><svg width="9" height="6" viewBox="0 0 9 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M4 0h1v1H4zM3 1h3v1H3zM2 2h5v1H2zM1 3h7v1H1zM0 4h9v1H0z"/></svg></button>
+            <button class="ghost nav" type="button" id="search-next" aria-label="Next match" title="Next match"><svg width="9" height="6" viewBox="0 0 9 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M0 1h9v1H0zM1 2h7v1H1zM2 3h5v1H2zM3 4h3v1H3zM4 5h1v1H4z"/></svg></button>
+          </div>
+          <div class="search-meta" id="search-count" aria-live="polite">Type to find text on the screen.</div>
+        </div>
+      </div>
+
+      <button class="ghost demo-btn" type="button" id="btn-demo" aria-haspopup="menu" aria-expanded="false">Demo<i class="pop-tri" aria-hidden="true"></i></button>
+
+      <button class="ghost demo-btn" type="button" id="btn-settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-window">Settings<i class="pop-tri" aria-hidden="true"></i></button>
+
+      <label class="check night-check"><input type="checkbox" id="night-toggle"> Night</label>
+    </div>
+
+    <div class="agent-main" id="agent-main">
+      <!-- A session column beside the terminal, as the agent windows draw it. -->
+      <div class="sess-col" id="sess-col">
+        <div class="sess-strip" id="sess-strip" role="tablist" aria-label="Sessions"></div>
+        <div class="sess-list listbox" id="sess-list" tabindex="0" role="listbox" aria-label="Terminal sessions">
+          <div class="sess-row sel" role="option" aria-selected="true" data-title="✳ Fix the build">
+            <span class="mark wait" aria-hidden="true"></span><span class="sess-title">✳ Fix the build</span><span class="sess-meta">10:42</span>
+          </div>
+          <div class="sess-row" role="option" aria-selected="false" data-title="review-platinum.md">
+            <span class="mark live" aria-hidden="true"></span><span class="sess-title">review-platinum.md</span><span class="sess-meta">10:18</span>
+          </div>
+          <div class="sess-row" role="option" aria-selected="false" data-title="deploy staging">
+            <span class="mark subs" aria-hidden="true"></span><span class="sess-title">deploy staging</span><span class="sess-meta">09:57<span class="sess-subs">3</span></span>
+          </div>
+          <div class="sess-row" role="option" aria-selected="false" data-title="inspect watchdog">
+            <span class="mark" aria-hidden="true"></span><span class="sess-title">inspect watchdog</span><span class="sess-meta">Tue</span>
+          </div>
+        </div>
+        <div class="sess-actions">
+          <button class="ghost" type="button" id="btn-new">New</button>
+        </div>
+        <div class="sess-grip" id="sess-grip" title="Drag to resize the session column" aria-hidden="true"></div>
+      </div>
+
+      <div class="term-side">
+        <!-- The screen is a picture: xterm's #000 ground keeps the day at night. -->
+        <div class="term-screen" id="term-screen" role="log" aria-label="Terminal screen" aria-live="polite">
+          <div class="term-scroll" id="term-scroll">
+            <div class="term-lines" id="term-lines">
+              <div class="tline dim">Last login: Fri Dec 18 09:41:03 on ttys002</div>
+              <div class="tline"><span class="p">fanka@spark</span><span class="c">:</span><span class="d">~/watchdog-os</span><span class="c">$ </span><span class="cmd">git status -sb</span></div>
+              <div class="tline dim">## upgrade/classicy-4.7...origin/upgrade/classicy-4.7</div>
+              <div class="tline"><span class="p">fanka@spark</span><span class="c">:</span><span class="d">~/watchdog-os</span><span class="c">$ </span><span class="cmd">ls docs/platinum-ui</span></div>
+              <div class="tline"><span class="b">README.md</span>  <span class="b">platinum.md</span></div>
+              <div class="tline"><span class="p">fanka@spark</span><span class="c">:</span><span class="d">~/watchdog-os</span><span class="c">$ </span><span class="cmd">tmux attach -t build</span></div>
+              <div class="tline dim">[exited] — session lives on in tmux; drag the screen to send wheel notches</div>
+            </div>
+            <div class="tline tinput"><span class="p">fanka@spark</span><span class="c">:</span><span class="d">~/watchdog-os</span><span class="c">$ </span><input id="term-cmd" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Terminal command" aria-describedby="term-hint"></div>
+          </div>
+          <div class="drop-ring" id="drop-ring" aria-hidden="true"></div>
+        </div>
+
+        <!-- A phone's keys, pressed without taking the keyboard or the caret. -->
+        <div class="keyrow" id="keyrow" role="toolbar" aria-label="Terminal keys">
+          <button class="ghost" type="button" data-key="Escape">Esc</button>
+          <button class="ghost" type="button" data-key="Tab">Tab</button>
+          <button class="ghost" type="button" data-key="ShiftTab"><svg class="shift" width="7" height="8" viewBox="0 0 7 8" aria-hidden="true"><path d="M3 0h1v5H3zM1 3h5v1H1z" fill="currentColor"/><path d="M1 5h1v1H1zM2 6h1v1H2zM3 7h1v1H3zM4 6h1v1H4zM5 5h1v1H5z" fill="none" stroke="currentColor"/></svg>Tab</button>
+          <button class="ghost" type="button" data-key="ArrowLeft" aria-label="Left arrow"><svg width="9" height="12" viewBox="0 0 9 12" aria-hidden="true"><path d="M4 1h1v10H4zM3 2h1v8H3zM2 3h1v6H2zM1 4h1v4H1zM0 5h1v2H0z" fill="currentColor"/></svg></button>
+          <button class="ghost" type="button" data-key="ArrowUp" aria-label="Up arrow"><svg width="12" height="9" viewBox="0 0 12 9" aria-hidden="true"><path d="M1 4h10v1H1zM2 3h8v1H2zM3 2h6v1H3zM4 1h4v1H4zM5 0h2v1H5z" fill="currentColor"/></svg></button>
+          <button class="ghost" type="button" data-key="ArrowDown" aria-label="Down arrow"><svg width="12" height="9" viewBox="0 0 12 9" aria-hidden="true"><path d="M1 4h10v1H1zM2 5h8v1H2zM3 6h6v1H3zM4 7h4v1H4zM5 8h2v1H5z" fill="currentColor"/></svg></button>
+          <button class="ghost" type="button" data-key="ArrowRight" aria-label="Right arrow"><svg width="9" height="12" viewBox="0 0 9 12" aria-hidden="true"><path d="M4 1h1v10H4zM5 2h1v8H5zM6 3h1v6H6zM7 4h1v4H7zM8 5h1v2H8z" fill="currentColor"/></svg></button>
+        </div>
+
+        <!-- Paths that landed while the link was down: its own row under the screen. -->
+        <div class="held" id="held-row" hidden>
+          <span class="held-path">/Users/fanka/Documents/platinum-notes.txt</span>
+          <span class="held-btns">
+            <button class="ghost" type="button" id="held-insert" disabled>Insert</button>
+            <button class="ghost" type="button" id="held-view">View</button>
+            <button class="ghost" type="button" id="held-discard">Discard</button>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="statusbar">
+      <span class="conn"><i class="dot" aria-hidden="true"></i><span class="word">connected</span></span>
+      <span class="sp"></span>
+      <span class="linecount" id="term-linecount" aria-live="polite">7 lines</span>
+      <span class="figclip"><span class="figures" id="term-figures">80×24 · tmux 3.5a · utf-8</span></span>
+      <span><a href="index.html">← All demos</a></span>
+    </div>
+    <svg class="grow-box" id="grow-box" width="15" height="15" viewBox="0 0 15 15" shape-rendering="crispEdges" role="slider" tabindex="0" aria-label="Resize window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><rect width="15" height="15" fill="#ccc"/><path fill="#000" d="M0 0h15v1H0zM0 1h1v14H0z"/><path fill="#fff" d="M1 1h14v1H1zM1 2h1v13H1z"/><path fill="#fff" d="M9 4h2v1H9zM8 5h1v1H8zM7 6h1v1H7zM6 7h1v1H6zM5 8h1v1H5zM4 9h1v1H4zM11 6h2v1h-2zM10 7h1v1h-1zM9 8h1v1H9zM8 9h1v1H8zM7 10h1v1H7zM6 11h1v1H6zM13 8h2v1h-2zM12 9h1v1h-1zM11 10h1v1h-1zM10 11h1v1h-1zM9 12h1v1H9zM8 13h1v1H8z"/><path fill="#777" d="M10 5h1v1h-1zM9 6h1v1H9zM8 7h1v1H8zM7 8h1v1H7zM6 9h1v1H6zM5 10h1v1H5zM12 7h1v1h-1zM11 8h1v1h-1zM10 9h1v1h-1zM9 10h1v1H9zM8 11h1v1H8zM7 12h1v1H7zM14 9h1v1h-1zM13 10h1v1h-1zM12 11h1v1h-1zM11 12h1v1h-1zM10 13h1v1h-1zM9 14h1v1H9z"/><path fill="#aaa" d="M4 10h1v1H4zM6 12h1v1H6zM8 14h1v1H8z"/></svg>
+  </div>
+</div>
+
+<div class="window settings-window front" id="settings-window" role="dialog" aria-labelledby="settings-title" hidden>
+  <div class="titlebar">
+    <button class="tbox close" type="button" aria-label="Close settings" title="Close"></button>
+    <div class="stripe"></div>
+    <div class="title" id="settings-title">Terminal Settings</div>
+    <div class="stripe"></div>
+  </div>
+  <div class="win-frame">
+    <div class="set-body">
+      <div class="set-row">
+        <span class="set-name">Font size</span>
+        <span class="stepper" role="group" aria-label="Font size">
+          <button class="ghost" type="button" id="set-size-down" aria-label="Smaller text">−</button>
+          <span class="step-val" id="set-size-num">12 px</span>
+          <button class="ghost" type="button" id="set-size-up" aria-label="Larger text">+</button>
+        </span>
+      </div>
+      <div class="set-row">
+        <label class="set-name" for="set-font">Font</label>
+        <select class="set-select" id="set-font">
+          <option value="meslo">Meslo (default)</option>
+          <option value="monaco">Monaco</option>
+          <option value="menlo">Menlo</option>
+          <option value="consolas">Consolas</option>
+          <option value="courier">Courier New</option>
+        </select>
+      </div>
+      <div class="set-row">
+        <span class="set-name">Copy on select</span>
+        <label class="check"><input type="checkbox" id="set-copy"> Copy selected text</label>
+      </div>
+      <div class="set-row">
+        <span class="set-name">Cursor colour</span>
+        <span class="set-cursor" id="set-cursor" role="group" aria-label="Cursor colour">
+          <button class="ghost sw-white on" type="button" data-color="#ffffff" aria-label="White cursor" aria-pressed="true" title="White"></button>
+          <button class="ghost sw-green" type="button" data-color="#33cc66" aria-label="Green cursor" aria-pressed="false" title="Green"></button>
+          <button class="ghost sw-amber" type="button" data-color="#ffcc33" aria-label="Amber cursor" aria-pressed="false" title="Amber"></button>
+          <button class="ghost sw-cyan" type="button" data-color="#66ccff" aria-label="Cyan cursor" aria-pressed="false" title="Cyan"></button>
+        </span>
+      </div>
+      <div class="set-row">
+        <span class="set-name">Scroll bar</span>
+        <label class="check"><input type="checkbox" id="set-scrollbar"> Show bar on the screen</label>
+      </div>
+      <div class="set-row">
+        <span class="set-name">Motion</span>
+        <label class="check"><input type="checkbox" id="set-motion"> Reduce animation</label>
+      </div>
+    </div>
+    <div class="set-foot">
+      <button class="ghost" type="button" id="set-reset">Reset</button>
+      <button class="ghost default" type="button" id="set-done">Done</button>
+    </div>
+  </div>
+</div>
+
+<div class="dropdown" id="menu-demo" role="menu" hidden></div>
+<p class="term-hint" id="term-hint">Type <code>help</code> in the screen, or use the Demo menu to reach the states a static page cannot get into by itself.</p>
+
+<script src="platinum/menu.js"></script>
+<script src="js/terminal.js"></script>
+</body>
+</html>

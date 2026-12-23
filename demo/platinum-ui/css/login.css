@@ -1,0 +1,53 @@
+/* The login window demo. Link order: tokens.css -> chrome.css -> scrollbar.css
+   -> controls.css -> checkbox.css -> demo.css -> login.css. The window, fields,
+   checkbox and buttons all come from the shared Platinum blocks; this sheet
+   adds only the login page's own layout (docs/platinum.md, "Apps": an app
+   links the shared blocks and says only what is its own). */
+
+body.login-page {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 100vh;
+  padding-top: 0;
+  padding-bottom: 40px;
+  background: #ccf url("../img/mac-os-default.png") repeat;
+  user-select: none; -webkit-user-select: none;
+}
+
+.window.login { width: 400px; max-width: 100%; margin: clamp(24px, 11vh, 110px) 0 0; }
+.window.login .frame { background: var(--g300); }
+.window.login .body { padding: 12px; }
+
+/* head */
+.login-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.login-head img { display: block; width: 32px; height: 32px; image-rendering: pixelated; }
+.login-head h1 { margin: 0; font-size: 12px; line-height: 16px; font-weight: bold; }
+.login-head h1 small { display: block; font-size: 11px; font-weight: normal; color: #555; }
+.login-head h1 small .lamp { display: inline-block; width: 6px; height: 6px; margin-right: 4px;
+  vertical-align: 1px; border-radius: 50%; background: var(--green);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
+.login-head h1 small .state { font-weight: bold; color: #0f6b20; }
+
+/* the field group, below an etched separator */
+.login-form { border-top: 1px solid var(--g600); box-shadow: inset 0 1px 0 #fff; padding-top: 16px; }
+.login-form .fields { display: flex; flex-direction: column; gap: 12px; }
+.login-form .field { width: 100%; }
+.login-form input[type=text], .login-form input[type=password] { width: 100%; }
+.login-form input[aria-invalid="true"] { outline: 2px solid #7a1010; outline-offset: 0; }
+
+.login-form .remember { margin-top: 16px; }
+
+/* a status line that keeps its height for hint, error and success */
+.login-status { margin-top: 12px; min-height: 16px; line-height: 16px; font-size: 11px; color: #555; }
+.login-status.err { color: #7a1010; }
+.login-status.ok { color: #0f6b20; }
+
+/* HIG button set: 58px each, 12px apart, lower right, default rightmost */
+.login-btns { display: flex; justify-content: flex-end; gap: 12px; margin-top: 12px;
+  padding-top: 12px; border-top: 1px solid var(--g600); box-shadow: inset 0 1px 0 #fff; }
+.login-btns button { min-width: 58px; padding-left: 8px; padding-right: 8px; }
+
+@media (max-width: 480px) {
+  .window.login { margin-top: 16px; }
+}

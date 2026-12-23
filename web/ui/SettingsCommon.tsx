@@ -4,7 +4,7 @@ import './SettingsCommon.css';
 
 /** 应用 Settings 窗口共用的多行输入、提示行、错误行与重启提示。 */
 
-const MONO_VAR = { '--pt-settings-mono': withCjkFallback('var(--mono-font)') } as CSSProperties;
+const MONO_VAR = { '--pt-settings-mono': withCjkFallback('var(--pt-mono-font)') } as CSSProperties;
 
 export function splitListInput(text: string): string[] {
   return text

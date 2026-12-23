@@ -2,7 +2,7 @@ import scheduleIcon from '../../assets/icons/schedule.svg?no-inline';
 import { withCjkFallback } from '../../utils/fontStacks';
 
 /** 等宽字体栈：主窗口与表单对话框共用（优先系统等宽，主题 --mono-font 兜底，并补中文回落） */
-export const MONO_FONT_STACK = withCjkFallback('Consolas, var(--mono-font)');
+export const MONO_FONT_STACK = withCjkFallback('Consolas, var(--pt-mono-font)');
 
 /** 应用 id / 名称 / 图标：入口、窗口与 About 菜单共用 */
 export const APP_ID = 'schedule';
