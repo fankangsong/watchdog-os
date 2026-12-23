@@ -8,7 +8,13 @@ import { JPEG_ICON, type ConvResult } from '../lib';
 
 type CopyState = 'idle' | 'copied' | 'failed';
 
-export function ConverterResult({ result }: { result: ConvResult }) {
+interface ConverterResultProps {
+  result: ConvResult;
+  /** 回路闭环：结果态直接发起下一张（打开文件选择器） */
+  onChooseAnother: () => void;
+}
+
+export function ConverterResult({ result, onChooseAnother }: ConverterResultProps) {
   const [copyState, setCopyState] = useState<CopyState>('idle');
   const timerRef = useRef<number | null>(null);
 
@@ -85,7 +91,12 @@ export function ConverterResult({ result }: { result: ConvResult }) {
         >
           {feedback}
         </span>
-        <ClassicyButton onClickFunc={handleDownload}>Download</ClassicyButton>
+        <span className="pt-conv-result-foot-actions">
+          <ClassicyButton isDefault onClickFunc={onChooseAnother}>
+            Choose Another…
+          </ClassicyButton>
+          <ClassicyButton onClickFunc={handleDownload}>Download</ClassicyButton>
+        </span>
       </div>
     </div>
   );

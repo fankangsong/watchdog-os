@@ -50,6 +50,8 @@ export function FsPickerDialog<T extends FilePickerEntry = FsPickerEntry>({
   icon,
   initialPath,
   accept,
+  pickDirectories,
+  extraAction,
   load,
   meta,
   iconFor,
@@ -67,6 +69,10 @@ export function FsPickerDialog<T extends FilePickerEntry = FsPickerEntry>({
   initialPath: string;
   /** 仅过滤文件是否可选（目录始终可进入）；默认所有文件可选 */
   accept?: (entry: FsEntry) => boolean;
+  /** 文件夹选择器语义：目录条目也可选中确认（双击仍进入子目录） */
+  pickDirectories?: boolean;
+  /** actions 区左侧附加动作（如清除已选值） */
+  extraAction?: { label: string; disabled?: boolean; onAction: () => void };
   /** 数据源覆盖（默认 /api/fs/list 白名单目录；Shortcuts 使用服务端脚本目录接口） */
   load?: (path: string) => Promise<FilePickerListing<T>>;
   meta?: (entry: T) => string;
@@ -78,9 +84,12 @@ export function FsPickerDialog<T extends FilePickerEntry = FsPickerEntry>({
   onError?: (message: string) => void;
   initialSize?: [number, number];
 }) {
-  // accept 放 ref：调用方可以内联传函数，不触发 loader 引用变化导致对话框重复拉目录
+  // accept / pickDirectories 放 ref：调用方可以内联传函数/布尔，
+  // 不触发 loader 引用变化导致对话框重复拉目录
   const acceptRef = useRef(accept);
   acceptRef.current = accept;
+  const pickDirsRef = useRef(pickDirectories);
+  pickDirsRef.current = pickDirectories;
 
   const loadFs = useCallback(
     async (path: string): Promise<FilePickerListing<FsPickerEntry>> => {
@@ -88,8 +97,9 @@ export function FsPickerDialog<T extends FilePickerEntry = FsPickerEntry>({
       const entries: FsPickerEntry[] = [];
       for (const e of r.entries) {
         if (e.type === 'dir') {
-          // 根列表（path 为空）用真实路径作显示名，避免 POSIX 根的统一标签
-          entries.push({ ...e, name: path ? e.name : e.path || e.name, selectable: false });
+          // 根列表（path 为空）用真实路径作显示名，避免 POSIX 根的统一标签；
+          // pickDirectories（文件夹选择器）时目录可选，否则仅作导航
+          entries.push({ ...e, name: path ? e.name : e.path || e.name, selectable: !!pickDirsRef.current });
         } else if (!acceptRef.current || acceptRef.current(e)) {
           entries.push({ ...e, selectable: true });
         }
@@ -116,6 +126,8 @@ export function FsPickerDialog<T extends FilePickerEntry = FsPickerEntry>({
       iconFor={iconFor}
       emptyText={emptyText}
       hint={hint}
+      pickDirectories={pickDirectories}
+      extraAction={extraAction}
       onChoose={onChoose}
       onClose={onClose}
       onError={onError}

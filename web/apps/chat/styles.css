@@ -136,6 +136,8 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
   background: var(--color-window-document);
 }
 .wd-chat-ui .wd-chat-sess-empty {
@@ -146,7 +148,8 @@
 }
 .wd-chat-ui .wd-chat-sess-empty button { margin-top: 6px; }
 .wd-chat-ui .wd-chat-session-list.listbox {
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   border: 0;
   box-shadow: none;
   background: var(--color-window-document);
@@ -160,7 +163,28 @@
   text-overflow: ellipsis;
   cursor: default;
 }
-.wd-chat-ui .wd-chat-session-list .sitem.sel { background: var(--wd-hl); color: var(--wd-hl-ink); }
+.wd-chat-ui .wd-chat-session-list .sitem.sel,
+.wd-chat-ui .wd-chat-session-list .sitem.picked { background: var(--wd-hl); color: var(--wd-hl-ink); }
+/* Show More：列表内扁平文字行（无 ghost 边框/bevel），不与会话项争夺视觉；
+   按下反色（高亮底），无 hover 态。 */
+.wd-chat-ui .wd-chat-session-more {
+  width: calc(100% - 12px);
+  margin: 2px 6px 6px;
+  padding: 3px 6px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--wd-dark);
+  font: inherit;
+  line-height: 14px;
+  text-align: center;
+  cursor: default;
+}
+.wd-chat-ui .wd-chat-session-more:active {
+  background: var(--wd-hl);
+  color: var(--wd-hl-ink);
+}
 .wd-chat-ui .wd-chat-side-buttons {
   display: flex;
   justify-content: center;
@@ -171,7 +195,14 @@
   border-top: 1px solid var(--wd-ink);
   box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--color-white) 60%, transparent);
 }
-.wd-chat-ui .wd-chat-side-buttons button { width: 58px; padding-left: 6px; padding-right: 6px; }
+/* New/Delete：均分侧栏宽度（58px 固定宽放不下图标 + 文字），内容居中。 */
+.wd-chat-ui .wd-chat-side-buttons button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 6px;
+  padding-right: 6px;
+  justify-content: center;
+}
 .wd-chat-ui .wd-chat-body {
   display: flex;
   flex-direction: column;
@@ -263,35 +294,69 @@
 /* 行分两列：头像列 + 气泡列。时间只占气泡列（用户右对齐），头像与气泡顶边齐平。 */
 .wd-chat-ui .wd-chat-row {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 1fr);
   grid-template-areas: ". time" "avatar bubble";
   column-gap: 8px;
   margin: 0 0 14px;
   word-break: break-word;
 }
 .wd-chat-ui .wd-chat-row.user {
-  grid-template-columns: minmax(0, 1fr) 32px;
+  grid-template-columns: minmax(0, 1fr) 24px;
   grid-template-areas: "time ." "bubble avatar";
 }
-/* 头像：无边框容器，像素画直接呈现；16px 画整数 ×2 = 32px，crispEdges 像素对齐不糊边。 */
+/* 头像：无边框容器，16px 像素画放大到 24px 槽位整幅呈现，不留容器内边距。 */
 .wd-chat-ui .wd-chat-avatar {
   grid-area: avatar;
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: 24px;
+  height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.wd-chat-ui .wd-chat-avatar svg { display: block; width: 32px; height: 32px; }
-.wd-chat-ui .wd-chat-time {
+.wd-chat-ui .wd-chat-avatar svg { display: block; width: 24px; height: 24px; }
+/* 元信息行占 grid time 区：时间 + 一键复制按钮。用户行右对齐且时间保持最右（row-reverse）。 */
+.wd-chat-ui .wd-chat-meta {
   grid-area: time;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+.wd-chat-ui .wd-chat-row.user .wd-chat-meta {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+}
+.wd-chat-ui .wd-chat-time {
   font-size: var(--wd-tertiary);
   line-height: 14px;
   color: var(--wd-shade);
-  margin-bottom: 2px;
 }
-.wd-chat-ui .wd-chat-row.user .wd-chat-time { text-align: right; }
+/* 一键复制：16px 迷你按钮 + 12px 像素图标；成功后短暂切绿色对勾。 */
+.wd-chat-ui .wd-chat-copy {
+  box-sizing: border-box;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 1px;
+  border: 1px solid var(--wd-shade);
+  border-radius: 3px;
+  background: var(--wd-face);
+  color: var(--wd-dark);
+  cursor: default;
+}
+.wd-chat-ui .wd-chat-copy svg { display: block; width: 12px; height: 12px; }
+.wd-chat-ui .wd-chat-copy:active {
+  background: var(--wd-shade);
+  color: var(--color-white);
+}
+.wd-chat-ui .wd-chat-copy.copied {
+  border-color: var(--wd-green);
+  color: var(--wd-green);
+}
 .wd-chat-ui .wd-chat-bubble {
   grid-area: bubble;
   justify-self: start;
@@ -666,6 +731,24 @@
 .wd-chat-ui .wd-chat-slash-empty { color: var(--wd-shade); font-size: var(--wd-secondary); }
 
 /* ---------- status line ---------- */
+/* 底部工具栏（design-guide §5：6px 面 + 20px 控件 + 1px 黑线），与顶部 wd-chat-toolbar 对称；
+   bevel 上缘亮线，与 toolbar 的下缘亮线镜像。 */
+.wd-chat-ui .wd-chat-footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-top: 1px solid var(--wd-ink);
+  background: var(--wd-face);
+  box-shadow: inset 1px -1px 0 var(--color-white), inset -1px 0 0 var(--wd-edge);
+  overflow: clip;
+  white-space: nowrap;
+}
+.wd-chat-ui .wd-chat-footer .sp { flex: 1; }
+/* 纯文本状态栏（Usage Dashboard 窗口）：1px 黑线 + 20px 面，右侧缩放角预留 */
 .wd-chat-ui .statusbar {
   flex: none;
   display: flex;
@@ -684,6 +767,7 @@
   white-space: nowrap;
 }
 .wd-chat-ui .statusbar .sp { flex: 1; }
+/* token 统计（顶部工具栏右侧复用状态栏统计样式） */
 .wd-chat-ui .wd-chat-status-stat { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .wd-chat-ui .wd-chat-status-icon { flex: none; display: block; width: 12px; height: 12px; color: var(--wd-shade); }
 .wd-chat-ui .wd-chat-status-label { color: var(--wd-shade); }
@@ -739,10 +823,11 @@
 @media (max-width: 480px) {
   .wd-chat-ui .wd-chat-side { width: 112px; min-width: 112px; }
   .wd-chat-ui .wd-chat-side-buttons { flex-direction: column; }
-  .wd-chat-ui .wd-chat-side-buttons button { width: 100%; }
+  .wd-chat-ui .wd-chat-side-buttons button { width: 100%; flex: none; }
   .wd-chat-ui .wd-chat-toolbar,
   .wd-chat-ui .wd-chat-toolbar-newdel { gap: 5px; }
   .wd-chat-ui .wd-chat-toolbar { padding: 0 5px; }
+  .wd-chat-ui .wd-chat-footer { padding: 0 5px; gap: 5px; }
   .wd-chat-ui .wd-chat-toolbar-sep { display: none; }
   .wd-chat-ui .chat-popup-btn { font-size: var(--wd-tertiary); padding-left: 6px; padding-right: 6px; }
 }

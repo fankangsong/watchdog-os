@@ -142,7 +142,8 @@ export const EXT_KIND: Record<string, FileKind> = {
 };
 
 export const KIND_META: Record<FileKind, { label: string; icon: string }> = {
-  folder: { label: 'Folder', icon: ClassicyIcons.system.folders.directory },
+  // 目录与应用图标同源（files.svg），与浏览视图/收藏夹/Info 里的目录像素画一致
+  folder: { label: 'Folder', icon: ICON },
   image: { label: 'Picture', icon: ClassicyIcons.system.files.photo },
   text: { label: 'Text Document', icon: ClassicyIcons.system.files.fileText },
   markdown: { label: 'Markdown', icon: ClassicyIcons.system.files.note },

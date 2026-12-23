@@ -156,7 +156,7 @@ export function TerminalWindow({
   const appMenu = useMemo<ClassicyMenuItem[]>(
     () => [
       {
-        id: 'tm-app',
+        id: 'tm-menu',
         title: APP_NAME,
         menuChildren: [aboutMenuItem, { id: 'spacer' }, settingsItem, { id: 'spacer' }, quitMenuItem(APP_ID, APP_NAME, ICON)],
       },
@@ -168,11 +168,12 @@ export function TerminalWindow({
           { id: 'tm-m-close-window', title: 'Close Window', keyboardShortcut: '⌘W', onClickFunc: () => onCloseWindow(windowId) },
         ],
       },
-      editMenuItem,
       {
-        id: 'tm-view',
-        title: 'View',
+        // 标准 Edit 六项之外追加查找组（§8.4）：xterm 自管查找，非标准文本框能力
+        ...editMenuItem,
         menuChildren: [
+          ...(editMenuItem.menuChildren ?? []),
+          { id: 'spacer' },
           { id: 'tm-m-find', title: 'Find…', keyboardShortcut: '⌘F', onClickFunc: toggleFind },
           { id: 'tm-m-find-next', title: 'Find Next', keyboardShortcut: '⌘G', disabled: !query, onClickFunc: nextMatch },
           { id: 'tm-m-find-prev', title: 'Find Previous', keyboardShortcut: '⇧⌘G', disabled: !query, onClickFunc: prevMatch },

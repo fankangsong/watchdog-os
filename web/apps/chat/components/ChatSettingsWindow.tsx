@@ -365,7 +365,7 @@ export function ChatSettingsWindow({
       collapsable={false}
       closable
       backgroundColor="var(--color-system-03)"
-      initialSize={[460, 385]}
+      initialSize={[460, 0]}
       initialPosition={['center', 'center']}
       appMenu={appMenu}
       onCloseFunc={onClose}

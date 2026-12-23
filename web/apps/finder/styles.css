@@ -112,7 +112,7 @@ button.wd-fm-sm { width: auto; height: auto; padding: 1px 8px; font-size: 10px; 
 .wd-fm-favlist { flex: 1; min-height: 0; overflow-y: auto; background: #fff; outline-offset: -2px; }
 .wd-fm-fav-item { display: flex; align-items: center; gap: 6px; height: 20px; padding: 0 6px; white-space: nowrap; }
 .wd-fm-fav-ico { flex: none; width: 16px; height: 16px; }
-.wd-fm-fav-ico svg { display: block; width: 16px; height: 16px; }
+.wd-fm-fav-ico svg, .wd-fm-fav-ico img { display: block; width: 16px; height: 16px; image-rendering: pixelated; }
 .wd-fm-fav-txt { overflow: hidden; text-overflow: ellipsis; }
 .wd-fm-fav-item.sel { background: var(--wd-fm-hl); color: #fff; }
 .wd-fm-fav-item.cut { color: #888; }
@@ -129,12 +129,12 @@ button.wd-fm-sm { width: auto; height: auto; padding: 1px 8px; font-size: 10px; 
   display: flex; flex-direction: column; align-items: center; gap: 3px;
   border: 1px solid transparent; cursor: default;
 }
-.wd-fm-item svg { display: block; width: 32px; height: 32px; image-rendering: pixelated; }
+.wd-fm-item svg, .wd-fm-item img { display: block; width: 32px; height: 32px; image-rendering: pixelated; }
 .wd-fm-nm {
   max-width: 100%; padding: 0 2px; font-size: 11px; line-height: 14px; text-align: center;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.wd-fm-item.sel svg { filter: brightness(.6) saturate(1.3); }
+.wd-fm-item.sel svg, .wd-fm-item.sel img { filter: brightness(.6) saturate(1.3); }
 .wd-fm-item.sel .wd-fm-nm { background: var(--wd-fm-hl); color: #fff; }
 .wd-fm-item.cut .wd-fm-nm { color: #888; }
 .wd-fm-band {
@@ -170,7 +170,7 @@ body.wd-fm-band-active, body.wd-fm-band-active * { cursor: crosshair !important;
 .wd-fm-tbl .c-date { width: 150px; }
 .wd-fm-tbl .c-kind { width: 130px; }
 .wd-fm-cell-name { display: flex; align-items: center; gap: 5px; }
-.wd-fm-cell-name svg { flex: none; width: 16px; height: 16px; }
+.wd-fm-cell-name svg, .wd-fm-cell-name img { flex: none; width: 16px; height: 16px; image-rendering: pixelated; }
 .wd-fm-tri { flex: none; width: 12px; height: 12px; display: inline-block; cursor: default; }
 .wd-fm-tri svg { display: block; width: 12px; height: 12px; }
 
@@ -228,7 +228,7 @@ body.wd-fm-band-active, body.wd-fm-band-active * { cursor: crosshair !important;
   height: 32px;
   image-rendering: pixelated;
 }
-.wd-fm-info-icon svg { display: block; width: 32px; height: 32px; image-rendering: pixelated; }
+.wd-fm-info-icon svg, .wd-fm-info-icon img { display: block; width: 32px; height: 32px; image-rendering: pixelated; }
 
 .wd-fm-info-name {
   text-align: center;

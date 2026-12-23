@@ -305,6 +305,7 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
         title: APP_NAME,
         menuChildren: [
           aboutMenuItem,
+          { id: 'spacer' },
           {
             id: 'sc-m-settings',
             title: 'Settings…',

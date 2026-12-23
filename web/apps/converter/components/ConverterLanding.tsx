@@ -9,9 +9,7 @@ export function ConverterLanding({ onChoose }: { onChoose: () => void }) {
         <img className="pt-conv-landing-icon" src={ICON} alt="" draggable={false} />
       </div>
       <div className="pt-conv-landing-title">Choose a HEIC picture</div>
-      <div className="pt-conv-landing-text">
-        Pick a .heic or .heif picture. The JPEG is written next to the original file.
-      </div>
+      <div className="pt-conv-landing-text">Pick a .heic or .heif picture to convert.</div>
       <ClassicyButton isDefault onClickFunc={onChoose}>
         Choose File…
       </ClassicyButton>

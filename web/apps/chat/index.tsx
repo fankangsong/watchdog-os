@@ -11,7 +11,7 @@ import {
   useClassicyEditMenu,
 } from '@classicy/classicy';
 import type { ClassicyMenuItem } from '@classicy/classicy';
-import { AArrowDown, AArrowUp } from 'pixelarticons/react';
+import { AArrowDown, AArrowUp, Check, Copy, Folder, Plus, Trash } from 'pixelarticons/react';
 import { PixelArtIcon } from '../../ui/icons/pixelart';
 import {
   deleteChatSession,
@@ -56,11 +56,14 @@ import {
   filterSlashSkills,
   reconcileRun,
 } from './lib';
+import { quitMenuItem } from '../../utils/quitMenuItem';
+import { copyText } from '../../utils/clipboard';
 import { ToolTimeline } from './components/ToolTimeline';
 import { useAppOpen } from '../../common/hooks/useAppOpen';
 import { UsageDeepseekCard, UsageBigmodelCard } from './components/UsageCards';
 import { ChatSettingsWindow } from './components/ChatSettingsWindow';
 import { ChatOnboardingWindow } from './components/ChatOnboardingWindow';
+import { FsPickerDialog } from '../../ui/FsPickerDialog';
 import { UsageSetupPanel } from './components/UsageSetupPanel';
 
 /* marked+DOMPurify 只在渲染 AI 回复时下载，不压进桌面首屏入口 chunk。 */
@@ -154,9 +157,57 @@ function pixelArtPaths(art: PixelArt): Array<{ fill: string; d: string }> {
 const USER_AVATAR_PATHS = pixelArtPaths(USER_AVATAR);
 const HERMES_AVATAR_PATHS = pixelArtPaths(HERMES_AVATAR);
 
+/** 会话列表分页：默认渲染条数，Show More 一次性展开剩余 */
+const SESSIONS_PAGE = 20;
+
+/* ---------- 会话工作文件夹 ----------
+   hermes API server 无会话级目录参数（model_options 仅 reasoning/service_tier，
+   workspace 为 CLI --in 特性）；watchdog 本地维护 sessionId → 目录映射，
+   每轮随无状态 messages 注入 system 指令，agent 的文件/终端工具在该目录下工作。 */
+
+const FOLDERS_KEY = 'watchdog-chat-folders';
+
+function loadFolders(): Map<string, string> {
+  try {
+    const raw = localStorage.getItem(FOLDERS_KEY);
+    if (!raw) return new Map();
+    const obj = JSON.parse(raw) as Record<string, unknown>;
+    const m = new Map<string, string>();
+    for (const [k, v] of Object.entries(obj)) {
+      if (typeof v === 'string' && v) m.set(k, v);
+    }
+    return m;
+  } catch {
+    return new Map();
+  }
+}
+
+function saveFolders(m: Map<string, string>): void {
+  try {
+    localStorage.setItem(FOLDERS_KEY, JSON.stringify(Object.fromEntries(m)));
+  } catch {
+    // localStorage 不可用时（如隐私模式）忽略，仅影响持久化
+  }
+}
+
+/** 文件夹工作指令：注入到本轮 messages 首部（system），告知 agent 本会话的工作目录 */
+function folderSystemMessage(folder: string): ChatMessage {
+  return {
+    role: 'system',
+    content: `This session is scoped to the working folder: ${folder}. Treat it as the current directory for all file and terminal operations in this conversation.`,
+  };
+}
+
+/** 路径末段（兼容 / 与 \），用于状态栏与工具条的紧凑显示 */
+function folderBaseName(p: string): string {
+  const s = p.replace(/[\\/]+$/, '');
+  const i = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+  return i >= 0 ? s.slice(i + 1) || s : s;
+}
+
 function AvatarPixelSvg({ paths }: { paths: Array<{ fill: string; d: string }> }) {
   return (
-    <svg viewBox="0 0 16 16" width="32" height="32" shapeRendering="crispEdges" aria-hidden="true">
+    <svg viewBox="0 0 16 16" width="24" height="24" shapeRendering="crispEdges" aria-hidden="true">
       {paths.map((p) => (
         <path key={p.fill} fill={p.fill} d={p.d} />
       ))}
@@ -190,6 +241,19 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   const [serverSessions, setServerSessions] = useState<HermesSession[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
+  // 会话列表分页：默认只渲染前 20 条，Show More 展开剩余
+  const [visibleCount, setVisibleCount] = useState(SESSIONS_PAGE);
+  // 会话多选集（Ctrl 切换 / Shift 区间）与 Shift 区间锚点；普通点击清空并切换会话
+  const [pickedIds, setPickedIds] = useState<Set<string>>(new Set());
+  const anchorRef = useRef<string | null>(null);
+  // 消息一键复制：成功后短暂显示 Copied 状态的气泡 id 集
+  const [copiedIds, setCopiedIds] = useState<Set<string>>(new Set());
+  // 会话工作文件夹：sessionId → 目录（本地映射持久化）；folderVersion 驱动派生重算
+  const foldersRef = useRef<Map<string, string>>(loadFolders());
+  const [folderVersion, setFolderVersion] = useState(0);
+  // 新会话（未关联 sessionId）暂选的工作文件夹；首条响应认领会话后落盘绑定
+  const [pendingFolder, setPendingFolder] = useState<string | null>(null);
+  const [folderOpen, setFolderOpen] = useState(false);
   // 当前会话：null = 未关联服务端的新会话（首次发送后从响应头 X-Hermes-Session-Id 关联）
   const [currentId, setCurrentId] = useState<string | null>(null);
   // 当前会话的消息视图（发送后流式更新；切换会话时从服务端拉取整体替换）
@@ -295,6 +359,30 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     return sel.toString();
   }, []);
 
+  /** 消息一键复制：复制气泡正文（失败轮次复制错误信息），成功后图标短暂变为已复制态 */
+  const copyBubble = useCallback((b: ChatBubble) => {
+    const text = b.content || b.error || '';
+    if (!text) return;
+    const id = b.id;
+    void copyText(text).then((ok) => {
+      if (!ok) return;
+      setCopiedIds((prev) => {
+        if (prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.add(id);
+        return next;
+      });
+      window.setTimeout(() => {
+        setCopiedIds((prev) => {
+          if (!prev.has(id)) return prev;
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      }, 1500);
+    });
+  }, []);
+
   const editMenu = useMemo(() => {
     const children = (editMenuItem.menuChildren ?? []).map((m) => {
       if (m.id !== 'chat_copy') return m;
@@ -351,6 +439,30 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   );
 
   const handleLogout = useCallback(() => onLogout?.(), [onLogout]);
+
+  /** 当前会话的工作文件夹：已关联取映射；新会话取暂选值 */
+  const currentFolder = useMemo(
+    () => (currentId ? (foldersRef.current.get(currentId) ?? null) : pendingFolder),
+    // folderVersion 变化驱动重算（Map 是 ref，状态不变时不会自动重渲染）
+    [currentId, pendingFolder, folderVersion]
+  );
+
+  /** 工具条 Folder 入口：打开文件夹选择窗口 */
+  const openFolderWindow = useCallback(() => setFolderOpen(true), []);
+
+  /** 文件夹确认：已关联会话写入映射；新会话写暂选值（首条响应认领后落盘） */
+  const handleFolderPick = useCallback((path: string | null) => {
+    setFolderOpen(false);
+    const id = currentIdRef.current;
+    if (id) {
+      if (path) foldersRef.current.set(id, path);
+      else foldersRef.current.delete(id);
+      saveFolders(foldersRef.current);
+      setFolderVersion((v) => v + 1);
+    } else {
+      setPendingFolder(path);
+    }
+  }, []);
 
   const loadStatus = useCallback(async () => {
     setState('loading');
@@ -445,7 +557,15 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     if (!silent) setSessionsLoading(true);
     setSessionsError(null);
     try {
-      setServerSessions(await fetchChatSessions(50));
+      const sessions = await fetchChatSessions(50);
+      setServerSessions(sessions);
+      // 多选集修剪：只保留仍存在的会话，避免删除/刷新后残留无效选择
+      setPickedIds((prev) => {
+        if (prev.size === 0) return prev;
+        const alive = new Set(sessions.map((s) => s.id));
+        const next = new Set([...prev].filter((id) => alive.has(id)));
+        return next.size === prev.size ? prev : next;
+      });
     } catch (e) {
       if (e instanceof Unauthorized) {
         handleLogout();
@@ -508,8 +628,11 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     if (!text || historyLoading || state !== 'ready') return;
     if (viewKey && runsRef.current.get(viewKey)?.running) return;
 
-    // 组装 API 消息：错误气泡与空回复不进入上下文
+    // 组装 API 消息：工作文件夹指令 + 正文（错误气泡与空回复不进入上下文）。
+    // 文件夹在发送时快照：新会话取暂选值，已关联取映射，随响应认领落盘。
+    const sendFolder = currentId ? (foldersRef.current.get(currentId) ?? null) : pendingFolder;
     const apiMessages: ChatMessage[] = [
+      ...(sendFolder ? [folderSystemMessage(sendFolder)] : []),
       ...messages
         .filter((b) => !b.error && b.content)
         .map((b) => ({ role: b.role, content: b.content }) as ChatMessage),
@@ -573,6 +696,13 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         run.key = sid;
         run.sessionId = sid;
         runsRef.current.set(sid, run);
+        // 新会话认领：发送时快照的工作文件夹落盘绑定到真实 sessionId
+        // （已关联会话不会走到这里：服务端对同一会话回传相同 sid，被上方守卫拦截）
+        if (sendFolder) {
+          foldersRef.current.set(sid, sendFolder);
+          saveFolders(foldersRef.current);
+          setFolderVersion((v) => v + 1);
+        }
         if (followed) {
           applyViewRunKey(sid);
           applyCurrentId(sid);
@@ -665,7 +795,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         void loadSessions(true);
       },
     });
-  }, [input, messages, historyLoading, currentId, viewRunKey, state, loadSessions, applyCurrentId, applyViewRunKey, bumpRuns, bumpUsage, selectedModel, reasoningEffort]);
+  }, [input, messages, historyLoading, currentId, viewRunKey, state, pendingFolder, loadSessions, applyCurrentId, applyViewRunKey, bumpRuns, bumpUsage, selectedModel, reasoningEffort]);
 
   /** 停止按钮：只中止当前查看会话的运行；其他会话的后台流不受影响 */
   const stop = useCallback(() => {
@@ -795,31 +925,55 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     dispatch({ type: 'ClassicyAppClose', app: { id: APP_ID } });
   }, [dispatch]);
 
-  /** 确认后删除服务端会话；该会话有运行中的流则一并中止；删除当前会话时回到空会话 */
+  /**
+   * 确认后批量删除服务端会话（单个/多个共用）：
+   * 并发删除互不阻塞，逐一收口结果；被删会话的运行中流一并中止，
+   * 删除当前会话时回到空会话；部分失败时弹出汇总提示。
+   */
   const doDelete = useCallback(
-    async (s: HermesSession) => {
-      try {
-        await deleteChatSession(s.id);
-        setServerSessions((prev) => prev.filter((x) => x.id !== s.id));
-        const run = runsRef.current.get(s.id);
-        if (run) {
-          if (run.running) run.controller.abort();
-          runsRef.current.delete(s.id);
-          bumpRuns();
+    async (ids: string[]) => {
+      const results = await Promise.allSettled(ids.map((id) => deleteChatSession(id)));
+      const deleted = new Set<string>();
+      const failed: string[] = [];
+      let unauthorized = false;
+      results.forEach((r, i) => {
+        if (r.status === 'fulfilled') deleted.add(ids[i]);
+        else if (r.reason instanceof Unauthorized) unauthorized = true;
+        else failed.push(ids[i]);
+      });
+      if (unauthorized) {
+        handleLogout();
+        return;
+      }
+      if (deleted.size > 0) {
+        setServerSessions((prev) => prev.filter((x) => !deleted.has(x.id)));
+        setPickedIds((prev) => {
+          if (prev.size === 0) return prev;
+          const next = new Set(prev);
+          deleted.forEach((id) => next.delete(id));
+          return next;
+        });
+        for (const id of deleted) {
+          const run = runsRef.current.get(id);
+          if (run) {
+            if (run.running) run.controller.abort();
+            runsRef.current.delete(id);
+          }
+          // 同步清理该会话的工作文件夹映射
+          if (foldersRef.current.delete(id)) setFolderVersion((v) => v + 1);
         }
-        if (s.id === currentIdRef.current) {
+        saveFolders(foldersRef.current);
+        bumpRuns();
+        if (currentIdRef.current && deleted.has(currentIdRef.current)) {
           applyCurrentId(null);
           setMessages([]);
         }
-      } catch (e) {
-        if (e instanceof Unauthorized) {
-          handleLogout();
-          return;
-        }
+      }
+      if (failed.length > 0) {
         setAlert({
           alertType: 'stop',
-          label: 'Delete failed',
-          message: e instanceof Error ? e.message : String(e),
+          label: 'Delete Failed',
+          message: `${failed.length} Session${failed.length > 1 ? 's' : ''} Could Not Be Deleted. Retry From The Sessions List.`,
           buttons: [{ id: 'ok', label: 'OK', role: 'default' }],
         });
       }
@@ -827,17 +981,18 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     [applyCurrentId, bumpRuns, handleLogout]
   );
 
-  /** 删除图标：弹确认框（确认后 doDelete） */
+  /** 删除入口：弹确认框（单个显示标题，多个显示数量），确认后批量删除 */
   const requestDelete = useCallback(
-    (s: HermesSession) => {
+    (list: HermesSession[]) => {
+      if (list.length === 0) return;
       setAlert({
         alertType: 'caution',
-        label: `Delete “${s.title}”?`,
+        label: list.length === 1 ? `Delete “${list[0].title || list[0].id}”?` : `Delete ${list.length} Sessions?`,
         message: 'The Conversation History On The Server Will Be Permanently Deleted. This Cannot Be Undone.',
         defaultButtonId: 'cancel',
         buttons: [
           { id: 'cancel', label: 'Cancel', role: 'cancel' },
-          { id: 'ok', label: 'Delete', role: 'normal', onClick: () => void doDelete(s) },
+          { id: 'ok', label: 'Delete', role: 'normal', onClick: () => void doDelete(list.map((s) => s.id)) },
         ],
       });
     },
@@ -919,6 +1074,61 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     [serverSessions, currentId]
   );
 
+  // 分页视图：默认前 20 条；Show More 后 expandedCount 覆盖全部已拉取会话
+  const visibleSessions = useMemo(
+    () => serverSessions.slice(0, visibleCount),
+    [serverSessions, visibleCount]
+  );
+  const hiddenSessionCount = serverSessions.length - visibleSessions.length;
+
+  /** Show More：展开剩余全部会话 */
+  const showAllSessions = useCallback(() => {
+    setVisibleCount((v) => Math.max(v, serverSessions.length));
+  }, [serverSessions.length]);
+
+  /** 会话项点击：Shift 区间多选 / Ctrl·⌘ 切换多选 / 普通点击清空多选并切换会话 */
+  const onSessionClick = useCallback(
+    (e: ReactMouseEvent<HTMLDivElement>, s: HermesSession) => {
+      const ids = visibleSessions.map((x) => x.id);
+      if (e.shiftKey) {
+        const anchor = anchorRef.current ?? currentIdRef.current;
+        const ai = anchor ? ids.indexOf(anchor) : -1;
+        const bi = ids.indexOf(s.id);
+        if (bi < 0) return;
+        const lo = ai >= 0 ? Math.min(ai, bi) : bi;
+        const hi = ai >= 0 ? Math.max(ai, bi) : bi;
+        setPickedIds((prev) => {
+          const next = new Set(prev);
+          for (let i = lo; i <= hi; i++) next.add(ids[i]);
+          return next;
+        });
+        anchorRef.current = s.id;
+        return;
+      }
+      if (e.ctrlKey || e.metaKey) {
+        setPickedIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(s.id)) next.delete(s.id);
+          else next.add(s.id);
+          return next;
+        });
+        anchorRef.current = s.id;
+        return;
+      }
+      // 普通点击：视为放弃多选，恢复单选浏览
+      if (pickedIds.size > 0) setPickedIds(new Set());
+      anchorRef.current = s.id;
+      void switchSession(s.id);
+    },
+    [visibleSessions, pickedIds, switchSession]
+  );
+
+  // Delete 按钮目标：有多选时批量删除选中项，否则删除当前会话
+  const deleteTargets = useMemo(() => {
+    if (pickedIds.size > 0) return serverSessions.filter((s) => pickedIds.has(s.id));
+    return selectedSession ? [selectedSession] : [];
+  }, [pickedIds, serverSessions, selectedSession]);
+
   const appMenu = useMemo(
     () => [
       {
@@ -928,6 +1138,8 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
           aboutMenuItem,
           { id: 'spacer' },
           { id: 'chat-m-settings', title: 'Settings…', keyboardShortcut: '⌘,', onClickFunc: openSettings },
+          { id: 'spacer' },
+          quitMenuItem(APP_ID, APP_NAME, ICON),
         ],
       },
       {
@@ -949,16 +1161,17 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     [aboutMenuItem, editMenu, newSession, openUsage, openSettings]
   );
 
+  // ↑↓ 键盘导航只走当前可见的分页会话
   const sessionOptions = useMemo(
     () =>
-      serverSessions.map((s) => {
+      visibleSessions.map((s) => {
         const title = s.title || s.id;
         return {
           value: s.id,
           label: truncateSessionLabel(runningIds.has(s.id) ? `● ${title}` : title),
         };
       }),
-    [serverSessions, runningIds]
+    [visibleSessions, runningIds]
   );
 
   // 工具条右侧统计：当前会话累计 token（服务端会话接口） + 最近一轮上下文大小（SSE usage）
@@ -1091,7 +1304,9 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                       const ids = sessionOptions.map((o) => o.value);
                       const i = ids.indexOf(currentId ?? '');
                       const next = ids[i + (e.key === 'ArrowDown' ? 1 : -1)];
-                      if (next) void switchSession(next);
+                      if (!next) return;
+                      if (pickedIds.size > 0) setPickedIds(new Set());
+                      void switchSession(next);
                     }}
                   >
                     {sessionsLoading ? (
@@ -1105,31 +1320,58 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                     ) : serverSessions.length === 0 ? (
                       <div className="wd-chat-sess-empty">No Sessions Yet.</div>
                     ) : (
-                      <div className="listbox wd-chat-session-list" role="listbox" aria-label="Sessions" tabIndex={0}>
-                        {serverSessions.map((s) => (
-                          <div
-                            key={s.id}
-                            className={`sitem${currentId === s.id ? ' sel' : ''}`}
-                            role="option"
-                            aria-selected={currentId === s.id}
-                            title={s.title || s.id}
-                            onClick={() => void switchSession(s.id)}
+                      /* 滚动容器：Show More 按钮作为内容最后一项放在容器内，随会话列表滚动；
+                         role="listbox" 收进内层语义容器，按钮不属于选项集。 */
+                      <div className="listbox wd-chat-session-list">
+                        <div role="listbox" aria-label="Sessions" aria-multiselectable="true" tabIndex={0}>
+                          {visibleSessions.map((s) => {
+                            const picked = pickedIds.has(s.id);
+                            return (
+                              <div
+                                key={s.id}
+                                className={`sitem${currentId === s.id ? ' sel' : ''}${picked ? ' picked' : ''}`}
+                                role="option"
+                                aria-selected={currentId === s.id || picked}
+                                title={s.title || s.id}
+                                onClick={(e) => onSessionClick(e, s)}
+                              >
+                                {truncateSessionLabel(runningIds.has(s.id) ? `● ${s.title || s.id}` : s.title || s.id)}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {hiddenSessionCount > 0 && (
+                          <button
+                            className="wd-chat-session-more"
+                            type="button"
+                            onClick={showAllSessions}
+                            title={`Show ${hiddenSessionCount} More Session${hiddenSessionCount > 1 ? 's' : ''}`}
                           >
-                            {truncateSessionLabel(runningIds.has(s.id) ? `● ${s.title || s.id}` : s.title || s.id)}
-                          </div>
-                        ))}
+                            Show More ({hiddenSessionCount})
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
                   <div className="wd-chat-side-buttons">
-                    <button className="ghost" type="button" onClick={newSession}>New</button>
+                    <button className="ghost chat-popup-btn" type="button" onClick={newSession}>
+                      <PixelArtIcon icon={Plus} size={12} aria-hidden="true" />
+                      New
+                    </button>
                     <button
-                      className="ghost"
+                      className="ghost chat-popup-btn"
                       type="button"
-                      disabled={!selectedSession}
-                      title={selectedSession ? `Delete “${selectedSession.title || selectedSession.id}”` : 'Select A Session To Delete'}
-                      onClick={() => { if (selectedSession) requestDelete(selectedSession); }}
+                      disabled={deleteTargets.length === 0}
+                      title={
+                        deleteTargets.length === 0
+                          ? 'Select A Session To Delete'
+                          : deleteTargets.length === 1
+                            ? `Delete “${deleteTargets[0].title || deleteTargets[0].id}”`
+                            : `Delete ${deleteTargets.length} Selected Sessions`
+                      }
+                      onClick={() => requestDelete(deleteTargets)}
                     >
+                      <PixelArtIcon icon={Trash} size={12} aria-hidden="true" />
                       Delete
                     </button>
                   </div>
@@ -1161,27 +1403,29 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                     </span>
                   )}
                   <span className="wd-chat-toolbar-sep" aria-hidden="true" />
-                  <button
-                    className="ghost chat-popup-btn"
-                    type="button"
-                    ref={modelBtnRef}
-                    aria-haspopup="menu"
-                    onClick={() => openPopup(modelMenuItems, modelBtnRef.current)}
-                  >
-                    Model: {selectedModel?.model || modelOptions.model || '—'}
-                    <i className="pop-tri" aria-hidden="true" />
-                  </button>
-                  <button
-                    className="ghost chat-popup-btn"
-                    type="button"
-                    ref={effortBtnRef}
-                    aria-haspopup="menu"
-                    onClick={() => openPopup(effortMenuItems, effortBtnRef.current)}
-                  >
-                    Thinking: {reasoningEffort || 'Default'}
-                    <i className="pop-tri" aria-hidden="true" />
-                  </button>
                   <span className="sp" />
+                  {/* token 统计（居右）：当前会话累计 input/output + 最近一轮上下文大小 */}
+                  {tokenStats
+                    .filter((s): s is { label: string; value: number; title: string; icon?: 'in' | 'out' } => s.value !== undefined)
+                    .map((s) => (
+                      <span
+                        key={s.label}
+                        className={`wd-chat-status-stat${s.icon ? ` ${s.icon}` : ''}`}
+                        title={s.title}
+                        aria-label={s.icon ? `${s.label} tokens` : undefined}
+                      >
+                        {s.icon && (
+                          // pixelarticons：in = a-arrow-up（输入），out = a-arrow-down（输出）
+                          <PixelArtIcon
+                            icon={s.icon === 'in' ? AArrowUp : AArrowDown}
+                            size={12}
+                            className="wd-chat-status-icon"
+                          />
+                        )}
+                        {!s.icon && <span className="wd-chat-status-label">{s.label}</span>}
+                        <span className="wd-chat-status-value">{s.value}</span>
+                      </span>
+                    ))}
                   {backgroundRunning && (
                     <span className="wd-chat-run-dot" title="A conversation is running in the background" aria-label="Background run" />
                   )}
@@ -1199,7 +1443,26 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                       {messages.map((b) => (
                         <div key={b.id} className={`wd-chat-row ${b.role}`}>
                           <ChatAvatar role={b.role} />
-                          {b.at ? <div className="wd-chat-time">{fmtChatTime(b.at)}</div> : null}
+                          {(b.at || b.content || b.error) && (
+                            <div className="wd-chat-meta">
+                              {b.at ? <span className="wd-chat-time">{fmtChatTime(b.at)}</span> : null}
+                              {(b.content || b.error) && (
+                                <button
+                                  className={`wd-chat-copy${copiedIds.has(b.id) ? ' copied' : ''}`}
+                                  type="button"
+                                  aria-label={copiedIds.has(b.id) ? 'Copied' : 'Copy Message'}
+                                  title={copiedIds.has(b.id) ? 'Copied' : 'Copy Message'}
+                                  onClick={() => copyBubble(b)}
+                                >
+                                  <PixelArtIcon
+                                    icon={copiedIds.has(b.id) ? Check : Copy}
+                                    size={12}
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                              )}
+                            </div>
+                          )}
                           <div className={`wd-chat-bubble ${b.error ? 'assistant' : b.role}`}>
                             {b.tool && <div className="wd-chat-tool">{b.tool}</div>}
                             {b.reasoning && (
@@ -1306,29 +1569,38 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                   </div>
                 </div>
 
-                {/* Platinum 状态栏：15px、纯文本、只显示有值的 token 统计；input/output 仅用图标 + 颜色区分。 */}
-                <div className="statusbar" id="chat-status">
-                  {tokenStats
-                    .filter((s): s is { label: string; value: number; title: string; icon?: 'in' | 'out' } => s.value !== undefined)
-                    .map((s) => (
-                      <span
-                        key={s.label}
-                        className={`wd-chat-status-stat${s.icon ? ` ${s.icon}` : ''}`}
-                        title={s.title}
-                        aria-label={s.icon ? `${s.label} tokens` : undefined}
-                      >
-                        {s.icon && (
-                          // pixelarticons：in = a-arrow-up（输入），out = a-arrow-down（输出）
-                          <PixelArtIcon
-                            icon={s.icon === 'in' ? AArrowUp : AArrowDown}
-                            size={12}
-                            className="wd-chat-status-icon"
-                          />
-                        )}
-                        {!s.icon && <span className="wd-chat-status-label">{s.label}</span>}
-                        <span className="wd-chat-status-value">{s.value}</span>
-                      </span>
-                    ))}
+                {/* Platinum 底部工具栏（§5：6px 面 + 20px 控件 + 1px 黑线）：Model/Thinking 弹出与 Folder 选择入口。
+                    按钮文案：未显式选择时只显示 label（跟随服务端默认），选择后只显示所选值。 */}
+                <div className="wd-chat-footer" id="chat-footer">
+                  <button
+                    className="ghost chat-popup-btn"
+                    type="button"
+                    ref={modelBtnRef}
+                    aria-haspopup="menu"
+                    onClick={() => openPopup(modelMenuItems, modelBtnRef.current)}
+                  >
+                    {selectedModel ? selectedModel.model : 'Model'}
+                    <i className="pop-tri" aria-hidden="true" />
+                  </button>
+                  <button
+                    className="ghost chat-popup-btn"
+                    type="button"
+                    ref={effortBtnRef}
+                    aria-haspopup="menu"
+                    onClick={() => openPopup(effortMenuItems, effortBtnRef.current)}
+                  >
+                    {reasoningEffort || 'Thinking'}
+                    <i className="pop-tri" aria-hidden="true" />
+                  </button>
+                  <button
+                    className="ghost chat-popup-btn"
+                    type="button"
+                    title="Choose The Working Folder Of This Session"
+                    onClick={openFolderWindow}
+                  >
+                    <PixelArtIcon icon={Folder} size={12} aria-hidden="true" />
+                    {currentFolder ? folderBaseName(currentFolder) : 'Folder'}
+                  </button>
                   <span className="sp" />
                 </div>
               </div>
@@ -1345,6 +1617,29 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       )}
       {settingsOpen && (
         <ChatSettingsWindow appMenu={appMenu} onClose={() => setSettingsOpen(false)} onLogout={handleLogout} />
+      )}
+      {folderOpen && (
+        <FsPickerDialog
+          id="chat-folder"
+          appId={APP_ID}
+          title="Choose Session Folder"
+          icon={ICON}
+          pickDirectories
+          initialPath={currentFolder ?? ''}
+          emptyText="No Folders Here"
+          hint={(sel) =>
+            sel
+              ? `Use “${sel.name}” As The Working Folder Of This Session.`
+              : 'Select A Folder To Scope This Session To. Double-Click To Enter.'
+          }
+          extraAction={{
+            label: 'Clear',
+            disabled: !currentFolder,
+            onAction: () => handleFolderPick(null),
+          }}
+          onChoose={(entry) => handleFolderPick(entry.path)}
+          onClose={() => setFolderOpen(false)}
+        />
       )}
       {usageOpen && (
         // 用量 Dashboard：条件渲染（挂载自动注册并聚焦）

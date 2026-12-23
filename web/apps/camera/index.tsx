@@ -429,7 +429,7 @@ export function CameraApp({ onLogout }: { onLogout?: () => void }) {
   const appMenu = useMemo(
     () => [
       {
-        id: 'cam-app',
+        id: 'cam-menu',
         title: APP_NAME,
         menuChildren: [
           aboutMenuItem,

@@ -139,6 +139,7 @@ export function LedgerApp({ onLogout }: { onLogout?: () => void }) {
         title: APP_NAME,
         menuChildren: [
           aboutMenuItem,
+          { id: 'spacer' },
           {
             id: 'ledger-m-settings',
             title: 'Settings…',

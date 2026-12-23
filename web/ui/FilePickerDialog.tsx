@@ -78,6 +78,8 @@ export function FilePickerDialog<T extends FilePickerEntry>({
   iconFor,
   emptyText,
   hint,
+  pickDirectories,
+  extraAction,
   onChoose,
   onClose,
   onError,
@@ -97,6 +99,10 @@ export function FilePickerDialog<T extends FilePickerEntry>({
   emptyText: string;
   /** 选中项提示；没有可选文件时传 null */
   hint: (selected: T | null) => string;
+  /** 文件夹选择器语义：目录条目也可选中确认（双击仍进入子目录） */
+  pickDirectories?: boolean;
+  /** actions 区左侧附加动作（如清除已选值） */
+  extraAction?: { label: string; disabled?: boolean; onAction: () => void };
   onChoose: (entry: T) => void;
   onClose: () => void;
   onError?: (message: string) => void;
@@ -146,7 +152,11 @@ export function FilePickerDialog<T extends FilePickerEntry>({
   }, [onClose]);
 
   const selectedEntry = entries.find((entry) => entry.path === selectedPath) ?? null;
-  const selectableEntry = selectedEntry?.type === 'file' && selectedEntry.selectable ? selectedEntry : null;
+  // pickDirectories（文件夹选择器）时目录条目与文件同等可选；否则仅可选中的文件
+  const selectableEntry =
+    selectedEntry?.selectable && (selectedEntry.type === 'file' || pickDirectories)
+      ? selectedEntry
+      : null;
 
   const enterDirectory = (entry: T) => {
     setCurrentPath(entry.path);
@@ -247,6 +257,12 @@ export function FilePickerDialog<T extends FilePickerEntry>({
         </div>
 
         <div className="pt-fp-actions">
+          {extraAction && (
+            <ClassicyButton disabled={extraAction.disabled} onClickFunc={extraAction.onAction}>
+              {extraAction.label}
+            </ClassicyButton>
+          )}
+          <span className="pt-fp-sp" />
           <ClassicyButton onClickFunc={onClose}>Cancel</ClassicyButton>
           <ClassicyButton
             isDefault

@@ -1,0 +1,236 @@
+{
+  "skills": {
+    "a11y": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "8e8b94bdc20123337e7afade1c7ee82c7a7d5c64321c40c118eb7bdc6c140cd6",
+      "skillPath": "skills/a11y/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "adapt": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "c075233a71f5c49f67dd4838e67c8c20488ba0d9525b6166ab4cd4eac692c7ea",
+      "skillPath": "skills/adapt/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "add-ui": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "ea79ca1f89d69231a6db120ecaba5c47e94464d9080b983da6ea64ceac6652c3",
+      "skillPath": "skills/add-ui/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "animate": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "1feb5bc44da0cf19afec130ec1bd027eb003000f85bbfe3ccde79f9027872314",
+      "skillPath": "skills/animate/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "arrange": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "a1628e739f55d6b045e60304e345c6fc5b22c6ecc250ff66f4c13c2c721f0963",
+      "skillPath": "skills/arrange/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "audit": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "e07d9f285a4ee662202610fcf1f0bba30a455da5b85565ad6afbbd8e3354fb38",
+      "skillPath": "skills/audit/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "bolder": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "a2c109c587dcfc5d0bdfcef9d84128780e8d5e86e8ebf6bb61132477ff525ad4",
+      "skillPath": "skills/bolder/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "clarify": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "09e2089f7d8985d7f0e2e9600985b9eed6996729ddf028d366409ab5ae3b256e",
+      "skillPath": "skills/clarify/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "colorize": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "a1ce5f3143f946e5ab969fcd94e6ec08704429f79fd931424855a74e976d3c11",
+      "skillPath": "skills/colorize/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "critique": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "96d3d345f7dfa288f2050ff3965fadebc746ad3c490133c6a1e44d4f5f093d27",
+      "skillPath": "skills/critique/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "data-viz": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "108668d5291e7d880bf24c57b698f114502ff1149b6d77d4ecb8c9bf1fe8174c",
+      "skillPath": "skills/data-viz/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "delight": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "6e343dc30177262c54dc5a1ba84d3d2987181eda12ccf48e08e29ea865df79e8",
+      "skillPath": "skills/delight/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "depth": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "59b4bda327eedfc897f3988e7755bded224738d92aef14637ca7471f0f435c9b",
+      "skillPath": "skills/depth/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "distill": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "7445acbd0638bd8a6e8239482c13eb8fc904897a3a2859bf2de72377241b199d",
+      "skillPath": "skills/distill/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "empty-state": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "ea808d4aa8a6df5cfee3d604d7a56ee09b3f58e5d71af9c3eb4ec8cde426ee56",
+      "skillPath": "skills/empty-state/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "extract": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "6238aedb6c278785b7f0ca076a98798749b5b0439cc10c314963d872859fd310",
+      "skillPath": "skills/extract/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "forms": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "f1f5af636c9da6a4b739df5e4f9b042e84bc875a097b89925c9ecb9129c1255a",
+      "skillPath": "skills/forms/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "frontend-design": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "dc28f6ec639b1595cc32039ab29e09d9f7f7b0365453478f7830188d9d6b74d3",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "harden": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "447d3d6d4ff757c9453b00c3899cf65059b40ca756a2d1d8ecfd5fb15c92a67c",
+      "skillPath": "skills/harden/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "hierarchy": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "7fc359bc6c159c035edec77c90ee3f8d364e1e7230a28adf4120cfa0a94fcf9c",
+      "skillPath": "skills/hierarchy/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "imagery": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "e7b504f7727f51383525591a75cd36b52d089277f5358149e22bf21bd9a7ad8b",
+      "skillPath": "skills/imagery/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "localize": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "9eb8cba793b7a1cf6863688517dd6201cbef1d096676e930d727b296c7a93894",
+      "skillPath": "skills/localize/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "normalize": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "ab40563b0ee358408b8d38aca4eeca65334a71cf8db81078eabba74d6cc42a96",
+      "skillPath": "skills/normalize/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "onboard": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "dfa97fd99c29e7b8a18d32b78ac30314da0424d646f203e09495d64e5f5b2f17",
+      "skillPath": "skills/onboard/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "optimize": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "8103418af5b04eb943711684032429d9dd08e5bcaf4ead70e11b73a6eff4baca",
+      "skillPath": "skills/optimize/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "polish": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "b54e71e1dbbf46175d79f859ddc83e76bfd85996cb8366e1720e7fd7739d4c68",
+      "skillPath": "skills/polish/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "quieter": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "8d45867afbf222d33bbab3c7ac4df3a427223e2c410c725915e01a48164c0dda",
+      "skillPath": "skills/quieter/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "search": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "a948d8178dc44de03781f5ed4a7971f8586e23ddbeb695cab5445d6a0adf06ed",
+      "skillPath": "skills/search/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "security-ux": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "db1ba2dfe5a39386359c2dd00639bd0ba001fe43fa0531d7adf03ce47e22010d",
+      "skillPath": "skills/security-ux/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "setup": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "9fd5d744b8f0bac62171834c2fc8eaed4b789b81729cc375c7449f0a323b5eb6",
+      "skillPath": "skills/setup/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "showcase": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "c5e4b7f29627e3682d385641dad7f91d2ad68cbdfd50858034d1575a094c32e6",
+      "skillPath": "skills/showcase/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "test": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "0c38ac3e36a61d044db76ce3e0aef599825e7a0dbc2a2cd51d16e3941d56851d",
+      "skillPath": "skills/test/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    },
+    "typeset": {
+      "commit": "af21dcfa71d83104a9e0beb04ffedf79f800f53c",
+      "computedHash": "b479897356e25ae18a4bf3d4e31f738b32bbd55145c230e8483b673332428def",
+      "skillPath": "skills/typeset/SKILL.md",
+      "source": "aladicf/better-web-ui",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

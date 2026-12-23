@@ -263,7 +263,7 @@ export function EditorExportDialog({
                     onOpenSettings();
                   }}
                 >
-                  Editor Settings…
+                  Settings…
                 </ClassicyButton>
                 <ClassicyButton isDefault buttonType="button" onClickFunc={handleClose}>
                   Close
@@ -279,7 +279,7 @@ export function EditorExportDialog({
               </div>
               <div className="pt-editor-export-hint">
                 Exporting Markdown to PDF, DOCX and other formats requires Pandoc. Install it on the
-                server, or set the Pandoc path under File &gt; Editor Settings… &gt; Export.
+                server, or set the Pandoc path under Settings… &gt; Export.
               </div>
               <div className="pt-editor-export-actions">
                 <ClassicyButton
@@ -289,7 +289,7 @@ export function EditorExportDialog({
                     onOpenSettings();
                   }}
                 >
-                  Editor Settings…
+                  Settings…
                 </ClassicyButton>
                 <ClassicyButton isDefault buttonType="button" onClickFunc={handleClose}>
                   Close

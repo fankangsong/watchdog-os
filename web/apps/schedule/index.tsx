@@ -403,7 +403,7 @@ export function ScheduleApp({ onLogout }: { onLogout?: () => void }) {
           {
             id: 'sch-m-refresh',
             title: 'Refresh',
-            keyboardShortcut: '⇧⌘R',
+            keyboardShortcut: '⌘R',
             checked: false,
             disabled: loading,
             onClickFunc: () => {

@@ -55,6 +55,7 @@ import {
   pickEditorFont,
 } from '../../common/stores/editorThemes';
 import { CJK_MONO_FALLBACK } from '../../utils/fontStacks';
+import { quitMenuItem } from '../../utils/quitMenuItem';
 import { listSystemFontFamilies } from '../../utils/systemFonts';
 import {
   mergeServerPrefs,
@@ -1003,9 +1004,16 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   const appMenu: ClassicyMenuItem[] = useMemo(
     () => [
       {
-        id: 'ed-app',
+        id: 'ed-menu',
         title: EDITOR_APP_NAME,
-        menuChildren: [aboutMenuItem],
+        menuChildren: [
+          aboutMenuItem,
+          { id: 'spacer' },
+          { id: 'ed-m-settings', title: 'Settings…', keyboardShortcut: '⌘,', onClickFunc: () => setSettingsOpen(true) },
+          { id: 'spacer' },
+          // 共享守卫版退出：编辑器注册了 quit guard，未保存内容会先询问
+          quitMenuItem(EDITOR_APP_ID, EDITOR_APP_NAME, EDITOR_ICON),
+        ],
       },
       {
         id: 'ed-file',
@@ -1024,8 +1032,6 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           { id: 'ed-m-export', title: 'Export…', keyboardShortcut: '⇧⌘E', onClickFunc: () => setExportOpen(true) },
           { id: 'spacer' },
           { id: 'ed-m-restore', title: 'Restore Draft…', onClickFunc: openRecovery },
-          { id: 'spacer' },
-          { id: 'ed-m-prefs', title: 'Editor Settings…', keyboardShortcut: '⌘,', onClickFunc: () => setSettingsOpen(true) },
         ],
       },
       {

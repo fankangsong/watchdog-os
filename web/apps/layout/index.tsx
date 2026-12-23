@@ -64,6 +64,7 @@ export function LayoutApp() {
         title: APP_NAME,
         menuChildren: [
           aboutMenuItem,
+          { id: 'spacer' },
           {
             id: 'layout-m-settings',
             title: 'Settings…',

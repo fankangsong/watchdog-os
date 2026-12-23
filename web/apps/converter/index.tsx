@@ -51,6 +51,8 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
   const [summary, setSummary] = useState<{ text: string; error: boolean } | null>(null);
   /** 最近一次成功导出的 JPEG（导出面板展示地址与复制） */
   const [result, setResult] = useState<ConvResult | null>(null);
+  /** 本次会话累计成功转换数（状态栏右侧统计） */
+  const [convertedCount, setConvertedCount] = useState(0);
   const [alert, setAlert] = useState<ConvAlert | null>(null);
   /** 帮助窗口显隐（条件渲染：classicy 0.79 的常驻窗口会在 app 打开时自开并抢焦点，
    *  静态内容无保留状态的必要） */
@@ -98,7 +100,7 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
       if (!picked || job) return;
       cancelRef.current = false;
       setSummary(null);
-      setResult(null);
+      // 保留上一次成功结果：转换失败/取消时 Export 面板不丢旧的可复制地址
       setJob(picked.name);
       const outName = jpgNameFor(picked.name);
       try {
@@ -112,6 +114,7 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
           size: r.size,
           qualityLabel: qualityLevel.label,
         });
+        setConvertedCount((c) => c + 1);
       } catch (e) {
         if (e instanceof Unauthorized) {
           void handleLogout();
@@ -209,7 +212,7 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
   const appMenu = useMemo(
     () => [
       {
-        id: 'cv-app',
+        id: 'cv-menu',
         title: APP_NAME,
         menuChildren: [
           aboutMenuItem,
@@ -287,8 +290,6 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
                 onChangeFunc={(e) => setPref('quality', e.target.value)}
               />
             </div>
-            <span className="pt-conv-toolbar-sp" />
-            <span className="pt-conv-toolbar-hint">HEIC / HEIF → JPEG</span>
           </div>
 
           <div className="pt-conv-body">
@@ -331,7 +332,7 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
                     {job ? (
                       <ConverterProgress name={job} onCancel={cancelJob} />
                     ) : result ? (
-                      <ConverterResult result={result} />
+                      <ConverterResult result={result} onChooseAnother={startPick} />
                     ) : (
                       <div className="pt-conv-export-idle">
                         <div className="pt-conv-stamp" aria-hidden="true">
@@ -339,8 +340,7 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
                         </div>
                         <div className="pt-conv-idle-title">Nothing exported yet</div>
                         <div className="pt-conv-idle-text">
-                          Converted pictures appear here with an export address you can copy. Files are saved
-                          next to the original.
+                          Converted pictures appear here with an export address you can copy.
                         </div>
                       </div>
                     )}
@@ -356,7 +356,9 @@ export function ConverterApp({ onLogout }: { onLogout: () => void }) {
               {statusLeft}
             </span>
             <span className="pt-conv-status-sp" />
-            <span className="pt-conv-status-right">JPEG · {qualityLevel.label}</span>
+            <span className="pt-conv-status-right">
+              {convertedCount > 0 ? `Converted ${convertedCount}` : ''}
+            </span>
           </div>
         </div>
       </ClassicyWindow>

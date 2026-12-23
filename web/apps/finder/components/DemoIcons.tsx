@@ -10,6 +10,10 @@ import refreshIcon from '../../../assets/icons/fm-refresh.svg?no-inline';
 import viewListIcon from '../../../assets/icons/fm-viewlist.svg?no-inline';
 import hiddenIcon from '../../../assets/icons/fm-hidden.svg?no-inline';
 
+// 目录图标与应用图标 files.svg 同源（Platinum 蓝紫 ramp 文件夹），保证浏览视图、
+// 收藏夹、Info 与桌面/图标库观感一致；文件图标仍为内联像素画以叠加扩展名小标。
+import dirIcon from '../../../assets/icons/files.svg?no-inline';
+
 /** 扩展名小标底色：按文件种类区分代码 / Office 与文档 / 可执行文件等 */
 const KIND_BADGE_COLOR: Record<FileKind, string> = {
   folder: '#333399',
@@ -26,19 +30,21 @@ const KIND_BADGE_COLOR: Record<FileKind, string> = {
   other: '#777777',
 };
 
-/** icon() 像素画：目录/文档/扩展名细分，原样路径与颜色；文件图标右下角叠加扩展名小标 */
+/** icon() 像素画：目录复用 files.svg / 文档绘制扩展名细分；文件图标右下角叠加扩展名小标 */
 export function DemoIcon({ entry, size = 32 }: { entry?: FsEntry | null; size?: number }) {
-  let inner: ReactNode;
   if (!entry || entry.type === 'dir') {
-    inner = (
-      <>
-        <path fill="#222244" d="M2 9h11v2H2zM3 11h26v18H3z" />
-        <path fill="#6666cc" d="M3 11h26v3H3z" />
-        <path fill="#ececfd" d="M4 15h24v13H4z" />
-        <path fill="#000000" d="M2 8h12v1H2zM2 9h1v20H2zM3 28h26v1H3zM28 9h1v20h-1z" />
-      </>
+    return (
+      <img
+        src={dirIcon}
+        width={size}
+        height={size}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+      />
     );
-  } else {
+  }
+  const inner: ReactNode = (() => {
     const ext = extOf(entry.name);
     const kind = kindFor(entry);
     const extLabel = ext.toUpperCase().slice(0, 4);
@@ -60,7 +66,7 @@ export function DemoIcon({ entry, size = 32 }: { entry?: FsEntry | null; size?: 
       ) : (
         <path fill="#777777" d="M9 10h14v1H9zM9 13h14v1H9zM9 16h9v1H9z" />
       );
-    inner = (
+    return (
       <>
         <path fill="#ffffff" d="M7 4h14l5 5v19H7z" />
         <path fill="#000000" d="M7 3h15v1H7zM6 4h1v24H6zM21 4h1v5h-1zM22 8h5v1h-5zM26 9h1v19h-1zM7 27h20v1H7z" />
@@ -83,7 +89,7 @@ export function DemoIcon({ entry, size = 32 }: { entry?: FsEntry | null; size?: 
         )}
       </>
     );
-  }
+  })();
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" shapeRendering="crispEdges" aria-hidden="true">
       {inner}

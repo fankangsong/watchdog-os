@@ -106,13 +106,165 @@
 
 ## 8. 菜单
 
-- `appMenu` 必须 `useMemo`；`contextMenu`、help 菜单项同理。
-- 分隔线 `{ id: 'spacer' }`；菜单项 id `<前缀>-m-<命令>`。
-- 文案英文 Title Case、动词开头；弹对话框的命令加 `…`；破坏性命令先确认；
-  切换项全部显式声明 `checked`；不可用置 `disabled` 而非隐藏。
-- 快捷键用 `⌘` / `⇧` / `⌥` / `⌃` 字形。
-- About 用 `useClassicyAboutMenu`；Help 用 `useClassicyHelpMenu`（items 必须 memo）；
-  退出用共享 `web/utils/quitMenuItem.ts` 助手；Sign Out 仅由 `Desktop.tsx` 注入。
+依据 `docs/classicy-agent-reference/BUILDING-APPS.md` §9 与
+`reference/04-05-menus.md`（组件行为）、ClassicyAppMenuHooks / ClassicyAppQuit
+的 `.d.ts`（助手签名）。本节定义全部应用统一的菜单骨架、分组语义与快捷键
+分配；Classicy 行为以文档为准，本节只叠加项目约定。
+
+### 8.1 骨架与顺序
+
+- 顶级菜单顺序固定：`<APP_NAME>`（应用菜单）→ `File` → `Edit`
+  （仅含文本编辑 / 查找的应用）→ `View` → 应用域菜单（`Go` / `Favorites` /
+  `Range` 等，可选）→ Help（系统渲染，应用不自带）。
+- 顶级菜单 id 统一 `<前缀>-menu` / `-file` / `-edit` / `-view` / `-<域>`；
+  菜单项 id `<前缀>-m-<命令>`（§2）。
+- 分组只用 `{ id: 'spacer' }`：同一组命令相邻，语义突变处才加分隔线，
+  菜单首尾不放 spacer。
+- `appMenu` / `contextMenu` / help 菜单项必须 `useMemo`；省略 `appMenu`
+  不会清空菜单栏（回退窗口已存 menuBar），真要不带菜单的窗口传显式空结构。
+- 应用不得在内容区自绘菜单栏 / 菜单条（finder 的窗内菜单条为存量遗留，
+  其数据源已复用 `appMenu`，重构时迁回 Classicy 渲染）。
+
+### 8.2 应用菜单（首菜单）：About / Settings / Quit 常驻
+
+```
+About <App>            ← useClassicyAboutMenu；id `${appId}_about` 不可改
+────────
+Settings…      ⌘,      ← 无设置窗口的应用可省（schedule / icons）
+────────
+Quit           ⌥Q      ← 必有
+```
+
+- 三项之外不得把应用业务命令堆进首菜单（业务命令归 File / View / 域菜单）。
+- About 会被屏幕菜单栏提升进 Apple 菜单并从应用菜单剥离（Classicy 行为），
+  因此本项目统一只放首菜单，不再向 File 里重复放置。
+- `Settings…` 标题逐字固定，禁用 `Editor Settings…` 等变体；设置窗口范式见 §9。
+- **Quit 必须显式提供，不依赖 ClassicyApp 自动追加的 File ▸ Quit**：菜单树中
+  存在 title `"Quit"`（或 id 尾 `_quit`）的项会抑制自动追加，菜单结构因此
+  稳定（icons / pixart 等无 File 菜单的应用不会被插入一个排最前的临时
+  File 菜单）。统一用共享 `web/utils/quitMenuItem.ts`（id `<appId>-m-quit`）。
+- 有未保存数据的应用（editor 范式）：注册 `registerClassicyAppQuitGuard`，
+  Quit 必须经 `requestClassicyAppQuit`（守卫版）退出，不得直接 dispatch
+  `ClassicyAppClose` 绕过守卫；共享助手应统一改走守卫版（无 guard 注册时
+  行为不变）。
+- Sign Out 仅由 `Desktop.tsx` 注入，应用菜单不放登出项。
+
+### 8.3 File：文档 / 对象生命周期 + 应用主动作
+
+语义分组（每组可省；整组顺序按应用主工作流可调，但同组命令必须相邻）：
+
+1. 新建：`New…` ⌘N / `New Folder…` ⇧⌘N / `New Window`（多窗口应用）；
+2. 打开：`Open…` ⌘O / `Choose File…` ⌘O / `Open Album…`；
+3. 保存 / 导出：`Save` ⌘S / `Export…` / `Convert…` / `Backup Database…`；
+4. 选中对象操作（作用于当前选中项，无选中 `disabled` 保留不隐藏）：
+   `Get Info…` ⌘I / `Print…` ⌘P / `Extract…` / `Compress…` / `Edit Task…`；
+5. 应用主命令（无对象概念的主操作）：`Take Photo` / `Start Recording` /
+   `Run Shortcut` / `Run Renewal Check…`；
+6. 数据进出与连接：`Import…` / `Restore Draft…` / `CUPS Server…`；
+7. `Close Window` ⌘W：可选；提供时固定为末尾 spacer + 该项，onClickFunc
+   用 `useClassicyWindowClose`（窗口关闭钮已可关窗，不强制提供）。
+
+- 无任何文档 / 对象语义时整个 File 菜单可省略（monitor 移走 Refresh 后即省）。
+- `Refresh` 不放 File（→ §8.5 View 首位）；`Delete…` ⌘⌫ 属选中对象操作，
+  必须走确认对话框。
+
+### 8.4 Edit：文本编辑与查找
+
+- 提供条件：应用含可编辑文本（textarea / input / 编辑器）。
+- 标准实现 `useClassicyEditMenu(<前缀>)`（Undo / Cut / Copy / Paste / Clear /
+  Select All，`nativeShortcut`，作用于最后聚焦的文本框）；禁止自建这六项。
+- 允许自建的两类例外（注释声明 + 内联实现）：
+  - 自管编辑器（editor CodeMirror / terminal xterm）：Undo / Redo / Find
+    走自身命令栈，非标准文本框；
+  - 操作对象是文件选择而非文本框（finder）：Cut / Copy / Paste 作用于选中
+    条目，与右键菜单、快捷键三路等价。
+- 查找类命令固定在 Edit 末尾：`Find…` ⌘F / `Find Next` ⌘G /
+  `Find Previous` ⇧⌘G / `Replace…` ⇧⌘H（不放 View）。
+- 不使用 hook 的 `preferencesItem` 参数：Settings 固定在应用菜单（§8.2），
+  不进 Edit 末尾。
+
+### 8.5 View：显示状态
+
+分组顺序（各组可省）：
+
+1. `Refresh` ⌘R（`checked: false`）固定首位；
+2. spacer；
+3. 视图 / 模式互斥组（`View as Icons` / `View as List`、`Cards` / `List`、
+   `Photo Mode` / `Video Mode`、内容区块 tabs）：checked，键位 ⌘1…⌘9；
+4. spacer；
+5. 面板 / 区域开合（`Show Library` / `Show Run Log` / `Mini Monitor` /
+   `Show Left Panel` 等）：checked，键位 ⌥⌘<字母> 或空闲 ⌘ 组合；
+6. 次级窗口类命令（`Dashboard…` 等）可放末尾。
+
+### 8.6 域菜单
+
+- 排在 View 之后，命名用域名词（`Go` / `Favorites` / `Range`）。
+- 仅当 ≥3 条命令且构成独立工作流时独立成菜单，否则并入 View。
+
+### 8.7 checked 显式声明（Classicy 渲染硬约束）
+
+- 勾选列按 `checked !== undefined` 渲染：同一菜单内任何一项声明 `checked`，
+  则该菜单**所有项**必须显式声明（动作项写 `checked: false`），否则无勾选列
+  的项左移约 21px、标题起点错位（finder 已踩坑并注释）。
+- 互斥组 / 开关项必声明；纯动作项在已含 checked 项的菜单里补 `checked: false`。
+
+### 8.8 标准快捷键表
+
+| 命令 | 键 | 归属 |
+|---|---|---|
+| Settings… | ⌘, | 应用菜单 |
+| Quit | ⌥Q | 应用菜单 |
+| New… / New Session / New Task… / New Window | ⌘N | File |
+| New Folder… | ⇧⌘N | File |
+| Open… / Choose File… | ⌘O | File |
+| Save | ⌘S | File |
+| Export… / Convert… / Edit… | ⌘E | File |
+| Get Info… | ⌘I | File |
+| Print… | ⌘P | File |
+| Upload File… | ⌥⌘U | File |
+| Extract… / Compress… | ⌥⌘E / ⌥⌘C | File |
+| Delete… | ⌘⌫ | File |
+| Close Window | ⌘W | File |
+| Undo / Redo | ⌘Z / ⇧⌘Z | Edit |
+| Select All | ⌘A | Edit（hook 自带） |
+| Find… / Find Next / Find Previous / Replace… | ⌘F / ⌘G / ⇧⌘G / ⇧⌘H | Edit |
+| Refresh | ⌘R（应用内被占时 ⇧⌘R） | View |
+| 视图互斥 / 区块切换 | ⌘1…⌘9 | View |
+| 次级切换（数据范围等） | ⌥1…⌥9 | 域菜单 |
+| 面板 / 区域开合 | ⌥⌘<字母> | View |
+
+- 键位应用内唯一；新命令先查本表，表外键位避开表内含义。
+- 字形用 `⌘` / `⇧` / `⌥` / `⌃`；⌘ 的实际监听键由外观包 layout 决定，
+  应用不自行拦截 / preventDefault。
+
+### 8.9 文案与状态
+
+- 英文 Title Case、动词开头；弹对话框的命令加 `…`；破坏性命令先确认。
+- About / Settings… / Quit / Close Window / Refresh / Find… / Undo 等
+  标准命令标题逐字固定，不造变体。
+- 不可用置 `disabled` 而非隐藏（选中对象操作无选中时保留置灰）。
+- Help 命令用 `useClassicyHelpMenu` 注册（items 必须 memo），不出现在
+  `appMenu` 顶层。
+
+### 8.10 存量对齐记录（2026-12 已按本节整改）
+
+1. editor：`Editor Settings…` 移至应用菜单并统一为 `Settings…`
+   （ExportDialog 的路径引用与按钮标签同步）；应用菜单补守卫版 Quit；
+   `ed-app` → `ed-menu`。
+2. chat / finder（含 PreviewWindow）：应用菜单补共享 `quitMenuItem`
+   （原先依赖自动 File ▸ Quit，与其他应用结构不一）；
+   `fm-app` / `fm-pv-app` → `-menu`。
+3. printer / ledger / certs / shortcuts / layout：应用菜单统一三段式
+   （About ─ Settings ─ Quit；chat / finder 原已符合）。
+4. monitor：Refresh 移 View 首位（File 菜单随之省略）；`Range` 移 View 之后。
+5. terminal：Find 组移 Edit 末尾，View 菜单随之省略；`tm-app` → `tm-menu`
+   （windowlessMenu 同步）。
+6. schedule：Refresh 快捷键 ⇧⌘R 改 ⌘R；shortcuts 因 `Run Shortcut` 占 ⌘R
+   保留 ⇧⌘R（§8.8 冲突让位规则）。
+7. pixart：View 菜单 `Refresh` 补 `checked: false`（勾选列对齐）。
+8. camera / converter：`cam-app` / `cv-app` → `-menu`。
+9. `web/utils/quitMenuItem.ts` 改为经 `requestClassicyAppQuit` 的守卫版
+   （editor 已注册 quit guard，直接复用共享助手）。
 
 ## 9. 设置窗口（控制面板范式）
 

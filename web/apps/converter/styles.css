@@ -66,15 +66,6 @@
   width: 160px;
   min-width: 0;
 }
-.pt-conv-toolbar-sp { flex: 1 1 auto; min-width: 0; }
-.pt-conv-toolbar-hint {
-  flex: none;
-  font-family: var(--ptc-mono);
-  font-size: var(--ptc-tiny);
-  line-height: 15px;
-  color: var(--ptc-muted);
-  white-space: nowrap;
-}
 
 /* ---- 内容：双栏工作区（Source | Export） ---- */
 .pt-conv-body {
@@ -495,6 +486,12 @@
   padding-top: 8px;
   border-top: 1px solid var(--ptc-edge);
 }
+.pt-conv-result-foot-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .pt-conv-result-feedback {
   min-width: 0;
   font-size: var(--ptc-small);
@@ -524,7 +521,11 @@
 }
 .pt-conv-status-sp { flex: 1 1 auto; }
 .pt-conv-status-left { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pt-conv-status-right { flex: none; color: var(--ptc-muted); }
+.pt-conv-status-right {
+  flex: none;
+  color: var(--ptc-muted);
+  font-variant-numeric: tabular-nums;
+}
 .pt-conv-status-err { color: var(--ptc-err); }
 
 /* ---- 设置窗口内容（外壳与控件由 Classicy 负责） ---- */
@@ -562,7 +563,7 @@
   color: var(--ptc-muted);
 }
 
-/* ---- 窄容器：双栏改上下堆叠（工作区可滚动），隐藏次要格式提示 ---- */
+/* ---- 窄容器：双栏改上下堆叠（工作区可滚动） ---- */
 @container pt-conv (max-width: 620px) {
   .pt-conv-workspace {
     grid-template-columns: minmax(0, 1fr);
@@ -570,9 +571,6 @@
     align-content: start;
     overflow: auto;
   }
-}
-@container pt-conv (max-width: 380px) {
-  .pt-conv-toolbar-hint { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

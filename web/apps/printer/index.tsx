@@ -312,6 +312,7 @@ export function PrinterApp({ onLogout }: { onLogout?: () => void }) {
         title: APP_NAME,
         menuChildren: [
           aboutMenuItem,
+          { id: 'spacer' },
           {
             id: 'printer-m-settings',
             title: 'Settings…',

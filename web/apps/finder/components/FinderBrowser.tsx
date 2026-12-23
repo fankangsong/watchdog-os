@@ -58,6 +58,7 @@ import {
 } from '../../../common/bridges/converterBridge';
 import { useAppOpen } from '../../../common/hooks/useAppOpen';
 import { cancelByPrefix } from '../../../utils/imageLoader';
+import { quitMenuItem } from '../../../utils/quitMenuItem';
 import { PrintDialog } from '../../../ui/PrintDialog';
 import { ArchiveDialog, archiveFormatOf } from '../../../ui/ArchiveDialog';
 import {
@@ -1263,7 +1264,7 @@ export function FinderBrowser({
   const appMenu = useMemo(
     () => [
       {
-        id: 'fm-app',
+        id: 'fm-menu',
         title: APP_NAME,
         menuChildren: [
           aboutMenuItem,
@@ -1274,6 +1275,8 @@ export function FinderBrowser({
             keyboardShortcut: '⌘,',
             onClickFunc: onOpenSettings,
           },
+          { id: 'spacer' },
+          quitMenuItem(APP_ID, APP_NAME, ICON),
         ],
       },
       {

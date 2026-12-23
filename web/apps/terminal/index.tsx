@@ -212,7 +212,7 @@ export function TerminalApp() {
   // 无窗口时（应用仍在运行）保留菜单栏：New Window 重新打开窗口，与桌面图标重开一致。
   const windowlessMenu = useMemo<ClassicyMenuItem[]>(
     () => [
-      { id: 'tm-app', title: APP_NAME, menuChildren: appMenuChildren },
+      { id: 'tm-menu', title: APP_NAME, menuChildren: appMenuChildren },
       { id: 'tm-file', title: 'File', menuChildren: [newWindowItem] },
       editMenuItem,
     ],

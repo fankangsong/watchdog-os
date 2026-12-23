@@ -9,7 +9,8 @@ import type { FsEntry } from '../../../api';
 import { fmtBytes } from '../../../utils/format';
 import { cancelScope, loadImage } from '../../../utils/imageLoader';
 import { DocxPreview } from '../../../ui/DocxPreview';
-import { APP_ID, APP_NAME, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, iconFor } from '../lib';
+import { APP_ID, APP_NAME, ICON, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, iconFor } from '../lib';
+import { quitMenuItem } from '../../../utils/quitMenuItem';
 
 /* 重型预览渲染器按需加载：CodeMirror / marked+DOMPurify 只在打开对应预览时下载。 */
 const CodeEditor = lazy(() => import('../../../ui/CodeEditor').then((m) => ({ default: m.CodeEditor })));
@@ -255,9 +256,13 @@ export function PreviewWindow({
   const appMenu = useMemo(
     () => [
       {
-        id: 'fm-pv-app',
+        id: 'fm-pv-menu',
         title: APP_NAME,
-        menuChildren: [aboutMenuItem],
+        menuChildren: [
+          aboutMenuItem,
+          { id: 'spacer' },
+          quitMenuItem(APP_ID, APP_NAME, ICON),
+        ],
       },
       {
         id: 'fm-pv-file',

@@ -57,6 +57,13 @@ export function ConverterSettingsWindow({ onClose, onLogout }: ConverterSettings
   /** null = 未保存；保存后需要重启时为服务端返回的字段列表（Converter 目前全部即时生效） */
   const [restartFields, setRestartFields] = useState<string[] | null>(null);
 
+  // 提交失败后把焦点移到第一个错误字段（ClassicyInput 转发原生 <input> ref）
+  const binRef = useRef<HTMLInputElement>(null);
+  const timeoutRef = useRef<HTMLInputElement>(null);
+  const focusField = (field: 'bin' | 'timeoutMs') => {
+    (field === 'bin' ? binRef : timeoutRef).current?.focus();
+  };
+
   const onLogoutRef = useRef(onLogout);
   onLogoutRef.current = onLogout;
 
@@ -101,7 +108,10 @@ export function ConverterSettingsWindow({ onClose, onLogout }: ConverterSettings
       : DEFAULT_TIMEOUT_MS;
     setError('');
     setFieldErrors(timeoutMs === null ? { timeoutMs: 'Enter an integer from 1000 to 600000.' } : {});
-    if (timeoutMs === null) return;
+    if (timeoutMs === null) {
+      focusField('timeoutMs');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -124,6 +134,7 @@ export function ConverterSettingsWindow({ onClose, onLogout }: ConverterSettings
         const field = e.field;
         if (field === 'bin' || field === 'timeoutMs') {
           setFieldErrors((prev) => ({ ...prev, [field]: e.message }));
+          focusField(field);
         }
       } else {
         setError(e instanceof Error ? e.message : String(e));
@@ -169,6 +180,7 @@ export function ConverterSettingsWindow({ onClose, onLogout }: ConverterSettings
               <ClassicyControlGroup label="Server" layout="form">
                 <ClassicyInput
                   id="cv-set-bin"
+                  ref={binRef}
                   labelTitle="FFmpeg Binary"
                   labelSize="small"
                   labelPosition="left"
@@ -185,6 +197,7 @@ export function ConverterSettingsWindow({ onClose, onLogout }: ConverterSettings
                 </ClassicyControlGroupFormRow>
                 <ClassicyInput
                   id="cv-set-timeout"
+                  ref={timeoutRef}
                   labelTitle="Conversion Timeout (ms)"
                   labelSize="small"
                   labelPosition="left"

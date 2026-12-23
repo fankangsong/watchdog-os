@@ -88,7 +88,7 @@ export function PixArtApp() {
         id: 'pixart-view',
         title: 'View',
         menuChildren: [
-          { id: 'px-m-refresh', title: 'Refresh', keyboardShortcut: '⌘R', onClickFunc: refreshDemo },
+          { id: 'px-m-refresh', title: 'Refresh', keyboardShortcut: '⌘R', checked: false, onClickFunc: refreshDemo },
           { id: 'spacer' },
           {
             id: 'px-m-system-art',

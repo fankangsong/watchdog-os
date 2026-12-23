@@ -246,6 +246,9 @@
   gap: var(--button-gap);
 }
 
+/* 左侧附加动作（extraAction）与右侧按钮组之间的弹性间隔 */
+.pt-fp-sp { flex: 1; }
+
 @media (prefers-reduced-motion: reduce) {
   .pt-fp * {
     animation: none !important;

@@ -72,6 +72,7 @@ export function CertificatesApp({ onLogout }: { onLogout?: () => void }) {
         title: APP_NAME,
         menuChildren: [
           aboutMenuItem,
+          { id: 'spacer' },
           {
             id: 'certs-m-settings',
             title: 'Settings…',
