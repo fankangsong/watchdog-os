@@ -105,18 +105,22 @@ export function MarkdownPreview({
   source,
   docPath,
   scope,
+  plain,
 }: {
   source: string;
   docPath?: string;
   /** 归属作用域（如 `finder:<winId>`）；缺省时用组件实例 id，仅靠卸载取消 */
   scope?: string;
+  /** 纯展示模式（如聊天气泡）：跳过代码块包装与复制按钮挂载（copy host 被 CSS 隐藏），
+      省去每次内容更新的一次全文 DOMParser 与 portal 重渲染 */
+  plain?: boolean;
 }) {
   const html = useMemo(() => {
     const sanitized = DOMPurify.sanitize(marked.parse(source, { async: false }) as string);
     // docPath 缺省（如聊天气泡）无文件上下文，保持原行为
     const withImages = docPath ? rewriteImages(sanitized, docPath) : sanitized;
-    return wrapCodeBlocks(withImages);
-  }, [source, docPath]);
+    return plain ? withImages : wrapCodeBlocks(withImages);
+  }, [source, docPath, plain]);
   const rootRef = useRef<HTMLDivElement>(null);
   const scopeRef = useRef(scope || `md:${docPath || 'anon'}:${++uidSeq}`);
   if (scope) scopeRef.current = scope;
@@ -124,11 +128,12 @@ export function MarkdownPreview({
 
   // 每次 html 更新后收集最新代码块的按钮挂载槽，由 React Portal 渲染 ClassicyButton
   useEffect(() => {
+    if (plain) return;
     const root = rootRef.current;
     if (!root) return;
     const slots = Array.from(root.querySelectorAll<HTMLElement>('[data-wd-copy-slot]'));
     setCopySlots((prev) => (prev.length === slots.length && prev.every((el, i) => el === slots[i]) ? prev : slots));
-  }, [html]);
+  }, [html, plain]);
 
   // 受控加载内嵌图片：先取消上一次（含已完成的 blob URL），再对占位 img 建观察器
   useEffect(() => {
@@ -182,17 +187,18 @@ export function MarkdownPreview({
         className="wd-md-preview"
         dangerouslySetInnerHTML={{ __html: html }}
       />
-      {copySlots.map((slot, index) =>
-        createPortal(
-          <MarkdownCopyButton
-            getCode={() =>
-              slot.closest('.wd-md-code-wrap')?.querySelector('pre')?.textContent ?? ''
-            }
-          />,
-          slot,
-          index
-        )
-      )}
+      {!plain &&
+        copySlots.map((slot, index) =>
+          createPortal(
+            <MarkdownCopyButton
+              getCode={() =>
+                slot.closest('.wd-md-code-wrap')?.querySelector('pre')?.textContent ?? ''
+              }
+            />,
+            slot,
+            index
+          )
+        )}
     </>
   );
 }

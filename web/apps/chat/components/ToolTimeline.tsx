@@ -1,7 +1,9 @@
+import { memo } from 'react';
 import type { ToolStep } from '../lib';
 
-/** 工具调用时间线：Platinum 凹陷白格；每步 12px 状态灯 + 名称 + 状态/耗时，详情可展开 */
-export function ToolTimeline({ steps, live }: { steps: ToolStep[]; live: boolean }) {
+/** 工具调用时间线：Platinum 凹陷白格；每步 12px 状态灯 + 名称 + 状态/耗时，详情可展开。
+    memo 化：steps 数组引用仅在活跃行的 commit 中变化，非活跃历史行命中缓存跳过重渲染。 */
+export const ToolTimeline = memo(function ToolTimeline({ steps, live }: { steps: ToolStep[]; live: boolean }) {
   const running = steps.some((s) => s.status === 'running');
   return (
     <details className="wd-chat-disclosure wd-chat-tools-block">
@@ -50,4 +52,4 @@ export function ToolTimeline({ steps, live }: { steps: ToolStep[]; live: boolean
       </div>
     </details>
   );
-}
+});

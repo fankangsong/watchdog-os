@@ -398,6 +398,26 @@
 }
 .wd-chat-ui .wd-chat-err { color: var(--wd-red); font-size: var(--ui-font-size); }
 .wd-chat-ui .wd-chat-empty { font-size: var(--wd-secondary); color: var(--wd-shade); padding: 8px 0; }
+/* Load Earlier：消息列表顶部的向前展开按钮，样式对齐侧栏 Show More */
+.wd-chat-ui .wd-chat-earlier {
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 3px 6px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--wd-dark);
+  font: inherit;
+  font-size: var(--wd-secondary);
+  line-height: 14px;
+  text-align: center;
+  cursor: default;
+}
+.wd-chat-ui .wd-chat-earlier:active {
+  background: var(--wd-hl);
+  color: var(--wd-hl-ink);
+}
 /* 光标是画出来的，不依赖字体里的 ▌字形。 */
 .wd-chat-ui .wd-chat-cursor {
   display: inline-block;
@@ -477,7 +497,22 @@
   outline: 2px solid var(--color-outline, var(--color-theme-04));
   outline-offset: -1px;
 }
-.wd-chat-ui .wd-chat-reasoning > summary { color: var(--wd-dark); }
+.wd-chat-ui .wd-chat-reasoning > summary {
+  color: var(--wd-dark);
+  /* 弹性行：Reasoning 标题 + 首行预告，预告超宽时省略号收口 */
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+.wd-chat-ui .wd-chat-reasoning-preview {
+  flex: 1;
+  min-width: 0;
+  margin-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--wd-shade);
+}
 .wd-chat-ui .wd-chat-reasoning-body {
   margin: 2px 0 4px;
   padding: 6px 8px;

@@ -1,6 +1,6 @@
 # WatchDog OS — Classicy 应用设计规范
 
-面向本项目新增 / 重构 Classicy 应用时的 UI 设计约定。权威约束见根目录 `AGENTS.md`（架构、会话安全、配置、验证）；Classicy 组件的精确 props 以 `node_modules/@classicy/classicy/dist/**/*.d.ts` 为准，禁止凭记忆书写 `Classicy*` API。本文描述的是"怎么画"，不重复"怎么接后端"。
+面向本项目新增 / 重构 Classicy 应用时的 UI 设计约定。权威约束见根目录 `AGENTS.md`（架构、会话安全、配置、验证）；Classicy 组件的精确 props 以 `node_modules/@classicy/classicy/dist/**/*.d.ts` 为准，禁止凭记忆书写 `Classicy*` API。本文描述的是"怎么画"，不重复"怎么接后端"。流程保障（改动顺序、门禁、兜底）见 [ui-design-process.md](./ui-design-process.md)。
 
 参考实现：
 

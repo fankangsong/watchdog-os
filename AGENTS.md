@@ -45,6 +45,7 @@ watchdog-os 2.0.0（MIT）：系统监控面板 + Classicy 桌面（Monitor / Fi
 
 ## UI 规则
 
+- UI 改动按 `docs/ui-design-process.md` 五阶段流程执行（定型 → 对齐 → 生成 → 自检 → 验收）：B/C 类改动先写「UI 变更说明」再写码，Classicy 用法先查 AGENT-REFERENCE §4 分册与 d.ts，完成后跑 `pnpm check:style` 并过走查表。
 - 外壳（桌面 / 菜单栏 / 窗口框 / 滚动条 / 对话框壳 / 主题 token）由 Classicy 原生负责；内容区用自有命名空间（现有 `wd-*`，新代码 `pt-*`），只读 Classicy 主题变量。字面量只在主题层，不写死颜色 / 字号 / 字体到 JSX；中文回落用 `web/utils/fontStacks.ts` 的 `CJK_MONO_FALLBACK`。
 - 1px 线必须是独立 box 的 border；canvas 按整设备像素绘制，禁止拉伸；验收 1 / 1.25 / 1.5 / 2 倍，遵守 `prefers-reduced-motion`。没有 hover 态，只有按下 `:active`（菜单行等明确例外除外）。
 - 菜单：应用只提供 `appMenu` 且用 `useMemo`，系统渲染菜单栏。Sign Out 仅由 `Desktop.tsx` 注入；Help 经 `useClassicyHelpMenu` 注册。菜单项 id 为 `<app前缀>-m-<命令>`，分隔线 `{ id: 'spacer' }`；英文 Title Case、动词开头，弹对话框的命令加 `…`、破坏性命令先确认；切换态用 `checked`（同菜单所有项显式声明）；快捷键用 `⌘`/`⇧`/`⌥`/`⌃` 字形；不可用项置 `disabled` 而非隐藏。
@@ -53,4 +54,4 @@ watchdog-os 2.0.0（MIT）：系统监控面板 + Classicy 桌面（Monitor / Fi
 
 ## 验证
 
-改动后跑 `pnpm typecheck` 与 `pnpm build`；按改动范围运行 `test/` 下的冒烟脚本：自起服务类通过 `test/helpers/test-config.js` 在临时目录生成 `config.yaml` 并用 `WATCHDOG_HOME` 隔离，无需准备；连接既有服务类仍需 `$env:PASSWORD='<访问密码>'` 作为测试客户端输入（填入已配置服务的登录密码）。PWA 用 `node test/test-pwa.js`（未 build 时 SKIP）；会话用 `node test/test-smoke.js`；配置/引导用 `node test/test-yaml-config.mjs`、`node test/test-setup-api.js`、`node test/test-app-config-api.js`。提交前 `node scripts/check-commit-env.mjs`。测试放 `test/`，运维/同步脚本放 `scripts/`；注释与提交信息用中文。
+改动后跑 `pnpm typecheck` 与 `pnpm build`；UI 样式改动另跑 `pnpm check:style`（Classicy 规范机检，`scripts/lint-style.mjs`，违规须清零或确认为脚本头白名单例外）。按改动范围运行 `test/` 下的冒烟脚本：自起服务类通过 `test/helpers/test-config.js` 在临时目录生成 `config.yaml` 并用 `WATCHDOG_HOME` 隔离，无需准备；连接既有服务类仍需 `$env:PASSWORD='<访问密码>'` 作为测试客户端输入（填入已配置服务的登录密码）。PWA 用 `node test/test-pwa.js`（未 build 时 SKIP）；会话用 `node test/test-smoke.js`；配置/引导用 `node test/test-yaml-config.mjs`、`node test/test-setup-api.js`、`node test/test-app-config-api.js`。提交前 `node scripts/check-commit-env.mjs`。测试放 `test/`，运维/同步脚本放 `scripts/`；注释与提交信息用中文。

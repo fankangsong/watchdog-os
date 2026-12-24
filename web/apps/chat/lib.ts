@@ -19,6 +19,8 @@ export interface ChatBubble {
   at?: number;
   /** 推理内容（reasoning_content 增量累积），折叠展示 */
   reasoning?: string;
+  /** 本轮推理耗时（ms；仅本地运行可得：首条正文到达时刻距等待起点） */
+  reasonMs?: number;
   /** 工具执行进度状态行（流式期间展示，结束清除） */
   tool?: string;
   /** 错误气泡：红字显示 error 信息，不参与下一轮上下文 */
@@ -158,6 +160,15 @@ export function fmtChatTime(at: number): string {
   const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   if (d.toDateString() === new Date().toDateString()) return hm;
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${hm}`;
+}
+
+/** 取文本第一个非空行（trim 后返回），无内容返回空串；用于 reasoning 折叠态预览 */
+export function firstLine(s: string): string {
+  for (const line of s.split('\n')) {
+    const t = line.trim();
+    if (t) return t;
+  }
+  return '';
 }
 
 /** 会话标题显示宽度估算：CJK/全角字符占 2 单元，其它占 1 单元 */

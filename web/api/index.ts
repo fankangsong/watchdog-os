@@ -1551,8 +1551,43 @@ export async function fetchChatSessionMessagesRaw(id: string): Promise<unknown> 
   return chatRequest<unknown>(`./api/chat/sessions/${encodeURIComponent(id)}/messages?inline_images=false`);
 }
 
+/**
+ * 历史过程轮归并：hermes agent 的工具调用会产生"只有 reasoning 无正文"的 assistant
+ * 中间轮，逐条渲染会形成一排几乎空的 Reasoning 气泡。这里把连续的空正文 assistant 轮
+ * 向前吸收进下一条有正文的 assistant 轮（reasoning 以空行分隔拼接）；
+ * 直到下一条 user 消息仍无正文的，保留为独立气泡。纯视图层数据变换，
+ * send 组装上下文时无正文气泡本就被过滤，不影响发给 API 的消息序列。
+ */
+function mergeProcessTurns(bubbles: ChatHistoryBubble[]): ChatHistoryBubble[] {
+  const out: ChatHistoryBubble[] = [];
+  const pending: ChatHistoryBubble[] = [];
+  const flushPending = () => {
+    out.push(...pending);
+    pending.length = 0;
+  };
+  for (const b of bubbles) {
+    if (b.role === 'assistant' && !b.content) {
+      pending.push(b);
+      continue;
+    }
+    if (b.role === 'assistant') {
+      // 有正文的 assistant 轮：吸收此前累积的过程轮 reasoning（保持时间顺序拼接）
+      const reasoning = [...pending.map((p) => p.reasoning), b.reasoning]
+        .filter((s): s is string => !!s)
+        .join('\n\n');
+      out.push(reasoning ? { ...b, reasoning } : b);
+      pending.length = 0;
+      continue;
+    }
+    flushPending();
+    out.push(b);
+  }
+  flushPending();
+  return out;
+}
+
 export async function fetchChatSessionMessages(id: string): Promise<ChatHistoryBubble[]> {
-  return adaptSessionMessages(await fetchChatSessionMessagesRaw(id));
+  return mergeProcessTurns(adaptSessionMessages(await fetchChatSessionMessagesRaw(id)));
 }
 
 export async function deleteChatSession(id: string): Promise<void> {

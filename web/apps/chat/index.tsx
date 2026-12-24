@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import './styles.css';
 import {
@@ -53,6 +53,7 @@ import {
   closeRunning,
   fmtChatTime,
   truncateSessionLabel,
+  firstLine,
   filterSlashSkills,
   reconcileRun,
 } from './lib';
@@ -160,6 +161,9 @@ const HERMES_AVATAR_PATHS = pixelArtPaths(HERMES_AVATAR);
 /** 会话列表分页：默认渲染条数，Show More 一次性展开剩余 */
 const SESSIONS_PAGE = 20;
 
+/** 消息视图分片：默认只渲染最后 40 条，Load Earlier 每次向前扩展一批（视图分片，数据层全量） */
+const MESSAGES_TAIL = 40;
+
 /* ---------- 会话工作文件夹 ----------
    hermes API server 无会话级目录参数（model_options 仅 reasoning/service_tier，
    workspace 为 CLI --in 特性）；watchdog 本地维护 sessionId → 目录映射，
@@ -224,6 +228,127 @@ function ChatAvatar({ role }: { role: ChatBubble['role'] }) {
   );
 }
 
+/** 等待状态块：请求已发出但尚无可见正文（理发店条纹 + 秒表 + 工具进度）。
+    秒表下沉到此组件内部：每秒 tick 只重渲染这一小块，不牵动整个消息列表。 */
+function ThinkingIndicator({ thinkStart, thinkTool }: { thinkStart: number; thinkTool: string }) {
+  const [sec, setSec] = useState(0);
+  useEffect(() => {
+    const tick = () => setSec(Math.floor((Date.now() - thinkStart) / 1000));
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [thinkStart]);
+  return (
+    <div className="wd-chat-thinking">
+      <div className="wd-chat-barber" />
+      <div className="wd-chat-thinking-line">
+        <span className="wd-chat-live-dot" />
+        <span className="wd-chat-thinking-title">Thinking · {sec}s Elapsed</span>
+        <span className="wd-chat-cursor" />
+      </div>
+      {thinkTool && <div className="wd-chat-thinking-tool">{thinkTool}</div>}
+    </div>
+  );
+}
+
+/**
+ * 单条消息行（memo）：props 中除 b 外全为标量，copied 由调用方折算为 boolean——
+ * 非活跃气泡 b 引用稳定，流式增量 / 输入打字 / 秒表 tick 都不会触发历史行 reconcile。
+ */
+const MessageRow = memo(function MessageRow({
+  b,
+  copied,
+  showReasoning,
+  live,
+  thinkStart,
+  thinkTool,
+  onCopy,
+}: {
+  b: ChatBubble;
+  copied: boolean;
+  /** 全局 Show Reasoning 开关；活跃流式气泡始终显示，便于实时跟看推理 */
+  showReasoning: boolean;
+  /** 该行是否为当前运行中的 AI 气泡（流式光标/思考块/reasoning 自动展开均以此判定） */
+  live: boolean;
+  thinkStart: number | null;
+  thinkTool: string;
+  onCopy: (b: ChatBubble) => void;
+}) {
+  // reasoning 折叠态预告：首个非空行按显示宽度截断（CJK 兼容），随内容变化缓存
+  const preview = useMemo(
+    () => (b.reasoning ? truncateSessionLabel(firstLine(b.reasoning), 60) : ''),
+    [b.reasoning]
+  );
+  // reasoning 自动展开跟随流式：等待/推理阶段展开，正文到达或流结束收起；
+  // open 状态在行内（放 ChatApp 会击穿 memo），用户手动开合后以手动为准
+  const hasContent = b.content.length > 0;
+  const [reasonOpen, setReasonOpen] = useState(false);
+  const reasonTouched = useRef(false);
+  useEffect(() => {
+    if (reasonTouched.current) return;
+    setReasonOpen(live && !hasContent && !!b.reasoning);
+  }, [live, hasContent, b.reasoning]);
+
+  return (
+    <div className={`wd-chat-row ${b.role}`}>
+      <ChatAvatar role={b.role} />
+      {(b.at || b.content || b.error) && (
+        <div className="wd-chat-meta">
+          {b.at ? <span className="wd-chat-time">{fmtChatTime(b.at)}</span> : null}
+          {(b.content || b.error) && (
+            <button
+              className={`wd-chat-copy${copied ? ' copied' : ''}`}
+              type="button"
+              aria-label={copied ? 'Copied' : 'Copy Message'}
+              title={copied ? 'Copied' : 'Copy Message'}
+              onClick={() => onCopy(b)}
+            >
+              <PixelArtIcon icon={copied ? Check : Copy} size={12} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+      <div className={`wd-chat-bubble ${b.error ? 'assistant' : b.role}`}>
+        {b.tool && <div className="wd-chat-tool">{b.tool}</div>}
+        {b.reasoning && (showReasoning || live) && (
+          <details
+            className="wd-chat-disclosure wd-chat-reasoning"
+            open={reasonOpen}
+            onToggle={(e) => {
+              const now = (e.target as HTMLDetailsElement).open;
+              if (now !== reasonOpen) {
+                reasonTouched.current = true;
+                setReasonOpen(now);
+              }
+            }}
+          >
+            <summary>
+              {`Reasoning${b.reasonMs ? ` · ${Math.max(1, Math.round(b.reasonMs / 1000))}s` : ''}`}
+              {preview && <span className="wd-chat-reasoning-preview">{preview}</span>}
+            </summary>
+            <div className="wd-chat-reasoning-body">{b.reasoning}</div>
+          </details>
+        )}
+        {b.tools && b.tools.length > 0 && <ToolTimeline steps={b.tools} live={live} />}
+        {b.error ? (
+          <div className="wd-chat-err">Failed To Send: {b.error}</div>
+        ) : b.role === 'user' ? (
+          b.content
+        ) : b.content ? (
+          <Suspense fallback={<div className="wd-chat-empty">Loading…</div>}>
+            <MarkdownPreview source={b.content} plain />
+          </Suspense>
+        ) : live && thinkStart !== null ? (
+          <ThinkingIndicator thinkStart={thinkStart} thinkTool={thinkTool} />
+        ) : (
+          // 流式光标仅属于当前运行中的 AI 消息：历史中断轮次留下的空消息不显示
+          live && <span className="wd-chat-cursor" />
+        )}
+      </div>
+    </div>
+  );
+});
+
 /**
  * 聊天应用：经后端 /api/chat/* 代理调用 Hermes。UI 结构为原生按钮/列表/折叠区/输入域
  * + 项目自有 wd-* 样式，主题色字号全部走 Classicy token；
@@ -277,6 +402,10 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   // 当前会话的消息视图（发送后流式更新；切换会话时从服务端拉取整体替换）
   const [messages, setMessages] = useState<ChatBubble[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  // 消息视图分片：数据层保留完整 messages（send 组装上下文用全量），视图只渲染
+  // headCount 之后的部分（切换会话时取尾部 MESSAGES_TAIL 条）；状态式而非派生式，
+  // 流式追加时 headCount 不变、窗口底部自然增长，避免滑窗导致的滚动跳变。
+  const [headCount, setHeadCount] = useState(0);
   const [alert, setAlert] = useState<ChatAlert | null>(null);
   const [input, setInput] = useState('');
   // 会话侧栏显隐：持久化到 localStorage，重启应用后保持用户上次的选择。
@@ -295,6 +424,23 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     }
   }, [sidebarOpen]);
   const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
+  // Reasoning 折叠区显隐：持久化到 localStorage（对齐侧栏开关模式），默认显示；
+  // 关闭后历史行不渲染 reasoning 折叠区，活跃流式气泡始终保留便于实时跟看
+  const [showReasoning, setShowReasoning] = useState(() => {
+    try {
+      return localStorage.getItem('watchdog-chat-reasoning') !== 'hidden';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('watchdog-chat-reasoning', showReasoning ? 'open' : 'hidden');
+    } catch {
+      // localStorage 不可用时（如隐私模式）忽略，仅影响持久化
+    }
+  }, [showReasoning]);
+  const toggleReasoning = useCallback(() => setShowReasoning((v) => !v), []);
   // 各会话最近一轮 SSE usage（promptTokens ≈ 当前上下文大小）。仅本次应用运行内有效。
   const usageBySessionRef = useRef(new Map<string, ChatUsage>());
   const [usageVersion, setUsageVersion] = useState(0);
@@ -331,8 +477,6 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   }, []);
   // 历史加载竞态序号：快速连续切换会话时丢弃过期响应
   const loadSeqRef = useRef(0);
-  // 等待态秒表显示值（等待起点存于 run.thinkStart，这里只存每秒 tick）
-  const [thinkSec, setThinkSec] = useState(0);
   // 用量 Dashboard：窗口条件渲染 + 各卡片各自三态（互不影响）
   const [usageOpen, setUsageOpen] = useState(false);
   const [usagePanelOpen, setUsagePanelOpen] = useState(false);
@@ -555,20 +699,28 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     return () => window.removeEventListener('resize', fit);
   }, [input, state]);
 
-  // 等待态秒表：每秒刷新「已用 Ns」；等待态结束或组件卸载时清理定时器
-  useEffect(() => {
-    if (thinkStart === null) return;
-    const tick = () => setThinkSec(Math.floor((Date.now() - thinkStart) / 1000));
-    tick();
-    const t = setInterval(tick, 1000);
-    return () => clearInterval(t);
-  }, [thinkStart]);
-
   const onListScroll = useCallback(() => {
     const el = listRef.current;
     if (!el) return;
     stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
   }, []);
+
+  /** Load Earlier：向前扩展一批更早的消息；记录展开前几何，渲染后补偿滚动位置防跳变 */
+  const expandAnchorRef = useRef<{ h: number; top: number } | null>(null);
+  const loadEarlier = useCallback(() => {
+    const el = listRef.current;
+    expandAnchorRef.current = el ? { h: el.scrollHeight, top: el.scrollTop } : null;
+    setHeadCount((h) => Math.max(0, h - MESSAGES_TAIL));
+  }, []);
+
+  // Load Earlier 渲染完成后恢复滚动锚点（用户在顶部，stickRef=false，不会触发贴底拉底）
+  useLayoutEffect(() => {
+    const a = expandAnchorRef.current;
+    if (!a) return;
+    expandAnchorRef.current = null;
+    const el = listRef.current;
+    if (el) el.scrollTop = a.top + (el.scrollHeight - a.h);
+  }, [headCount, messages.length]);
 
   /** 拉取服务端会话列表（打开窗口 / Refresh / 新会话首次发送后静默刷新共用）；silent 时不闪 Loading */
   const loadSessions = useCallback(async (silent = false) => {
@@ -696,12 +848,31 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     if (isTemp) applyViewRunKey(key);
     bumpRuns();
 
-    // 双写：增量永远累积进 run 快照；仅当该会话正被查看时才同步进 messages 视图
+    // 双写：增量永远累积进 run 快照；仅当该会话正被查看时才同步进 messages 视图。
+    // SSE 事件可能每秒几十条，逐条 setMessages 会把每次增量放大为全组件重渲染；
+    // 这里按帧合并：commit 只写快照，每帧最多刷一次视图，多次增量合并为一次应用。
     const aiId = aiBubble.id;
     const isLive = () => (currentIdRef.current ?? viewRunKeyRef.current) === run.key;
+    let flushScheduled = false;
+    let flushHandle = 0;
+    const flush = () => {
+      flushScheduled = false;
+      if (!isLive()) return;
+      setMessages((prev) => prev.map((b) => (b.id === aiId ? { ...run.aiBubble } : b)));
+    };
     const commit = (patch: Partial<ChatBubble>) => {
       run.aiBubble = { ...run.aiBubble, ...patch };
-      if (isLive()) setMessages((prev) => prev.map((b) => (b.id === aiId ? { ...b, ...patch } : b)));
+      if (!isLive() || flushScheduled) return;
+      flushScheduled = true;
+      flushHandle = requestAnimationFrame(flush);
+    };
+    // 终态收尾：取消未决 rAF 并同步落盘最后一帧，保证 done/error 当帧可见
+    const flushNow = () => {
+      if (flushScheduled) {
+        cancelAnimationFrame(flushHandle);
+        flushScheduled = false;
+      }
+      flush();
     };
 
     // 本轮工具时间线（闭包累积，经 commit 写回气泡与 run 快照）
@@ -740,12 +911,15 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         bumpRuns();
       },
       onDelta: (t) => {
-        // 首条正文到达即结束等待态，后续 tool.progress 回退到气泡内小状态行
+        // 首条正文到达即结束等待态（顺带记录推理耗时），后续 tool.progress 回退到气泡内小状态行
         if (run.thinkStart !== null) {
+          const reasonMs = Date.now() - run.thinkStart;
           run.thinkStart = null;
           run.thinkTool = '';
+          commit({ content: run.aiBubble.content + t, reasonMs });
+        } else {
+          commit({ content: run.aiBubble.content + t });
         }
-        commit({ content: run.aiBubble.content + t });
       },
       onReasoning: (t) => commit({ reasoning: (run.aiBubble.reasoning ?? '') + t }),
       onToolProgress: (d) => {
@@ -809,6 +983,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       onDone: () => {
         tools = closeRunning(tools, 'done');
         commit({ tool: undefined, tools: [...tools] });
+        flushNow();
         run.running = false;
         // 查看中：视图已是最终态，直接消费 run；后台结束的 run 保留，待切回时 reconcileRun 对齐服务端
         if (isLive()) runsRef.current.delete(run.key);
@@ -818,6 +993,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       onError: (e) => {
         tools = closeRunning(tools, 'error');
         commit({ tool: undefined, error: e.message, tools: [...tools] });
+        flushNow();
         run.running = false;
         if (isLive()) runsRef.current.delete(run.key);
         bumpRuns();
@@ -853,7 +1029,10 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       try {
         const bubbles = (await fetchChatSessionMessages(id)).map<ChatBubble>((b) => ({ ...b, id: uid() }));
         if (loadSeqRef.current !== seq) return; // 已被更新的切换覆盖
-        setMessages(reconcileRun(bubbles, run, id, runsRef.current, bumpRuns));
+        const merged = reconcileRun(bubbles, run, id, runsRef.current, bumpRuns);
+        setMessages(merged);
+        // 视图默认只渲染尾部一批，更早的消息由 Load Earlier 按需展开
+        setHeadCount(Math.max(0, merged.length - MESSAGES_TAIL));
       } catch (e) {
         if (loadSeqRef.current !== seq) return;
         if (e instanceof Unauthorized) {
@@ -879,6 +1058,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     applyCurrentId(null);
     applyViewRunKey(null);
     setMessages([]);
+    setHeadCount(0);
     setInput('');
     setSlashOpen(false);
     setSlashQuery('');
@@ -971,6 +1151,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       if (currentIdRef.current && idSet.has(currentIdRef.current)) {
         applyCurrentId(null);
         setMessages([]);
+        setHeadCount(0);
       }
     },
     [applyCurrentId, bumpRuns]
@@ -1159,6 +1340,9 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   );
   const hiddenSessionCount = serverSessions.length - visibleSessions.length;
 
+  // 消息尾部分片视图：headCount 之前的消息不渲染，由顶部 Load Earlier 按需展开
+  const viewMessages = useMemo(() => messages.slice(headCount), [messages, headCount]);
+
   /** Show More：展开剩余全部会话 */
   const showAllSessions = useCallback(() => {
     setVisibleCount((v) => Math.max(v, serverSessions.length));
@@ -1239,11 +1423,17 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         id: 'chat-view',
         title: 'View',
         menuChildren: [
-          { id: 'chat-m-usage', title: 'Dashboard…', keyboardShortcut: '⌘D', onClickFunc: openUsage },
+          { id: 'chat-m-usage', title: 'Dashboard…', keyboardShortcut: '⌘D', checked: false, onClickFunc: openUsage },
+          {
+            id: 'chat-m-reasoning',
+            title: showReasoning ? 'Hide Reasoning' : 'Show Reasoning',
+            checked: showReasoning,
+            onClickFunc: toggleReasoning,
+          },
         ],
       },
     ],
-    [aboutMenuItem, editMenu, newSession, openUsage, openSettings]
+    [aboutMenuItem, editMenu, newSession, openUsage, openSettings, showReasoning, toggleReasoning]
   );
 
   // ↑↓ 键盘导航只走当前可见的分页会话
@@ -1549,66 +1739,31 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                       ) : (
                         messages.length === 0 && <div className="wd-chat-empty">Start A Conversation With Hermes.</div>
                       )}
-                      {messages.map((b) => (
-                        <div key={b.id} className={`wd-chat-row ${b.role}`}>
-                          <ChatAvatar role={b.role} />
-                          {(b.at || b.content || b.error) && (
-                            <div className="wd-chat-meta">
-                              {b.at ? <span className="wd-chat-time">{fmtChatTime(b.at)}</span> : null}
-                              {(b.content || b.error) && (
-                                <button
-                                  className={`wd-chat-copy${copiedIds.has(b.id) ? ' copied' : ''}`}
-                                  type="button"
-                                  aria-label={copiedIds.has(b.id) ? 'Copied' : 'Copy Message'}
-                                  title={copiedIds.has(b.id) ? 'Copied' : 'Copy Message'}
-                                  onClick={() => copyBubble(b)}
-                                >
-                                  <PixelArtIcon
-                                    icon={copiedIds.has(b.id) ? Check : Copy}
-                                    size={12}
-                                    aria-hidden="true"
-                                  />
-                                </button>
-                              )}
-                            </div>
-                          )}
-                          <div className={`wd-chat-bubble ${b.error ? 'assistant' : b.role}`}>
-                            {b.tool && <div className="wd-chat-tool">{b.tool}</div>}
-                            {b.reasoning && (
-                              <details className="wd-chat-disclosure wd-chat-reasoning">
-                                <summary>Reasoning</summary>
-                                <div className="wd-chat-reasoning-body">{b.reasoning}</div>
-                              </details>
-                            )}
-                            {b.tools && b.tools.length > 0 && (
-                              <ToolTimeline steps={b.tools} live={streaming && b.id === activeAiId} />
-                            )}
-                            {b.error ? (
-                              <div className="wd-chat-err">Failed To Send: {b.error}</div>
-                            ) : b.role === 'user' ? (
-                              b.content
-                            ) : b.content ? (
-                              <Suspense fallback={<div className="wd-chat-empty">Loading…</div>}>
-                                <MarkdownPreview source={b.content} />
-                              </Suspense>
-                            ) : b.id === activeAiId && thinkStart !== null ? (
-                              // 等待状态块：请求已发出但尚无可见正文（理发店条纹 + 秒表 + 工具进度）
-                              <div className="wd-chat-thinking">
-                                <div className="wd-chat-barber" />
-                                <div className="wd-chat-thinking-line">
-                                  <span className="wd-chat-live-dot" />
-                                  <span className="wd-chat-thinking-title">Thinking · {thinkSec}s Elapsed</span>
-                                  <span className="wd-chat-cursor" />
-                                </div>
-                                {thinkTool && <div className="wd-chat-thinking-tool">{thinkTool}</div>}
-                              </div>
-                            ) : (
-                              // 流式光标仅属于当前运行中的 AI 消息：历史中断轮次留下的空消息不显示
-                              streaming && b.id === activeAiId && <span className="wd-chat-cursor" />
-                            )}
-                          </div>
-                        </div>
-                      ))}
+                      {headCount > 0 && (
+                        <button
+                          className="wd-chat-earlier"
+                          type="button"
+                          onClick={loadEarlier}
+                          title={`Show ${headCount} Earlier Message${headCount > 1 ? 's' : ''}`}
+                        >
+                          Load Earlier Messages ({headCount})
+                        </button>
+                      )}
+                      {viewMessages.map((b) => {
+                        const live = streaming && b.id === activeAiId;
+                        return (
+                          <MessageRow
+                            key={b.id}
+                            b={b}
+                            copied={copiedIds.has(b.id)}
+                            showReasoning={showReasoning}
+                            live={live}
+                            thinkStart={live ? thinkStart : null}
+                            thinkTool={live ? thinkTool : ''}
+                            onCopy={copyBubble}
+                          />
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
