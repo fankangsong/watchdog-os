@@ -769,6 +769,116 @@
 }
 .wd-chat-ui .wd-chat-slash-empty { color: var(--wd-shade); font-size: var(--wd-secondary); }
 
+/* 模型选择面板：按提供商分组折叠，向上弹出（footer overflow: clip 不能承载，
+   与 wd-chat-slash 同层同范式）。滚动视口 400px = 20 行 × 20px，一次可查看 20 个模型。 */
+.wd-chat-ui .wd-model-pop {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 2px);
+  z-index: 20;
+  width: min(420px, calc(100vw - 56px));
+  box-sizing: border-box;
+  border: 1px solid var(--wd-ink);
+  background: var(--wd-face);
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--wd-ink) 40%, transparent);
+}
+.wd-chat-ui .wd-model-pop-scroll { max-height: 400px; overflow-y: auto; }
+.wd-chat-ui .wd-model-pop-group + .wd-model-pop-group { border-top: 1px solid var(--wd-edge); }
+/* 组头：折叠三角用 1px 阶梯边框（wd-chat-disclosure 同款），按下反色，无 hover 态。 */
+.wd-chat-ui .wd-model-pop-group-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  padding: 2px 8px 2px 6px;
+  height: 20px;
+  line-height: 16px;
+  background: var(--wd-face);
+  color: var(--wd-dark);
+  font-weight: 700;
+  font-size: var(--wd-secondary);
+  text-align: left;
+}
+.wd-chat-ui .wd-model-pop-group-btn::before {
+  content: "";
+  flex: none;
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid var(--wd-dark);
+}
+.wd-chat-ui .wd-model-pop-group-btn[aria-expanded="true"]::before {
+  border-top: 5px solid var(--wd-dark);
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 0;
+}
+.wd-chat-ui .wd-model-pop-group-btn:active:not(:disabled) {
+  background: var(--wd-shade);
+  color: var(--color-white);
+}
+.wd-chat-ui .wd-model-pop-group-btn:active:not(:disabled)::before { border-left-color: var(--color-white); }
+.wd-chat-ui .wd-model-pop-group-btn[aria-expanded="true"]:active:not(:disabled)::before {
+  border-top-color: var(--color-white);
+  border-left-color: transparent;
+  border-right-color: transparent;
+}
+.wd-chat-ui .wd-model-pop-group-btn:disabled { color: var(--wd-shade); }
+.wd-chat-ui .wd-model-pop-group-btn:disabled::before { border-left-color: var(--wd-shade); }
+.wd-chat-ui .wd-model-pop-group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wd-chat-ui .wd-model-pop-group-count {
+  flex: none;
+  font-weight: 400;
+  font-size: var(--wd-tertiary);
+  color: var(--wd-shade);
+  font-variant-numeric: tabular-nums;
+}
+.wd-chat-ui .wd-model-pop-group-btn:disabled .wd-model-pop-group-count { color: var(--wd-shade); }
+.wd-chat-ui .wd-model-pop-list { margin: 0; padding: 0 0 2px; list-style: none; }
+.wd-chat-ui .wd-model-pop-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  padding: 2px 8px;
+  height: 20px;
+  line-height: 16px;
+  background: transparent;
+  color: var(--wd-ink);
+  font-size: var(--wd-secondary);
+  text-align: left;
+}
+.wd-chat-ui .wd-model-pop-item:active,
+.wd-chat-ui .wd-model-pop-item.sel { background: var(--wd-hl); color: var(--wd-hl-ink); }
+.wd-chat-ui .wd-model-pop-check { flex: none; width: 12px; }
+.wd-chat-ui .wd-model-pop-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--pt-mono-font);
+}
+.wd-chat-ui .wd-model-pop-mark {
+  flex: none;
+  margin-left: 6px;
+  padding: 0 2px;
+  border: 1px solid currentColor;
+  font-size: var(--wd-tertiary);
+  line-height: 12px;
+}
+.wd-chat-ui .wd-model-pop-empty { padding: 6px 8px; font-size: var(--wd-secondary); color: var(--wd-shade); }
+
 /* ---------- status line ---------- */
 /* 底部工具栏（design-guide §5：6px 面 + 20px 控件 + 1px 黑线），与顶部 wd-chat-toolbar 对称；
    bevel 上缘亮线，与 toolbar 的下缘亮线镜像。 */

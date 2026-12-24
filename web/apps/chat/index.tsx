@@ -66,6 +66,7 @@ import { ChatSettingsWindow } from './components/ChatSettingsWindow';
 import { ChatOnboardingWindow } from './components/ChatOnboardingWindow';
 import { FsPickerDialog } from '../../ui/FsPickerDialog';
 import { UsageSetupPanel } from './components/UsageSetupPanel';
+import { ModelPickerPopover } from './components/ModelPickerPopover';
 
 /* marked+DOMPurify 只在渲染 AI 回复时下载，不压进桌面首屏入口 chunk。 */
 const MarkdownPreview = lazy(() =>
@@ -509,6 +510,8 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const modelBtnRef = useRef<HTMLButtonElement | null>(null);
   const effortBtnRef = useRef<HTMLButtonElement | null>(null);
+  // 模型选择面板：footer 有 overflow: clip，面板挂 composer 层向上弹出（wd-chat-slash 同范式）
+  const [modelPopOpen, setModelPopOpen] = useState(false);
   const stickRef = useRef(true);
 
   // 聊天内容支持选中复制（classicy 桌面容器全局 user-select:none，消息区经 wd-selectable 放开）：
@@ -1465,26 +1468,6 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     { label: 'TOTAL', value: contextTokens, title: 'Latest turn — prompt tokens (current context size)' },
   ];
 
-  const modelMenuItems = useMemo<ClassicyMenuItem[]>(() => {
-    const currentModel = selectedModel?.model || modelOptions.model;
-    const currentProvider = selectedModel?.provider || modelOptions.provider;
-    if (modelOptions.providers.length === 0) {
-      return [{ id: 'chat-m-model-empty', title: 'No Models Available', checked: false, disabled: true }];
-    }
-    // 按提供商分组：父项为提供商名（Classicy 原生 submenu，默认折叠、悬停/按下展开）
-    return modelOptions.providers.map((p) => ({
-      id: `chat-m-provider-${p.slug}`,
-      title: p.name,
-      disabled: p.models.length === 0,
-      menuChildren: p.models.map((m) => ({
-        id: `chat-m-model-${p.slug}-${m}`,
-        title: `${m}${p.capabilities?.[m]?.reasoning ? ' (R)' : ''}`,
-        checked: currentModel === m && currentProvider === p.slug,
-        onClickFunc: () => setSelectedModel({ model: m, provider: p.slug }),
-      })),
-    }));
-  }, [modelOptions, selectedModel]);
-
   const effortMenuItems = useMemo<ClassicyMenuItem[]>(
     () =>
       ['', ...HERMES_REASONING_EFFORTS].map((v) => ({
@@ -1818,6 +1801,17 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                         </div>
                       )}
                     </div>
+                    {/* 模型选择面板：按提供商分组折叠，向上弹出（footer overflow: clip 不能承载） */}
+                    {modelPopOpen && (
+                      <ModelPickerPopover
+                        providers={modelOptions.providers}
+                        currentModel={selectedModel?.model || modelOptions.model}
+                        currentProvider={selectedModel?.provider || modelOptions.provider}
+                        anchorRef={modelBtnRef}
+                        onSelect={(model, provider) => setSelectedModel({ model, provider })}
+                        onClose={() => setModelPopOpen(false)}
+                      />
+                    )}
                     {streaming ? (
                       <button className="ghost" type="button" onClick={stop}>Stop</button>
                     ) : (
@@ -1837,11 +1831,12 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                     按钮文案：未显式选择时只显示 label（跟随服务端默认），选择后只显示所选值。 */}
                 <div className="wd-chat-footer" id="chat-footer">
                   <button
-                    className="ghost chat-popup-btn"
+                    className={`ghost chat-popup-btn${modelPopOpen ? ' open' : ''}`}
                     type="button"
                     ref={modelBtnRef}
-                    aria-haspopup="menu"
-                    onClick={() => openPopup(modelMenuItems, modelBtnRef.current)}
+                    aria-haspopup="listbox"
+                    aria-expanded={modelPopOpen}
+                    onClick={() => setModelPopOpen((v) => !v)}
                   >
                     {selectedModel ? selectedModel.model : 'Model'}
                     <i className="pop-tri" aria-hidden="true" />
