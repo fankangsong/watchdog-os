@@ -1471,18 +1471,18 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     if (modelOptions.providers.length === 0) {
       return [{ id: 'chat-m-model-empty', title: 'No Models Available', checked: false, disabled: true }];
     }
-    const items: ClassicyMenuItem[] = [];
-    for (const p of modelOptions.providers) {
-      for (const m of p.models) {
-        items.push({
-          id: `chat-m-model-${p.slug}-${m}`,
-          title: `${p.name} · ${m}${p.capabilities?.[m]?.reasoning ? ' (R)' : ''}`,
-          checked: currentModel === m && currentProvider === p.slug,
-          onClickFunc: () => setSelectedModel({ model: m, provider: p.slug }),
-        });
-      }
-    }
-    return items;
+    // 按提供商分组：父项为提供商名（Classicy 原生 submenu，默认折叠、悬停/按下展开）
+    return modelOptions.providers.map((p) => ({
+      id: `chat-m-provider-${p.slug}`,
+      title: p.name,
+      disabled: p.models.length === 0,
+      menuChildren: p.models.map((m) => ({
+        id: `chat-m-model-${p.slug}-${m}`,
+        title: `${m}${p.capabilities?.[m]?.reasoning ? ' (R)' : ''}`,
+        checked: currentModel === m && currentProvider === p.slug,
+        onClickFunc: () => setSelectedModel({ model: m, provider: p.slug }),
+      })),
+    }));
   }, [modelOptions, selectedModel]);
 
   const effortMenuItems = useMemo<ClassicyMenuItem[]>(

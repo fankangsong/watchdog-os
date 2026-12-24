@@ -50,8 +50,6 @@
   outline-offset: 1px;
 }
 
-.pt-cert [hidden] { display: none !important; }
-
 /* ---------- 工具栏 ---------- */
 
 .ptc-toolbar {
@@ -62,6 +60,12 @@
   background: var(--ptc-chrome);
   border-bottom: 1px solid var(--ptc-ink);
   box-sizing: border-box;
+  flex: none;
+}
+
+/* 工具栏按钮区（ClassicyButtonToolbar）的布局壳：只管 flex 占位，不触碰 .classicy* 内部视觉 */
+.ptc-toolbar-buttons {
+  display: flex;
   flex: none;
 }
 
@@ -85,28 +89,6 @@
 
 .ptc-spacer {
   flex: 1 1 auto;
-}
-
-.ptc-btn {
-  flex: none;
-  height: 20px;
-  padding: 0 10px;
-  box-sizing: border-box;
-  font-size: var(--ui-font-size);
-  color: var(--ptc-text);
-  background: var(--ptc-paper);
-  border: 1px solid var(--ptc-shade);
-  border-radius: 0;
-  cursor: default;
-}
-
-.ptc-btn:active:not(:disabled) {
-  background: var(--ptc-shade);
-}
-
-.ptc-btn:disabled {
-  color: var(--ptc-muted);
-  background: var(--ptc-face);
 }
 
 /* ---------- 主体布局 ---------- */
@@ -156,14 +138,17 @@
   user-select: text;
 }
 
-.ptc-side-list {
+.ptc-side-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  padding: 8px;
+  min-width: 0;
+}
+
+.ptc-side-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  padding: 8px;
 }
 
 .ptc-side-empty {
@@ -282,16 +267,22 @@
 
 /* ---------- 右侧主面板 ---------- */
 
-.ptc-main {
-  display: flex;
-  flex-direction: column;
+/* 主滚动区：外观原生滚动条由 ClassicyScrollArea 负责（规范 §7）；
+   padding 留在内层，滚动条贴容器边缘，内容不足仍铺满（规范 §15） */
+.ptc-main-scroll {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
+}
+
+.ptc-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   padding: 10px;
   gap: 10px;
-  overflow-y: auto;
   box-sizing: border-box;
+  min-height: 100%;
 }
 
 .ptc-main-empty {
@@ -402,7 +393,8 @@
   color: var(--ptc-muted);
 }
 
-/* 剩余天数刻度条（0–90 天；阈值刻度线独立元素） */
+/* 剩余天数刻度条（0–90 天，左 90d / 右 0d；阈值刻度线独立元素）。
+   填充右锚定：填充左缘 = 剩余天数在轴上的位置，剩 warn / critical 天时正好压住对应刻度线。 */
 
 .ptc-bar {
   position: relative;
@@ -416,7 +408,7 @@
   position: absolute;
   top: 2px;
   bottom: 2px;
-  left: 2px;
+  right: 2px;
   min-width: 2px;
 }
 
@@ -510,6 +502,11 @@
 
 /* ---------- 历史时间线 ---------- */
 
+.ptc-history-filter {
+  display: flex;
+  flex: none;
+}
+
 .ptc-history {
   display: flex;
   flex-direction: column;
@@ -517,39 +514,16 @@
   min-height: 120px;
 }
 
-.ptc-chips {
-  display: flex;
-  gap: 4px;
-}
-
-.ptc-chip {
-  height: 20px;
-  padding: 0 8px;
-  box-sizing: border-box;
-  font-size: var(--ui-font-size);
-  color: var(--ptc-text2);
-  background: var(--ptc-face);
-  border: 1px solid var(--ptc-shade);
-  border-radius: 0;
-  cursor: default;
-}
-
-.ptc-chip.on {
-  color: var(--ptc-text);
-  background: var(--ptc-shade);
-}
-
-.ptc-chip:active {
-  background: var(--ptc-edge);
-}
-
-.ptc-timeline {
+.ptc-timeline-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
+  min-width: 0;
   background: var(--ptc-face);
   border: 1px solid var(--ptc-edge);
   box-sizing: border-box;
+}
+
+.ptc-timeline {
   padding: 6px 8px;
 }
 
@@ -670,17 +644,6 @@
   }
 }
 
-.ptc-run-toggle {
-  height: 20px;
-  padding: 0 8px;
-  box-sizing: border-box;
-  font-size: var(--ui-font-size);
-  color: var(--ptc-text2);
-  background: var(--ptc-paper);
-  border: 1px solid var(--ptc-shade);
-  cursor: default;
-}
-
 .ptc-run-output {
   flex-basis: 100%;
   margin: 0;
@@ -690,7 +653,7 @@
   background: var(--ptc-paper);
   border: 1px solid var(--ptc-edge);
   font-family: var(--pt-mono-font);
-  font-size: var(--ui-font-size);
+  font-size: var(--mono-font-size, var(--ui-font-size));
   line-height: 1.4;
   color: var(--ptc-text);
   white-space: pre-wrap;
@@ -706,7 +669,7 @@
   align-items: center;
   gap: 8px;
   height: 15px;
-  padding: 0 10px;
+  padding: 0 22px 0 10px;
   font-size: var(--ui-font-size);
   line-height: 14px;
   background: var(--ptc-chrome);
@@ -734,6 +697,36 @@
   flex: none;
   color: var(--ptc-muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Help 次窗（参考 camera Help 窗配方；窗口高度贴合内容，桌面过矮时 whenCapped 滚动） ---------- */
+
+.ptc-help {
+  box-sizing: border-box;
+  padding: var(--control-padding) calc(var(--control-padding) * 1.5);
+  line-height: 1.6;
+}
+
+.ptc-help-title {
+  font-weight: bold;
+  margin: var(--control-padding) 0 4px;
+}
+
+.ptc-help-list {
+  margin: 0 0 var(--control-padding);
+  padding-left: calc(var(--control-padding) * 2.5);
+}
+
+.ptc-help-list li {
+  margin-bottom: 2px;
+}
+
+.ptc-help-kbd {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px var(--control-padding);
+  font-size: var(--ui-font-size);
+  color: var(--color-system-05);
 }
 
 /* ---------- Settings 次窗（基准配方：web/apps/layout Settings，见 docs/design-guide.md §9/§14）----------

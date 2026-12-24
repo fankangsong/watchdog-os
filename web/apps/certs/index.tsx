@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ClassicyAlert, ClassicyApp, ClassicyWindow, useClassicyAboutMenu } from '@classicy/classicy';
+import {
+  ClassicyAlert,
+  ClassicyApp,
+  ClassicyBevelButton,
+  ClassicyButtonToolbar,
+  ClassicyScrollArea,
+  ClassicyWindow,
+  useClassicyAboutMenu,
+  useClassicyHelpMenu,
+  type ClassicyMenuItem,
+} from '@classicy/classicy';
 import { refreshCerts, runRenewalCheck, Unauthorized, type CertDomainSnapshot } from '../../api';
 import { CERTS_POLL_INTERVAL_MS, CERTS_RENEWAL_POLL_MS, certsPoll } from '../../common/polls';
 import { useSharedPoll } from '../../common/sharedPoll';
@@ -11,6 +21,7 @@ import { DomainPanel } from './components/DomainPanel';
 import { PipelineStages } from './components/PipelineStages';
 import { HistoryTimeline } from './components/HistoryTimeline';
 import { CertsSettingsWindow } from './components/CertsSettingsWindow';
+import { CertsHelpWindow } from './components/CertsHelpWindow';
 import './styles.css';
 
 /** 应用：SSL 证书监控 / 续期链路可视化（Local acme → NPM → DSM → Live TLS） */
@@ -23,6 +34,7 @@ export function CertificatesApp({ onLogout }: { onLogout?: () => void }) {
   /** 左侧选中的域名（空 = 第一项） */
   const [selected, setSelected] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   /** Run Renewal Check… 的确认框 */
   const [confirmRun, setConfirmRun] = useState(false);
   /** 手动操作的反馈（刷新 / 续期检查启动失败等），就地展示在状态栏 */
@@ -64,6 +76,12 @@ export function CertificatesApp({ onLogout }: { onLogout?: () => void }) {
 
   const renewalRun = state?.renewalRun;
   const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
+  // Help 菜单由系统渲染，这里只注册帮助项（items 需保持引用稳定，规范 §8.9）
+  const helpItems = useMemo<ClassicyMenuItem[]>(
+    () => [{ id: 'certs-m-help', title: 'Certificates Help…', onClickFunc: () => setHelpOpen(true) }],
+    []
+  );
+  useClassicyHelpMenu(APP_ID, helpItems);
 
   const appMenu = useMemo(
     () => [
@@ -88,19 +106,24 @@ export function CertificatesApp({ onLogout }: { onLogout?: () => void }) {
         title: 'File',
         menuChildren: [
           {
-            id: 'certs-m-refresh',
-            title: 'Refresh',
-            keyboardShortcut: '⌘R',
-            checked: false,
-            onClickFunc: refresh,
-          },
-          { id: 'spacer' },
-          {
             id: 'certs-m-renew',
             title: 'Run Renewal Check…',
             checked: false,
             disabled: renewalRun?.running === true,
             onClickFunc: () => setConfirmRun(true),
+          },
+        ],
+      },
+      {
+        id: 'certs-view',
+        title: 'View',
+        menuChildren: [
+          {
+            id: 'certs-m-refresh',
+            title: 'Refresh',
+            keyboardShortcut: '⌘R',
+            checked: false,
+            onClickFunc: refresh,
           },
         ],
       },
@@ -173,18 +196,22 @@ export function CertificatesApp({ onLogout }: { onLogout?: () => void }) {
                 {`Renewal Check Running${renewalRun.startedAt ? ` · ${Math.max(0, Math.round((Date.now() - renewalRun.startedAt) / 1000))}s` : ''}…`}
               </span>
             ) : null}
-            <button type="button" className="ptc-btn" disabled={refreshing || !!errorText} onClick={refresh}>
-              {refreshing ? 'Refreshing…' : 'Refresh'}
-            </button>
-            <button
-              type="button"
-              className="ptc-btn"
-              disabled={renewalRun?.running === true || !!errorText}
-              title="Run renew.sh (Skips Automatically When Not Due)"
-              onClick={() => setConfirmRun(true)}
-            >
-              Run Renewal Check…
-            </button>
+            {/* 工具栏按钮试点：Classicy 原生工具栏原语（默认 large 档：字号 12px / 高 20px）。
+                外层 .ptc-toolbar-buttons 只做布局（flex:none），不触碰 .classicy* 内部视觉 */}
+            <div className="ptc-toolbar-buttons">
+              <ClassicyButtonToolbar size="large" aria-label="Certificates Actions">
+                <ClassicyBevelButton disabled={refreshing} onClickFunc={refresh}>
+                  {refreshing ? 'Refreshing…' : 'Refresh'}
+                </ClassicyBevelButton>
+                <ClassicyBevelButton
+                  disabled={renewalRun?.running === true || !!errorText}
+                  title="Run renew.sh (Skips Automatically When Not Due)"
+                  onClickFunc={() => setConfirmRun(true)}
+                >
+                  Run Renewal Check…
+                </ClassicyBevelButton>
+              </ClassicyButtonToolbar>
+            </div>
           </div>
           <div className="ptc-body">
             <CertsSidebar
@@ -194,17 +221,19 @@ export function CertificatesApp({ onLogout }: { onLogout?: () => void }) {
               selected={current?.domain ?? null}
               onSelect={setSelected}
             />
-            {current ? (
-              <div className="ptc-main">
-                <DomainPanel domain={current} thresholds={state?.thresholds ?? { warnDays: 30, criticalDays: 14 }} />
-                <PipelineStages domain={current} />
-                <HistoryTimeline history={state?.history ?? []} renewalRun={renewalRun ?? { running: false, startedAt: null, finishedAt: null, exitCode: null, timedOut: false, error: '', outputTail: '' }} />
-              </div>
-            ) : (
-              <div className="ptc-main ptc-main-empty">
-                <div className="ptc-empty-note">No Domains Configured — Edit Settings To Add Monitoring Targets</div>
-              </div>
-            )}
+            <ClassicyScrollArea className="ptc-main-scroll" vertical="auto" horizontal="never">
+              {current ? (
+                <div className="ptc-main">
+                  <DomainPanel domain={current} thresholds={state?.thresholds ?? { warnDays: 30, criticalDays: 14 }} />
+                  <PipelineStages domain={current} />
+                  <HistoryTimeline history={state?.history ?? []} renewalRun={renewalRun ?? { running: false, startedAt: null, finishedAt: null, exitCode: null, timedOut: false, error: '', outputTail: '' }} />
+                </div>
+              ) : (
+                <div className="ptc-main ptc-main-empty">
+                  <div className="ptc-empty-note">No Domains Configured — Edit Settings To Add Monitoring Targets</div>
+                </div>
+              )}
+            </ClassicyScrollArea>
           </div>
           <div className="ptc-statusbar" role="status" aria-live="polite">
             <span className={`ptc-dot ${statusLevel}`} aria-hidden />
@@ -230,6 +259,7 @@ export function CertificatesApp({ onLogout }: { onLogout?: () => void }) {
           onLogout={onLogout}
         />
       )}
+      {helpOpen && <CertsHelpWindow onClose={() => setHelpOpen(false)} />}
       {confirmRun && (
         <ClassicyAlert
           id="certs-renewal-confirm"

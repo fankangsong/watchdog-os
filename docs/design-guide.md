@@ -272,6 +272,11 @@ Quit           ⌥Q      ← 必有
 
 - 独立 `ClassicyWindow`：仅可关闭（不可缩放 / 折叠 / 调整大小）+ 宽度固定、高度由内容
   决定（`initialSize={[W, 0]}`、`scrollable={false}`）+ 传入 `appMenu`（保持菜单栏不丢）。
+- **长表单例外：`scrollable="whenCapped"`**。表单自然高度可能超过桌面可视高度时（多分组、
+  多字段带提示的设置面板），`scrollable` 取 `"whenCapped"`：窗口按内容自然高度绘制，正常
+  桌面下不滚动；仅当桌面剩余高度把窗口裁短时才出现外观原生滚动条（行为见 ClassicyWindow
+  `.d.ts`）。禁止用「固定矮高度（如 `[W, 480]`）+ 整窗滚动」兜底——那会同时违反高度贴合
+  内容（§16）与外观原生滚动条（§7）两条。
 - 面板型设置用 `backgroundColor="var(--color-system-03)"` 灰底；
   对话框型可用默认白底。二选一，同一应用内保持一致。
 - 分组：`2px groove` 浅灰边框（`color-mix(in srgb, var(--color-system-01), var(--color-white) 6%)`）；
@@ -460,6 +465,7 @@ Quit           ⌥Q      ← 必有
 - 设置窗口验收：默认 / 加载 / 错误状态下窗口高度贴合表单内容；最后分组 → 说明/错误 →
   动作行的间距等于表单 `gap`（10px）与底部区 `gap`（6px）；按钮行下方只剩表单
   `padding-bottom`（10px）+ `ClassicyButton` 自身外边距（约 6px），不得出现大于正常间距的空白（见 §9）。
+  采用 `whenCapped` 的长表单另验：正常桌面高度下无滚动条，窗口被桌面裁短时出现的是外观原生滚动条而非浏览器滚动条。
 - 按钮行验收：上间距（父 gap + 按钮 margin-top）与下间距（按钮 margin-bottom +
   容器 padding）应接近；出现"按钮上方大块空白、下方贴边"时先查组件自带 margin（见 §14）。
 - 交互用无头浏览器（CDP）冒烟：打开应用、面板开关、滚动、设置保存、

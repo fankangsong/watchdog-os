@@ -8,6 +8,9 @@ export const APP_NAME = 'Certificates';
 /** 应用图标：自绘 Platinum 像素画（证书纸面 + 红色缎带印章），见 web/assets/icons/certificates.svg */
 export const ICON = certificatesIcon;
 
+/** Help 次窗 id（条件渲染，桌面唯一） */
+export const HELP_WIN_ID = 'certs-help';
+
 /** 域名状态 → 展示文案（英文 Title Case） */
 export const STATUS_TEXT: Record<CertDomainSnapshot['status'], string> = {
   ok: 'Valid',
@@ -64,7 +67,7 @@ export function fmtTime(ms: number | null | undefined): string {
 /** 剩余天数读数：正数「58 Days」、当天「0 Days」、过期「Expired」 */
 export function fmtDays(days: number | null | undefined): string {
   if (days == null) return '—';
-  if (days < 0) return `Expired ${-days}d Ago`;
+  if (days < 0) return `Expired ${-days} Days Ago`;
   if (days === 0) return 'Expires Today';
   return `${days} Day${days === 1 ? '' : 's'}`;
 }

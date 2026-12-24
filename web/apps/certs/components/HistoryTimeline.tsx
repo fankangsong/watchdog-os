@@ -1,4 +1,10 @@
 import { useMemo, useState } from 'react';
+import {
+  ClassicyBevelButton,
+  ClassicyButtonToolbar,
+  ClassicyButtonToolbarGroup,
+  ClassicyScrollArea,
+} from '@classicy/classicy';
 import type { CertHistoryEntry, RenewalRunState } from '../../../api';
 import { fmtTime, SOURCE_LABEL } from '../lib';
 
@@ -39,9 +45,9 @@ function RenewalRunRow({ run }: { run: RenewalRunState }) {
         </span>
       )}
       {run.outputTail ? (
-        <button type="button" className="ptc-run-toggle" onClick={() => setExpanded((v) => !v)}>
+        <ClassicyBevelButton mode="toggle" on={expanded} onChangeFunc={setExpanded}>
           {expanded ? 'Hide Output' : 'Show Output'}
-        </button>
+        </ClassicyBevelButton>
       ) : null}
       {expanded && run.outputTail ? (
         <pre className="ptc-run-output">{run.outputTail}</pre>
@@ -82,40 +88,48 @@ export function HistoryTimeline({
     <div className="ptc-panel ptc-history">
       <div className="ptc-sect ptc-history-head">
         <span>History</span>
-        <span className="ptc-chips" role="group" aria-label="History Filter">
-          {FILTERS.map((f) => (
-            <button
-              key={f.key}
-              type="button"
-              className={`ptc-chip${filter === f.key ? ' on' : ''}`}
-              aria-pressed={filter === f.key}
-              onClick={() => setFilter(f.key)}
-            >
-              {f.label}
-            </button>
-          ))}
-        </span>
-      </div>
-      <div className="ptc-timeline">
-        <RenewalRunRow run={renewalRun} />
-        {history.length === 0 ? (
-          <div className="ptc-timeline-empty">No History Found (Log Files Missing Or Empty)</div>
-        ) : (
-          groups.map((g) => (
-            <div key={g.day} className="ptc-tl-day">
-              <div className="ptc-tl-day-title">{g.title}</div>
-              {g.entries.map((e, i) => (
-                <div key={`${e.at}|${i}`} className="ptc-tl-row">
-                  <span className="ptc-tl-time">{fmtTime(e.at)}</span>
-                  <span className={`ptc-tl-src ptc-tl-src-${e.source}`}>{SOURCE_LABEL[e.source]}</span>
-                  <span className={`ptc-tl-dot ${e.level}`} aria-hidden />
-                  <span className="ptc-tl-msg" title={e.message}>{e.message}</span>
-                </div>
+        {/* 过滤组试点：radio 模式 BevelButton（互斥由 caller 接线），flush 排列由 ToolbarGroup 打包 */}
+        <div className="ptc-history-filter">
+          <ClassicyButtonToolbar size="large" aria-label="History Filter">
+            <ClassicyButtonToolbarGroup>
+              {FILTERS.map((f) => (
+                <ClassicyBevelButton
+                  key={f.key}
+                  mode="radio"
+                  on={filter === f.key}
+                  onChangeFunc={(v) => {
+                    if (v) setFilter(f.key);
+                  }}
+                >
+                  {f.label}
+                </ClassicyBevelButton>
               ))}
-            </div>
-          ))
-        )}
+            </ClassicyButtonToolbarGroup>
+          </ClassicyButtonToolbar>
+        </div>
       </div>
+      <ClassicyScrollArea className="ptc-timeline-scroll" vertical="auto" horizontal="never">
+        <div className="ptc-timeline">
+          <RenewalRunRow run={renewalRun} />
+          {history.length === 0 ? (
+            <div className="ptc-timeline-empty">No History Found (Log Files Missing Or Empty)</div>
+          ) : (
+            groups.map((g) => (
+              <div key={g.day} className="ptc-tl-day">
+                <div className="ptc-tl-day-title">{g.title}</div>
+                {g.entries.map((e, i) => (
+                  <div key={`${e.at}|${i}`} className="ptc-tl-row">
+                    <span className="ptc-tl-time">{fmtTime(e.at)}</span>
+                    <span className={`ptc-tl-src ptc-tl-src-${e.source}`}>{SOURCE_LABEL[e.source]}</span>
+                    <span className={`ptc-tl-dot ${e.level}`} aria-hidden />
+                    <span className="ptc-tl-msg" title={e.message}>{e.message}</span>
+                  </div>
+                ))}
+              </div>
+            ))
+          )}
+        </div>
+      </ClassicyScrollArea>
     </div>
   );
 }

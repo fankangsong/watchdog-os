@@ -276,9 +276,9 @@ export function CertsSettingsWindow({
       resizable={false}
       zoomable={false}
       collapsable={false}
-      scrollable
+      scrollable="whenCapped"
       backgroundColor="var(--color-system-03)"
-      initialSize={[520, 480]}
+      initialSize={[520, 0]}
       initialPosition={['center', 'center']}
       appMenu={appMenu}
       onCloseFunc={onClose}
