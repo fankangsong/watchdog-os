@@ -39,6 +39,12 @@
   outline-offset: 1px;
 }
 
+/* 文本框聚焦恒显焦点环（文本输入的 :focus-visible 在鼠标点击时也成立） */
+.pt-fp .pt-fp-path:focus-visible {
+  outline: 2px solid var(--ptfp-focus);
+  outline-offset: 1px;
+}
+
 .pt-fp-tool-btn {
   box-sizing: border-box;
   display: inline-flex;
@@ -89,13 +95,12 @@
   min-width: 0;
 }
 
+/* 地址栏：原生 input，描边与列表框同源（inset 双色）；可输入路径回车直达 */
 .pt-fp-path {
   flex: 1 1 auto;
   min-width: 0;
   height: 20px;
   box-sizing: border-box;
-  display: flex;
-  align-items: center;
   padding: 0 5px;
   background: var(--ptfp-paper);
   border: 1px solid var(--ptfp-ink);
@@ -104,14 +109,17 @@
     inset -1px -1px 0 var(--color-white);
   font-family: var(--ui-font);
   font-size: var(--ui-font-size);
-  line-height: 15px;
+  line-height: 18px;
+  color: var(--ptfp-ink);
+  cursor: text;
+  /* 容器 .pt-fp 禁止选中，文本框显式放开 */
+  -webkit-user-select: text;
+  user-select: text;
 }
 
-.pt-fp-path-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.pt-fp-path::placeholder {
+  color: var(--ptfp-muted);
+  opacity: 1;
 }
 
 .pt-fp-list {

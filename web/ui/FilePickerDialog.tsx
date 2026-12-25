@@ -45,11 +45,23 @@ function FolderGlyph() {
 }
 
 function FolderUpGlyph() {
+  // 加粗：实心三角箭头 + 4px 竖干 + 底部托盘线，避免 1px 斜线在高倍屏下显细
   return (
     <Glyph>
       <path
         fill="currentColor"
-        d="M5 1h2v6H5zM4 2h1v1H4zM3 3h1v1H3zM2 4h1v1H2zM7 2h1v1H7zM8 3h1v1H8zM9 4h1v1H9zM4 9h4v1H4z"
+        d="M4 1h4v1H4zM3 2h6v1H3zM2 3h8v1H2zM4 4h4v6H4zM1 10h10v1H1z"
+      />
+    </Glyph>
+  );
+}
+
+function GoGlyph() {
+  return (
+    <Glyph>
+      <path
+        fill="currentColor"
+        d="M1 5h6v2H1zM6 2h2v1H6zM6 3h3v1H6zM6 4h4v1H6zM6 5h5v1H6zM6 6h5v1H6zM6 7h4v1H6zM6 8h3v1H6zM6 9h2v1H6z"
       />
     </Glyph>
   );
@@ -109,6 +121,8 @@ export function FilePickerDialog<T extends FilePickerEntry>({
   initialSize?: [number, number];
 }) {
   const [currentPath, setCurrentPath] = useState(initialPath);
+  // 地址栏草稿：跟随实际目录回填，用户输入期间仅更新草稿
+  const [pathDraft, setPathDraft] = useState(initialPath);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [entries, setEntries] = useState<T[]>([]);
   const [parentPath, setParentPath] = useState<string | null>(null);
@@ -139,6 +153,19 @@ export function FilePickerDialog<T extends FilePickerEntry>({
     };
   }, [currentPath, load, onError]);
 
+  // 地址栏草稿跟随实际目录：进入子目录 / 上一级 / 导航成功后回填规范化路径
+  useEffect(() => {
+    setPathDraft(currentPath);
+  }, [currentPath]);
+
+  // 地址栏回车 / Go：切换到草稿路径；无效路径经 load 报错展示，草稿保留可继续修改
+  const goToDraft = () => {
+    const target = pathDraft.trim();
+    if (!target) return;
+    setCurrentPath(target);
+    setSelectedPath(null);
+  };
+
   // Esc 取消选择（与文件选择行为一致）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -152,6 +179,10 @@ export function FilePickerDialog<T extends FilePickerEntry>({
   }, [onClose]);
 
   const selectedEntry = entries.find((entry) => entry.path === selectedPath) ?? null;
+  // Go 按钮禁用态：草稿为空或去尾斜杠后与当前目录相同
+  const trimmedDraft = pathDraft.trim();
+  const goDisabled =
+    !trimmedDraft || trimmedDraft.replace(/[\\/]+$/, '') === currentPath.replace(/[\\/]+$/, '');
   // pickDirectories（文件夹选择器）时目录条目与文件同等可选；否则仅可选中的文件
   const selectableEntry =
     selectedEntry?.selectable && (selectedEntry.type === 'file' || pickDirectories)
@@ -205,9 +236,35 @@ export function FilePickerDialog<T extends FilePickerEntry>({
           >
             <FolderUpGlyph />
           </button>
-          <span className="pt-fp-path" aria-label="Current folder">
-            <span className="pt-fp-path-text">{currentPath || 'Roots'}</span>
-          </span>
+          <input
+            type="text"
+            className="pt-fp-path"
+            value={pathDraft}
+            placeholder="Roots"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoComplete="off"
+            autoCorrect="off"
+            enterKeyHint="go"
+            aria-label="Folder path"
+            onChange={(event) => setPathDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return;
+              event.preventDefault();
+              event.stopPropagation();
+              goToDraft();
+            }}
+          />
+          <button
+            type="button"
+            className="pt-fp-tool-btn"
+            aria-label="Go"
+            title="Go"
+            disabled={goDisabled}
+            onClick={goToDraft}
+          >
+            <GoGlyph />
+          </button>
         </div>
 
         <div className="pt-fp-list">
