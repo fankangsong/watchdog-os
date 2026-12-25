@@ -8,7 +8,7 @@ import {
   useAppManager,
 } from '@classicy/classicy';
 import type { ClassicyStore } from '@classicy/classicy';
-import watchdogLogo from '../assets/icons/watchdog-logo.svg?no-inline';
+import computerIcon from '../assets/icons/computer.svg?no-inline';
 import signOutIcon from '../assets/icons/sign-out.svg?no-inline';
 import { logout } from '../api';
 import { HostFsLazyLoader } from '../common/bridges/hostFsAdapter';
@@ -38,9 +38,9 @@ const DevPixArtApp = import.meta.env.DEV
   : null;
 
 // 菜单栏左上角的图标由 Platinum 的 system art `appleMenu` 绘制。
-// 用同包 id 重新注册即可覆盖，换成与 PWA/favicon 同源的 WatchDog OS 狗头 LOGO；
-// 模块顶层注册，保证桌面首帧就显示品牌 LOGO，不会先闪一下 Apple 图标。
-registerClassicySystemArt('platinum', { appleMenu: watchdogLogo });
+// 用同包 id 重新注册即可覆盖，换成电脑（computer）图标；
+// 模块顶层注册，保证桌面首帧就显示目标图标，不会先闪一下 Apple 图标。
+registerClassicySystemArt('platinum', { appleMenu: computerIcon });
 
 /**
  * classicy 内置文件管理器（Finder.app）已重新接入宿主机文件系统：

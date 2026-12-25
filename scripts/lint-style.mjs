@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
- * Classicy UI 样式机检：扫描 web/ 下所有 CSS，拦截偏离设计规范的写法。
+ * Classicy UI 样式机检：拦截偏离设计规范的写法。
  *
  * 用法：
- *   pnpm check:style            # 报告违规；发现违规时退出码 1
- *   node scripts/lint-style.mjs
+ *   pnpm check:style            # 增量模式（默认）：只检查 git 新增/改动的 CSS；发现违规时退出码 1
+ *   node scripts/lint-style.mjs --all   # 全量扫描 web/ 下所有 CSS
+ *
+ * 增量模式取 git 工作区相对 HEAD 的新增/修改/重命名文件与未跟踪文件；无 git 或无提交时自动回退全量。
  *
  * 规则（出处 docs/design-guide.md 与根目录 AGENTS.md）：
  *   no-hex-color    禁止十六进制颜色字面量（合法例外见 COLOR_ALLOWLIST）
@@ -22,6 +24,7 @@
  *   web/framework/SetupApp.css     登录前引导页，桌面外拿不到 Classicy 主题变量
  */
 import { readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -74,6 +77,22 @@ function collectCss(dir, base = '') {
   return files.sort();
 }
 
+/**
+ * git 增量：工作区相对 HEAD 新增/修改/重命名（含暂存）+ 未跟踪文件里的 CSS。
+ * 已删除文件不纳入；git 不可用或无提交时返回 null（回退全量）。
+ */
+function changedCssFiles() {
+  try {
+    const opts = { cwd: repoRoot, windowsHide: true };
+    const tracked = execFileSync('git', ['diff', '--name-only', '-z', '--diff-filter=ACMR', 'HEAD'], opts);
+    const untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard', '-z'], opts);
+    const names = Buffer.concat([tracked, untracked]).toString('utf8').split('\0').filter(Boolean);
+    return names.filter((f) => f.endsWith('.css'));
+  } catch {
+    return null;
+  }
+}
+
 /** 检查单行（已去注释）代码，返回违规 { rule, file, line, snippet } 数组 */
 function checkLine(rel, lineNo, rawLine) {
   const issues = [];
@@ -100,7 +119,24 @@ function checkLine(rel, lineNo, rawLine) {
   return issues;
 }
 
-const files = collectCss(SCAN_DIR, 'web');
+let files;
+if (process.argv.includes('--all')) {
+  files = collectCss(SCAN_DIR, 'web');
+} else {
+  const changed = changedCssFiles();
+  if (changed === null) {
+    console.log('[warn] 无法读取 git 变更（未初始化仓库或无提交），回退全量扫描');
+    files = collectCss(SCAN_DIR, 'web');
+  } else {
+    files = changed;
+    if (files.length === 0) {
+      console.log('[ok] git 无新增/改动的 CSS 文件，跳过检查（全量扫描加 --all）');
+      process.exit(0);
+    }
+    console.log(`[info] 增量模式：仅检查 git 新增/改动的 ${files.length} 个 CSS 文件（全量扫描加 --all）`);
+  }
+}
+
 const violations = [];
 for (const rel of files) {
   const stripped = stripCssComments(readFileSync(path.join(repoRoot, rel), 'utf8'));

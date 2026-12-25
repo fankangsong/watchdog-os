@@ -7,7 +7,7 @@ import {
   type SetupPayload,
   type SetupStatus,
 } from '../api';
-import watchdogIcon from '../assets/icons/watchdog.svg?url';
+import computerIcon from '../assets/icons/computer.svg?url';
 import desktopPattern from '../assets/mac-os-default.png?url';
 import './SetupApp.css';
 
@@ -354,7 +354,7 @@ export function SetupApp({ status, onLoginReady }: { status: SetupStatus; onLogi
         </div>
         <div className="pt-setup-frame">
           <div className="pt-setup-head">
-            <img src={watchdogIcon} width={32} height={32} alt="" />
+            <img src={computerIcon} width={32} height={32} alt="" />
             <div className="pt-setup-head-txt">
               <h1>Setup Assistant</h1>
               <div className="pt-setup-sub">Set the values WatchDog OS needs for its first run.</div>

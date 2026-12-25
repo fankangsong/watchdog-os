@@ -14,7 +14,12 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
+    /* typecheck 走 tsc -b：composite 让 build 模式在未变更时整项目跳过（不重复解析全量文件） */
+    "composite": true,
+    "incremental": true,
+    "tsBuildInfoFile": "node_modules/.cache/tsbuildinfo/client.tsbuildinfo",
     "types": ["vite/client"]
   },
-  "include": ["web", "vite.config.ts"]
+  /* server/lib 两文件被 vite.config.ts 引入，composite 要求全部显式列出（仅类型检查，不影响运行时） */
+  "include": ["web", "vite.config.ts", "server/lib/yaml.ts", "server/lib/bootstrapEnv.ts"]
 }

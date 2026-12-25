@@ -118,7 +118,7 @@ const ICON_SEEDS: IconSeed[] = [
   { id: 'solana', label: 'Solana', group: 'apps', app: asset('solana'), glyph: 'refresh', source32: path32('solana') },
   { id: 'terminal-app', label: 'Terminal', group: 'apps', app: asset('terminal'), glyph: 'run', source32: path32('terminal') },
   { id: 'trash-app', label: 'Trash', group: 'apps', app: asset('trash'), glyph: 'delete', source32: path32('trash') },
-  { id: 'watchdog-app', label: 'WatchDog OS', group: 'apps', app: asset('watchdog'), glyph: 'home', source32: path32('watchdog') },
+  { id: 'computer', label: 'Computer', group: 'apps', app: asset('computer'), glyph: 'home', source32: path32('computer') },
   { id: 'welcome', label: 'Welcome', group: 'apps', app: asset('welcome'), glyph: 'home', source32: path32('welcome') },
   { id: 'watchdog-logo', label: 'WatchDog Logo', group: 'apps', app: asset('watchdog-logo'), glyph: 'home', source32: path32('watchdog-logo') },
   { id: 'shortcuts-app', label: 'Shortcuts', group: 'apps', app: asset('shortcuts'), glyph: 'run', source32: path32('shortcuts') },
