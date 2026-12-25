@@ -157,6 +157,12 @@ export function FinderBrowser({
   // 收藏夹（外部 store，与收藏夹侧栏等其它实例共享）
   const favorites = useFavorites();
   const isMain = winId === MAIN_WIN_ID;
+  // 移动档（<768）：窗口全屏打开、侧栏改覆盖层、工具栏收敛（见各 mobile 分支）
+  const { layout } = useViewport();
+  const mobile = layout === 'mobile';
+  // 移动档侧栏是覆盖层：显隐走会话态（默认收起），不写 finderPrefs，避免覆盖桌面端偏好
+  const [mobileSideOpen, setMobileSideOpen] = useState(false);
+  const sideShown = mobile ? mobileSideOpen : showFavs;
 
   const childrenCache = useRef(new Map<string, FsEntry[]>());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -320,8 +326,9 @@ export function FinderBrowser({
         app: { id: APP_ID },
         window: {
           id: winId,
-          minimumSize: [420, 320],
-          size: [720, 520],
+          // 移动档预览窗全屏（resizable 语义在 ClassicyWindow 组件侧处理）
+          minimumSize: mobile ? [0, 0] : [420, 320],
+          size: mobile ? ['100%', '100%'] : [720, 520],
           position: [120 + off, 80 + off],
         },
       });
@@ -334,7 +341,7 @@ export function FinderBrowser({
         window: { id: winId },
       });
     },
-    [navigate, picking]
+    [navigate, picking, mobile]
   );
 
   // 订选文件模式开关（Converter 侧 startConverterPick/cancel 时同步各浏览窗口）
@@ -345,8 +352,7 @@ export function FinderBrowser({
   // 但移动浏览器对双击的支持不可靠：iOS Safari 在双击缩放生效时不派发 dblclick，
   // 手机上点文件夹就只剩「选中」。这里保留单击选择，另用「350ms 内连续两次点击同一目标」
   // 合成打开动作（不依赖原生 dblclick）；仅 mobile 档启用，桌面交互零变化。
-  const { layout } = useViewport();
-  const touchOpen = layout === 'mobile';
+  const touchOpen = mobile;
   const lastTapRef = useRef<{ key: string; at: number } | null>(null);
   const tapOpen = useCallback(
     (key: string, entry: FsEntry) => {
@@ -1506,13 +1512,16 @@ export function FinderBrowser({
         icon={ICON}
         appId={APP_ID}
         scrollable={false}
-        resizable
-        zoomable
-        collapsable
+        // 移动档全屏：100%×100% + resizable=false 忽略持久化尺寸；旧位置由 Classicy 钳回可视区
+        initialSize={mobile ? ['100%', '100%'] : isMain ? ['72%', '72%'] : [760, 540]}
+        initialPosition={
+          mobile ? ['left', 'top'] : isMain ? ['center', 'center'] : [140 + cascade, 90 + cascade]
+        }
+        minimumSize={mobile ? [0, 0] : [680, 480]}
+        resizable={!mobile}
+        zoomable={!mobile}
+        collapsable={!mobile}
         closable
-        initialSize={isMain ? ['72%', '72%'] : [760, 540]}
-        initialPosition={isMain ? ['center', 'center'] : [140 + cascade, 90 + cascade]}
-        minimumSize={[680, 480]}
         appMenu={appMenu}
         // 关窗即取消选文件模式（Converter 收到 null 回到空闲态）；cancel 幂等，
         // 经确认/取消路径触发的关窗不会重复广播
@@ -1581,11 +1590,13 @@ export function FinderBrowser({
               <button
                 type="button"
                 className="wd-fm-ghost"
-                title={showFavs ? 'Hide Sidebar' : 'Show Sidebar'}
-                aria-label={showFavs ? 'Hide Sidebar' : 'Show Sidebar'}
-                aria-pressed={showFavs}
+                title={sideShown ? 'Hide Sidebar' : 'Show Sidebar'}
+                aria-label={sideShown ? 'Hide Sidebar' : 'Show Sidebar'}
+                aria-pressed={sideShown}
                 disabled={picking}
-                onClick={() => setShowFavoritesSidebar(!showFavs)}
+                onClick={() =>
+                  mobile ? setMobileSideOpen(!mobileSideOpen) : setShowFavoritesSidebar(!showFavs)
+                }
               >
                 <GhostGlyph kind="sidebar" />
               </button>
@@ -1612,7 +1623,8 @@ export function FinderBrowser({
             </button>
             <span className="wd-fm-bar-sep" aria-hidden="true" />
 
-            {/* views 快捷按钮: 刷新、list/grid 切换按钮、是否显示隐藏文件（与 View 菜单同源） */}
+            {/* views 快捷按钮: 刷新、list/grid 切换按钮、是否显示隐藏文件（与 View 菜单同源）；
+                移动档工具栏只留高频动作，视图/隐藏文件仍可从 View 菜单触达 */}
             <button
               type="button"
               className="wd-fm-ghost"
@@ -1623,26 +1635,30 @@ export function FinderBrowser({
             >
               <GhostGlyph kind="refresh" />
             </button>
-            <button
-              type="button"
-              className="wd-fm-ghost"
-              title={viewMode === 'list' ? 'View as Icons' : 'View as List'}
-              aria-label={viewMode === 'list' ? 'View as Icons' : 'View as List'}
-              aria-pressed={viewMode === 'list'}
-              onClick={() => setViewMode(viewMode === 'list' ? 'icons' : 'list')}
-            >
-              <GhostGlyph kind="viewlist" />
-            </button>
-            <button
-              type="button"
-              className="wd-fm-ghost"
-              title={showHidden ? 'Hide Hidden Files' : 'Show Hidden Files'}
-              aria-label={showHidden ? 'Hide Hidden Files' : 'Show Hidden Files'}
-              aria-pressed={showHidden}
-              onClick={() => setShowHiddenFiles(!showHidden)}
-            >
-              <GhostGlyph kind="hidden" />
-            </button>
+            {!mobile && (
+              <button
+                type="button"
+                className="wd-fm-ghost"
+                title={viewMode === 'list' ? 'View as Icons' : 'View as List'}
+                aria-label={viewMode === 'list' ? 'View as Icons' : 'View as List'}
+                aria-pressed={viewMode === 'list'}
+                onClick={() => setViewMode(viewMode === 'list' ? 'icons' : 'list')}
+              >
+                <GhostGlyph kind="viewlist" />
+              </button>
+            )}
+            {!mobile && (
+              <button
+                type="button"
+                className="wd-fm-ghost"
+                title={showHidden ? 'Hide Hidden Files' : 'Show Hidden Files'}
+                aria-label={showHidden ? 'Hide Hidden Files' : 'Show Hidden Files'}
+                aria-pressed={showHidden}
+                onClick={() => setShowHiddenFiles(!showHidden)}
+              >
+                <GhostGlyph kind="hidden" />
+              </button>
+            )}
 
             {/* 地址栏：Windows（C:\…）与 Linux（/…）路径原样提交，由后端 resolve + FS_ROOTS 校验 */}
             <input
@@ -1661,10 +1677,14 @@ export function FinderBrowser({
               <span className="wd-fm-pick-hint">Choose a file, then press Return. Escape cancels.</span>
             )}
           </div>
-          {/* 主体横向布局：收藏夹侧栏（可收起，仅主窗口）+ 内容区 */}
+          {/* 主体横向布局：收藏夹侧栏（可收起，仅主窗口）+ 内容区；
+              移动档侧栏为覆盖层（不挤压内容区），显隐用会话态 mobileSideOpen，不回写桌面端持久化偏好 */}
           <div className="wd-fm-body">
-            {isMain && showFavs && (
-              <div className="wd-fm-side" onContextMenu={handleFavSideContextMenu}>
+            {isMain && sideShown && (
+              <div
+                className={`wd-fm-side${mobile ? ' wd-fm-side-overlay' : ''}`}
+                onContextMenu={handleFavSideContextMenu}
+              >
                 <div className="wd-fm-side-head">Favorites</div>
                 <div className="wd-fm-favlist" role="listbox" aria-label="Favorites" tabIndex={0}>
                   {favorites.map((p) => (
@@ -1963,7 +1983,7 @@ export function FinderBrowser({
           zoomable={false}
           collapsable={false}
           resizable={false}
-          initialSize={[380, 0]}
+          initialSize={mobile ? ['94%', 0] : [380, 0]}
           initialPosition={['center', 'center']}
         >
           <ClassicyForm
@@ -2015,11 +2035,11 @@ export function FinderBrowser({
           title={`Info · ${infoEntry.name}`}
           icon={iconFor(infoEntry)}
           closable
-          resizable
+          resizable={!mobile}
           scrollable={false}
-          initialSize={[420, 0]}
+          initialSize={mobile ? ['94%', 0] : [420, 0]}
           initialPosition={['center', 'center']}
-          minimumSize={[380, 200]}
+          minimumSize={mobile ? [0, 0] : [380, 200]}
           onCloseFunc={() => setInfoEntry(null)}
         >
           <div className="wd-fm-info">

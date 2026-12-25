@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   ClassicyAppManagerProvider,
   ClassicyDesktop,
@@ -75,7 +75,8 @@ export function resetRestoredDesktopApps(): void {
 // 在左上角苹果 LOGO 下拉菜单（系统菜单）中追加「退出登录」。
 // 必须由组件重建：systemMenu 会被 classicy 持久化到 localStorage，
 // 函数无法序列化；刷新后残留的空壳项点击没有任何处理函数（表现为「点 Sign Out 没反应」）。
-function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
+// Desktop 与 Mobile 两个壳共用（Mobile.tsx 同样挂载，保证手机端也有 Sign Out）。
+export function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
   const setAppleMenuState = useAppManager as unknown as AppleMenuStoreApi;
   // Classicy 的 ClassicyDesktopAppMenuAdd 用 push 追加应用项，晚于本组件注册的应用
   // 会把 Sign Out 挤离末位；订阅菜单本身，变化后重新把 Sign Out 收口到最后。
@@ -139,6 +140,9 @@ function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
 // 桌面：系统监控 / Finder（文件管理器）/ 文本编辑器 / 打印机 / 聊天 / HEIC 转换器 / 相机 / 财务账本 / 终端 / 快捷指令 / 图标库
 // （Layout 与 PixArt 为 dev-only 应用，仅 pnpm dev 挂载，见上方 DevLayoutApp / DevPixArtApp）
 export function Desktop({ onLogout }: { onLogout: () => void }) {
+  // 壳互切（Mobile→Desktop）不经 App.tsx 的 enterDesktop：挂载时同步兜底关掉
+  // classicy 持久化恢复的「打开」应用，保持「进入桌面不自动启动任何应用」（幂等）
+  useState(resetRestoredDesktopApps);
   return (
     <ClassicyAppManagerProvider
       // disableSimpleText

@@ -255,6 +255,64 @@
 
 .wd-term-keyrow > * { flex: 1 1 0; min-width: 0; }
 
+/* ---------- 移动输入键条（仅 mobile 档由 TerminalWindow 渲染） ----------
+   窄屏放不下一排时自动换行（保证末尾的 A−/A+ 不被裁切）；
+   触控目标 ≥32px 高；无 hover，按下 :active，Ctrl 锁定用 aria-pressed。 */
+.wd-term-keys {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px var(--control-padding);
+  border-top: 1px solid var(--wd-term-edge);
+  background: var(--wd-term-face);
+}
+
+.wd-term-key {
+  flex: 0 0 auto;
+  min-width: 36px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--wd-term-edge);
+  background: var(--wd-term-paper);
+  color: var(--wd-term-ink);
+  font: inherit;
+  font-size: var(--ui-font-size);
+  cursor: default;
+}
+
+.wd-term-key:active {
+  background: var(--wd-term-hl);
+  color: var(--wd-term-hl-ink);
+}
+
+.wd-term-key[aria-pressed='true'] {
+  background: var(--wd-term-hl);
+  color: var(--wd-term-hl-ink);
+}
+
+.wd-term-key:focus {
+  outline: none;
+}
+
+.wd-term-key:focus-visible {
+  outline: 2px solid var(--color-outline, var(--color-theme-04));
+  outline-offset: -2px;
+}
+
+.wd-term-key:disabled {
+  background: var(--wd-term-paper);
+  color: var(--wd-term-muted);
+}
+
+.wd-term-keys-sep {
+  flex: 0 0 auto;
+  align-self: stretch;
+  width: 1px;
+  background: var(--wd-term-edge);
+}
+
 .wd-term-status {
   display: flex;
   flex: 0 0 auto;

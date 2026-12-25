@@ -12,6 +12,10 @@ export interface TerminalScreenHandle {
   findPrevious: () => void;
   focus: () => void;
   retry: () => void;
+  /** 直发终端输入（移动键条：Esc / Tab / 方向键等转义序列走 xterm 的 input()） */
+  sendKey: (data: string) => void;
+  /** 粘贴到终端：空文本视为剪贴板不可用，走既有 paste-hint 提示 */
+  paste: (text: string) => void;
 }
 
 interface TerminalScreenProps {
@@ -142,6 +146,17 @@ export const TerminalScreen = forwardRef<TerminalScreenHandle, TerminalScreenPro
     }, delay);
   }, []);
 
+  // 剪贴板不可用（HTTP 内网无 Clipboard API）时的显式提示，2.6s 自动消失；
+  // 右键粘贴与移动键条的 Paste 按钮共用
+  const showPasteHint = useCallback((message: string) => {
+    setPasteHint(message);
+    if (pasteHintTimerRef.current != null) window.clearTimeout(pasteHintTimerRef.current);
+    pasteHintTimerRef.current = window.setTimeout(() => {
+      pasteHintTimerRef.current = null;
+      setPasteHint('');
+    }, 2600);
+  }, []);
+
   const openSocket = useCallback(
     (token: string) => {
       if (!hostRef.current) return;
@@ -227,12 +242,7 @@ export const TerminalScreen = forwardRef<TerminalScreenHandle, TerminalScreenPro
         const text = await readClipboardText();
         if (!text) {
           // HTTP 内网地址没有 Clipboard API：明确告知，而不是静默无反应
-          setPasteHint('Clipboard unavailable — paste with ⌘V / Shift+Insert');
-          if (pasteHintTimerRef.current != null) window.clearTimeout(pasteHintTimerRef.current);
-          pasteHintTimerRef.current = window.setTimeout(() => {
-            pasteHintTimerRef.current = null;
-            setPasteHint('');
-          }, 2600);
+          showPasteHint('Clipboard unavailable — paste with ⌘V / Shift+Insert');
           term.focus(); // 兜底 textarea 被移除后焦点回到终端，⌘V / Shift+Insert 仍可用
           return;
         }
@@ -274,7 +284,7 @@ export const TerminalScreen = forwardRef<TerminalScreenHandle, TerminalScreenPro
       fitRef.current = null;
       searchRef.current = null;
     };
-  }, [sendFrame]);
+  }, [sendFrame, showPasteHint]);
 
   /* ---------- 外观设置实时生效 ---------- */
   useEffect(() => {
@@ -363,8 +373,23 @@ export const TerminalScreen = forwardRef<TerminalScreenHandle, TerminalScreenPro
         attemptsRef.current = 0;
         setRetry((n) => n + 1);
       },
+      sendKey: (data: string) => {
+        // 走 input() 而非 onData：转义序列原样交给 PTY，不经过本地按键解析
+        termRef.current?.input(data);
+        termRef.current?.focus();
+      },
+      paste: (text: string) => {
+        const term = termRef.current;
+        if (!term) return;
+        if (!text) {
+          showPasteHint('Clipboard unavailable — paste with ⌘V / Shift+Insert');
+          return;
+        }
+        term.paste(text);
+        term.focus();
+      },
     }),
-    [query]
+    [query, showPasteHint]
   );
 
   return (

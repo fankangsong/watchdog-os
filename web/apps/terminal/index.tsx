@@ -18,6 +18,8 @@ import {
   APP_NAME,
   DEFAULT_SETTINGS,
   ICON,
+  MAX_FONT_SIZE,
+  MIN_FONT_SIZE,
   mergeServerSettings,
   type TerminalLink,
   type TerminalSettings,
@@ -195,6 +197,14 @@ export function TerminalApp() {
     setSettings(next);
   }, []);
 
+  // 移动键条 A±：会话级字号增减，钳在设置窗同款上下限内（持久化仍走 Settings 窗 Save）
+  const handleFontSizeDelta = useCallback((delta: number) => {
+    setSettings((cur) => ({
+      ...cur,
+      fontSize: Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, cur.fontSize + delta)),
+    }));
+  }, []);
+
   const { aboutMenuItem, aboutWindow } = useClassicyAboutMenu(APP_ID, APP_NAME, ICON);
   const editMenuItem = useClassicyEditMenu('tm');
   const settingsItem = useMemo<ClassicyMenuItem>(
@@ -241,6 +251,7 @@ export function TerminalApp() {
             editMenuItem={editMenuItem}
             settingsItem={settingsItem}
             newWindowItem={newWindowItem}
+            onFontSizeDelta={handleFontSizeDelta}
             onRefreshStatus={refreshStatus}
             onCloseWindow={closeWindow}
           />

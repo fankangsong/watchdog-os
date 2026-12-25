@@ -1505,3 +1505,11 @@
     transition: none !important;
   }
 }
+
+/* ---------- 移动档（html[data-wd-layout='mobile']，Mobile 壳全屏窗口） ----------
+   窗口几何由 JS props 控制（100%×100% / resizable=false）；工具栏换行与按钮收纳
+   已由上方 @container 档覆盖，行高（46px）/卡片（90px）满足触控目标。
+   这里只把 Run Log 高度钳到可视高度 45%，避免日志面板在手机上吃满整窗。 */
+html[data-wd-layout='mobile'] .pt-sc-log {
+  height: min(var(--pt-sc-log-h, 260px), 45vh);
+}

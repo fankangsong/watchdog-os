@@ -15,6 +15,7 @@ import {
   type Shortcut,
 } from '../lib';
 import { ScriptPickerDialog } from './ScriptPickerDialog';
+import { useViewport } from '../../../utils/responsive';
 
 export interface ShortcutFormValues {
   name: string;
@@ -41,6 +42,9 @@ export function ShortcutFormDialog({
   const [background, setBackground] = useState(mode === 'edit' ? shortcut?.background ?? false : false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; scriptPath?: string }>({});
+  // 移动档：固定 460px 宽超出手机屏，改为撑到桌面 94%
+  const { layout } = useViewport();
+  const mobile = layout === 'mobile';
 
   const interpreter = useMemo(() => detectInterpreter(scriptPath), [scriptPath]);
   const title = mode === 'edit' ? 'Edit Shortcut' : 'New Shortcut';
@@ -78,7 +82,7 @@ export function ShortcutFormDialog({
         zoomable={false}
         collapsable={false}
         resizable={false}
-        initialSize={[460, 0]}
+        initialSize={mobile ? ['94%', 0] : [460, 0]}
         initialPosition={['center', 'center']}
       >
         <ClassicyForm

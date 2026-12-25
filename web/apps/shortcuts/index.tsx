@@ -10,6 +10,7 @@ import {
 } from '@classicy/classicy';
 import { quitMenuItem } from '../../utils/quitMenuItem';
 import { withCjkFallback } from '../../utils/fontStacks';
+import { useViewport } from '../../utils/responsive';
 import {
   Unauthorized,
   createShortcut,
@@ -55,6 +56,9 @@ type FormState = { mode: 'create' } | { mode: 'edit'; shortcut: Shortcut };
  */
 export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
   const open = useAppOpen(APP_ID);
+  // 移动档（<768）：窗口全屏、侧栏与日志面板默认收起（触控下先看列表，面板按需展开）
+  const { layout } = useViewport();
+  const mobile = layout === 'mobile';
   const [state, setState] = useState<ShortcutsState | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
@@ -62,8 +66,8 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortKey>('recent');
   const [view, setView] = useState<ShortcutViewMode>('cards');
-  const [sideOpen, setSideOpen] = useState(true);
-  const [logOpen, setLogOpen] = useState(true);
+  const [sideOpen, setSideOpen] = useState(() => !mobile);
+  const [logOpen, setLogOpen] = useState(() => !mobile);
   const [sideWidth, setSideWidth] = useState<number>(SIDE_WIDTH.initial);
   const [logHeight, setLogHeight] = useState<number>(LOG_HEIGHT.initial);
   const [form, setForm] = useState<FormState | null>(null);
@@ -396,13 +400,14 @@ export function ShortcutsApp({ onLogout }: { onLogout?: () => void }) {
         icon={ICON}
         appId={APP_ID}
         scrollable={false}
-        resizable
-        zoomable
-        collapsable
+        // 移动档全屏：100%×100% + resizable=false 忽略持久化尺寸；旧位置由 Classicy 钳回可视区
+        initialSize={mobile ? ['100%', '100%'] : [1080, 680]}
+        initialPosition={mobile ? ['left', 'top'] : ['center', 'center']}
+        minimumSize={mobile ? [0, 0] : [820, 560]}
+        resizable={!mobile}
+        zoomable={!mobile}
+        collapsable={!mobile}
         closable
-        initialSize={[1080, 680]}
-        initialPosition={['center', 'center']}
-        minimumSize={[820, 560]}
         appMenu={appMenu}
       >
         <div

@@ -256,6 +256,51 @@ body.wd-fm-band-active, body.wd-fm-band-active * { cursor: crosshair !important;
   color: var(--color-theme-06);
 }
 
+/* ---------- 移动档（html[data-wd-layout='mobile']，Mobile 壳全屏窗口） ----------
+   窗口几何由 JS props 控制（100%×100% / resizable=false），这里只做触控与收纳：
+   收藏夹侧栏改覆盖层（不挤压内容区）、触控目标加大、窄屏收掉次要列。
+   不覆盖 .classicy* 内部视觉，不用 !important 改窗口几何。 */
+html[data-wd-layout='mobile'] .wd-fm-body {
+  position: relative;
+}
+html[data-wd-layout='mobile'] .wd-fm-side.wd-fm-side-overlay {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 6;
+  width: min(62%, 240px);
+}
+html[data-wd-layout='mobile'] button.wd-fm-ghost {
+  width: 32px;
+  height: 28px;
+}
+html[data-wd-layout='mobile'] .wd-fm-addr {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+html[data-wd-layout='mobile'] .wd-fm-fav-item {
+  height: 36px;
+}
+html[data-wd-layout='mobile'] .wd-fm-icons {
+  grid-template-columns: repeat(auto-fill, 76px);
+  gap: 12px 4px;
+  padding: 10px 8px;
+}
+html[data-wd-layout='mobile'] .wd-fm-item {
+  width: 76px;
+}
+html[data-wd-layout='mobile'] .wd-fm-tbl th {
+  height: 28px;
+}
+html[data-wd-layout='mobile'] .wd-fm-tbl td {
+  height: 36px;
+}
+html[data-wd-layout='mobile'] .wd-fm-tbl .c-kind {
+  display: none;
+}
+html[data-wd-layout='mobile'] .wd-fm-tbl .c-date {
+  width: 104px;
+}
+
 /* ---------- Files · Settings 窗口内容区（外壳与控件由 Classicy 负责）---------- */
 
 .wd-fm-set {

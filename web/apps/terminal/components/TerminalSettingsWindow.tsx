@@ -25,6 +25,7 @@ import {
   splitListInput,
 } from '../../../ui/SettingsCommon';
 import { withCjkFallback } from '../../../utils/fontStacks';
+import { useViewport } from '../../../utils/responsive';
 import {
   APP_ID,
   DEFAULT_SERVER_DRAFT,
@@ -155,6 +156,8 @@ function CheckField({
  * 参考 Layout Settings 的控制面板范式，内部模块用 ClassicyTabs 页签区分，窗口不滚动。
  */
 export function TerminalSettingsWindow({ settings, onSaved, onClose }: TerminalSettingsWindowProps) {
+  const { layout } = useViewport();
+  const mobile = layout === 'mobile';
   const [draft, setDraft] = useState<TerminalSettings>(settings);
   const [fontOptions, setFontOptions] = useState(FALLBACK_FONT_FAMILIES.map((value) => ({ value, label: value })));
   const [serverDraft, setServerDraft] = useState<TerminalServerDraft>(DEFAULT_SERVER_DRAFT);
@@ -317,7 +320,8 @@ export function TerminalSettingsWindow({ settings, onSaved, onClose }: TerminalS
       collapsable={false}
       closable
       backgroundColor="var(--color-system-03)"
-      initialSize={[500, 520]}
+      // 固定 500px 宽在手机上放不下：移动档撑到桌面 96%
+      initialSize={mobile ? ['96%', '96%'] : [500, 520]}
       initialPosition={['center', 'center']}
       onCloseFunc={onClose}
     >

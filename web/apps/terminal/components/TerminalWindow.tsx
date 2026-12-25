@@ -7,15 +7,19 @@ import {
   type ClassicyWindowPositionX,
   type ClassicyWindowPositionY,
 } from '@classicy/classicy';
+import { useViewport } from '../../../utils/responsive';
 import { quitMenuItem } from '../../../utils/quitMenuItem';
 import {
   APP_ID,
   APP_NAME,
   ICON,
+  MAX_FONT_SIZE,
+  MIN_FONT_SIZE,
   type TerminalLink,
   type TerminalSettings,
 } from '../lib';
 import { TerminalScreen, type TerminalScreenHandle } from './TerminalScreen';
+import { TerminalKeyRow } from './TerminalKeyRow';
 import { TerminalStatusBar } from './TerminalStatusBar';
 import { FIND_WINDOW_WIDTH, TerminalFindWindow } from './TerminalFindBar';
 
@@ -32,6 +36,8 @@ export interface TerminalWindowProps {
   editMenuItem: ClassicyMenuItem;
   settingsItem: ClassicyMenuItem;
   newWindowItem: ClassicyMenuItem;
+  /** 移动键条 A±：会话级调整字号（持久化仍走 Settings 窗 Save） */
+  onFontSizeDelta: (delta: number) => void;
   onRefreshStatus: () => void;
   onCloseWindow: (windowId: string) => void;
 }
@@ -51,9 +57,13 @@ export function TerminalWindow({
   editMenuItem,
   settingsItem,
   newWindowItem,
+  onFontSizeDelta,
   onRefreshStatus,
   onCloseWindow,
 }: TerminalWindowProps) {
+  // 移动档：窗口全屏（100%×100% + resizable=false 忽略持久化尺寸）、单会话、无查找浮窗、键条替代物理键盘
+  const { layout } = useViewport();
+  const mobile = layout === 'mobile';
   const [findOpen, setFindOpen] = useState(false);
   const [findPosition, setFindPosition] = useState<[number, number] | null>(null);
   const [query, setQuery] = useState('');
@@ -153,6 +163,11 @@ export function TerminalWindow({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [active, findOpen, closeFind, toggleFind, prevMatch, nextMatch]);
 
+  const closeWindowItem = useMemo<ClassicyMenuItem>(
+    () => ({ id: 'tm-m-close-window', title: 'Close Window', keyboardShortcut: '⌘W', onClickFunc: () => onCloseWindow(windowId) }),
+    [onCloseWindow, windowId]
+  );
+
   const appMenu = useMemo<ClassicyMenuItem[]>(
     () => [
       {
@@ -163,24 +178,27 @@ export function TerminalWindow({
       {
         id: 'tm-file',
         title: 'File',
-        menuChildren: [
-          newWindowItem,
-          { id: 'tm-m-close-window', title: 'Close Window', keyboardShortcut: '⌘W', onClickFunc: () => onCloseWindow(windowId) },
-        ],
+        // 移动档单会话：不提供 New Window
+        menuChildren: mobile ? [closeWindowItem] : [newWindowItem, closeWindowItem],
       },
       {
-        // 标准 Edit 六项之外追加查找组（§8.4）：xterm 自管查找，非标准文本框能力
+        // 标准 Edit 六项之外追加查找组（§8.4）：xterm 自管查找，非标准文本框能力；
+        // 移动档不渲染查找浮窗，隐藏查找组
         ...editMenuItem,
         menuChildren: [
           ...(editMenuItem.menuChildren ?? []),
-          { id: 'spacer' },
-          { id: 'tm-m-find', title: 'Find…', keyboardShortcut: '⌘F', onClickFunc: toggleFind },
-          { id: 'tm-m-find-next', title: 'Find Next', keyboardShortcut: '⌘G', disabled: !query, onClickFunc: nextMatch },
-          { id: 'tm-m-find-prev', title: 'Find Previous', keyboardShortcut: '⇧⌘G', disabled: !query, onClickFunc: prevMatch },
+          ...(mobile
+            ? []
+            : [
+                { id: 'spacer' },
+                { id: 'tm-m-find', title: 'Find…', keyboardShortcut: '⌘F', onClickFunc: toggleFind },
+                { id: 'tm-m-find-next', title: 'Find Next', keyboardShortcut: '⌘G', disabled: !query, onClickFunc: nextMatch },
+                { id: 'tm-m-find-prev', title: 'Find Previous', keyboardShortcut: '⇧⌘G', disabled: !query, onClickFunc: prevMatch },
+              ]),
         ],
       },
     ],
-    [aboutMenuItem, settingsItem, newWindowItem, editMenuItem, toggleFind, nextMatch, prevMatch, query, onCloseWindow, windowId]
+    [aboutMenuItem, settingsItem, newWindowItem, closeWindowItem, editMenuItem, mobile, toggleFind, nextMatch, prevMatch, query]
   );
 
   const shownLink = backendLink ?? link;
@@ -193,13 +211,15 @@ export function TerminalWindow({
         title={title || APP_NAME}
         icon={ICON}
         scrollable={false}
-        resizable
-        zoomable
-        collapsable
+        // 移动档全屏：100%×100%（高度按菜单栏以下桌面计）且 resizable=false 令持久化尺寸失效；
+        // 旧 position 由 Classicy 的 clampWindowPositionToViewport 钳回可视区
+        initialSize={mobile ? ['100%', '100%'] : [900, 520]}
+        initialPosition={mobile ? ['left', 'top'] : position}
+        minimumSize={mobile ? [0, 0] : [560, 360]}
+        resizable={!mobile}
+        zoomable={!mobile}
+        collapsable={!mobile}
         closable
-        initialSize={[900, 520]}
-        initialPosition={position}
-        minimumSize={[560, 360]}
         appMenu={appMenu}
         onCloseFunc={() => onCloseWindow(windowId)}
       >
@@ -228,10 +248,19 @@ export function TerminalWindow({
               </div>
             )}
           </div>
+          {mobile && (
+            <TerminalKeyRow
+              screenRef={screenRef}
+              fontSize={settings.fontSize}
+              minFontSize={MIN_FONT_SIZE}
+              maxFontSize={MAX_FONT_SIZE}
+              onFontSizeDelta={onFontSizeDelta}
+            />
+          )}
           <TerminalStatusBar link={shownLink} cols={cols} rows={rows} shell={shell} />
         </div>
       </ClassicyWindow>
-      {findOpen && (
+      {findOpen && !mobile && (
         <TerminalFindWindow
           id={findWindowId}
           query={query}

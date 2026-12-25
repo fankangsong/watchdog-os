@@ -1,14 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { fetchSetupStatus, probeAuth, type SetupStatus } from '../api';
 import { consumeSignedOutFlag, endSession } from '../common/session';
+import { useLayoutMode } from '../utils/responsive';
 import { LoginApp } from './LoginApp';
 import { SetupApp } from './SetupApp';
 import { Desktop, resetRestoredDesktopApps } from '../desktop/Desktop';
+
+// 移动壳只在 layout === 'mobile' 时挂载：条件动态 import 让桌面端构建不产出/不加载该 chunk
+const Mobile = lazy(() => import('../desktop/Mobile').then((m) => ({ default: m.Mobile })));
 
 type Stage = 'checking' | 'setup' | 'login' | 'desktop';
 
 // 启动状态机：checking → setup | login | desktop（Setup 完成后热切换，不再有 restart 阶段）
 export function App() {
+  // 布局档位必须在任何早退 return 之前订阅（Rules of Hooks）；
+  // 只订阅档位原始值，任意 1px resize 不重渲染，仅跨断点（跨 768）触发壳层互切
+  const layout = useLayoutMode();
   const [stage, setStage] = useState<Stage>('checking');
   const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null);
   // 只判定一次：StrictMode 下 effect 会跑两遍，「刚退出」标记被第一遍消费后，
@@ -50,7 +57,16 @@ export function App() {
   if (stage === 'setup' && setupStatus) {
     return <SetupApp status={setupStatus} onLoginReady={() => setStage('login')} />;
   }
-  // 退出（主动 Sign Out 或任一接口 401）统一走 endSession：清本地会话存储 + 整页重载回登录页
-  if (stage === 'desktop') return <Desktop onLogout={endSession} />;
+  // 布局档位决定壳：手机宽走 Mobile（仅挂载已适配移动端的应用），桌面/平板走完整 Desktop。
+  // 档位变化（跨 768）时两壳互切，当前壳内的应用状态随之重置（见 mobile-adaptation 计划假设 2）。
+  if (stage === 'desktop') {
+    return layout === 'mobile' ? (
+      <Suspense fallback={null}>
+        <Mobile onLogout={endSession} />
+      </Suspense>
+    ) : (
+      <Desktop onLogout={endSession} />
+    );
+  }
   return <LoginApp onSuccess={enterDesktop} />;
 }

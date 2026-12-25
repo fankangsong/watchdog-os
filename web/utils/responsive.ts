@@ -146,4 +146,13 @@ export function useViewport(): Viewport {
   return useSyncExternalStore(subscribe, getSnapshot, () => DESKTOP_FALLBACK);
 }
 
+/**
+ * 只订阅布局档位的轻量 hook：壳层分流（App.tsx 选 Desktop / Mobile）用。
+ * getSnapshot 返回原始字符串，React 按值比较，任意 1px resize 不会重渲染订阅方，
+ * 只有跨断点（档位变化）才会。
+ */
+export function useLayoutMode(): WdLayout {
+  return useSyncExternalStore(subscribe, () => snapshot.layout, () => 'desktop' as WdLayout);
+}
+
 if (hasWindow()) initViewport();
