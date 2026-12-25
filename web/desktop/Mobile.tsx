@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ClassicyAppManagerProvider,
   ClassicyDesktop,
@@ -7,6 +7,7 @@ import {
 } from '@classicy/classicy';
 import { HostFsLazyLoader } from '../common/bridges/hostFsAdapter';
 import { resetRestoredDesktopApps, SystemMenuExtras } from './Desktop';
+import { hideBootSplash } from '../framework/bootSplash';
 import { TerminalApp } from '../apps/terminal';
 import { FinderApp } from '../apps/finder';
 import { ShortcutsApp } from '../apps/shortcuts';
@@ -90,6 +91,9 @@ function MobileLauncher() {
 export function Mobile({ onLogout }: { onLogout: () => void }) {
   // 每次挂载同步执行一次的壳清理（渲染期、先于壳内任何 effect，见 cleanupMobileShell 注释）
   useState(cleanupMobileShell);
+  // 壳已实际挂载（lazy chunk 就绪）才收 index.html 的启动闪屏，覆盖移动端直进桌面的路径
+  // （App.tsx 在 stage==='desktop' && layout==='mobile' 时不收，交给这里）
+  useEffect(hideBootSplash, []);
   return (
     <ClassicyAppManagerProvider>
       <ClassicyDesktop startupScreen={false}>

@@ -4,6 +4,7 @@ import { consumeSignedOutFlag, endSession } from '../common/session';
 import { useLayoutMode } from '../utils/responsive';
 import { LoginApp } from './LoginApp';
 import { SetupApp } from './SetupApp';
+import { hideBootSplash } from './bootSplash';
 import { Desktop, resetRestoredDesktopApps } from '../desktop/Desktop';
 
 // 移动壳只在 layout === 'mobile' 时挂载：条件动态 import 让桌面端构建不产出/不加载该 chunk
@@ -51,6 +52,17 @@ export function App() {
       })
       .catch(() => probe());
   }, []);
+
+  // 壳即将真正绘制时收起 index.html 的启动闪屏：登录 / Setup / 桌面档在 stage 切换后收；
+  // 移动档等 Mobile chunk 就绪、壳实际挂载后再收（Mobile.tsx 挂载 effect 负责），避免 fallback 空窗
+  useEffect(() => {
+    if (stage !== 'checking' && !(stage === 'desktop' && layout === 'mobile')) hideBootSplash();
+  }, [stage, layout]);
+
+  // 移动档在登录前预取 Mobile chunk：与探测请求并行，登录提交完成时 chunk 已就绪（lazy 同源去重）
+  useEffect(() => {
+    if (layout === 'mobile' && stage !== 'desktop') void import('../desktop/Mobile');
+  }, [layout, stage]);
 
   // 探测期间不渲染任何界面
   if (stage === 'checking') return null;

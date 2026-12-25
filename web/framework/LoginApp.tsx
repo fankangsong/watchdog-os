@@ -235,7 +235,7 @@ export function LoginApp({ onSuccess }: { onSuccess: () => void }) {
       <div className="wd-login-window" id="login-win">
         <div className="wd-login-titlebar">
           <div className="wd-login-stripe" />
-          <div className="wd-login-title">Login to WatchDog OS</div>
+          <div className="wd-login-title">WATCHDOG OS</div>
           <div className="wd-login-stripe" />
         </div>
         <div className="wd-login-frame">
@@ -325,7 +325,7 @@ export function LoginApp({ onSuccess }: { onSuccess: () => void }) {
           <span>WatchDog OS</span>
           <span className="wd-login-sp" />
           <span>
-            <a href="/">← Back</a>
+            {/* <a href="/">← Back</a> */}
           </span>
         </div>
       </div>

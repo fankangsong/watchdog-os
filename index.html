@@ -8,11 +8,41 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="icon" type="image/png" href="./favicon.png" />
     <title>WATCHDOG OS</title>
+    <!-- 启动闪屏：盖住 JS 下载解析与 App 探测（checking 渲染 null）期间的 body 白屏。
+         资产 base64 内联（零请求）；图案与底色和登录页同一张图同一色，闪屏→登录无缝。
+         登录前拿不到 Classicy 主题变量，字面量与 SetupApp.css 同属「登录前例外」，
+         命名空间 pt-boot-*；收起逻辑见 web/framework/bootSplash.ts。 -->
+    <style id="pt-boot-style">
+      html, body { background: #ccf; }
+      /* 钉满视口的启动层：内容用 grid 居中；四边 longhand 定位，兼容性优于 inset 简写；
+      闪屏遮盖 JS 加载与探测阶段，由 bootSplash.ts 在壳绘制后收起 */
+
+      .pt-boot-splash { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9999;
+        display: grid; place-items: center;
+        background: #ccf; }
+      /* 图案 base64 内联（零请求），与登录页同一张底图；单独成条便于按需精简，
+      丢弃纹理不影响几何与居中 */
+      .pt-boot-splash { background-image: url("data:image/png;base64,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") repeat; }
+      .pt-boot-splash-inner { display: flex; flex-direction: column; align-items: center; }
+      .pt-boot-splash-inner img { width: 48px; height: 48px; image-rendering: pixelated; }
+      /* flex gap 需 Chrome 84+，用 margin 保证旧内核下图标与字标间距一致 */
+      .pt-boot-splash-wordmark { margin-top: 10px; font: bold 13px/1 system-ui, sans-serif;
+        letter-spacing: 2px; color: #262626; }
+      .pt-boot-splash--hide { opacity: 0; pointer-events: none; transition: opacity .15s ease; }
+      @media (prefers-reduced-motion: reduce) { .pt-boot-splash--hide { transition: none; } }
+    </style>
     <!-- PWA 标签由 vite.config.ts 的 pwa 插件在构建末期注入到此占位处（manifest / theme-color / apple-touch-icon） -->
     <!--pwa-->
   </head>
   <body>
     <div id="root"></div>
+    <!-- 启动闪屏层：位于 #root 之外，React 永不接管；壳挂载后由 bootSplash.ts 淡出移除 -->
+    <div id="pt-boot-splash" class="pt-boot-splash" aria-hidden="true">
+      <div class="pt-boot-splash-inner">
+        <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMiIgaGVpZ2h0PSIzMiIgdmlld0JveD0iMCAwIDMyIDMyIiBzaGFwZS1yZW5kZXJpbmc9ImNyaXNwRWRnZXMiPg0KICA8IS0tIFRoZSBzYW1lIGNvbXBhY3QgTWFjIGFzIHRoZSBUZXJtaW5hbCwgQ2xhdWRlIENvZGUgYW5kIENvZGV4IGljb25zOyBpdHMNCiAgICAgICB3aGl0ZSBzY3JlZW4gc2hvd3MgdGhlIEhhcHB5IE1hYyBmYWNlIHRoZSBtYWNoaW5lIGJvb3RzIHdpdGguIC0tPg0KICA8cmVjdCB4PSI2LjUiIHk9IjEuNSIgd2lkdGg9IjE5IiBoZWlnaHQ9IjI0IiBmaWxsPSIjREFENUNBIiBzdHJva2U9IiMwMDAiLz4NCiAgPHJlY3QgeD0iOS41IiB5PSI0LjUiIHdpZHRoPSIxMyIgaGVpZ2h0PSIxMCIgZmlsbD0iIzZlNmE2MSIgc3Ryb2tlPSIjMDAwIi8+DQogIDxyZWN0IHg9IjEwLjUiIHk9IjUuNSIgd2lkdGg9IjExIiBoZWlnaHQ9IjgiIGZpbGw9IiNmZmYiIHN0cm9rZT0iIzAwMCIvPg0KICA8cGF0aCBmaWxsPSIjMDAwIiBkPSJNMTMgN2gxdjJoLTF6TTE4IDdoMXYyaC0xek0xNiA4aDF2MWgtMXpNMTUgOWgydjFoLTJ6TTEyIDEwaDF2MWgtMXpNMTkgMTBoMXYxaC0xek0xMyAxMWg2djFoLTZ6Ii8+DQogIDxyZWN0IHg9IjEyIiB5PSIxOCIgd2lkdGg9IjgiIGhlaWdodD0iMiIgZmlsbD0iIzU1NTI0QiIvPg0KICA8cmVjdCB4PSIyMCIgeT0iMjEiIHdpZHRoPSIzIiBoZWlnaHQ9IjIiIGZpbGw9IiNCN0IyQTciLz4NCiAgPHJlY3QgeD0iOS41IiB5PSIyNS41IiB3aWR0aD0iMTMiIGhlaWdodD0iMyIgZmlsbD0iI0M4QzNCOCIgc3Ryb2tlPSIjMDAwIi8+DQo8L3N2Zz4NCg==" alt="" width="48" height="48" />
+        <div class="pt-boot-splash-wordmark">WATCHDOG OS</div>
+      </div>
+    </div>
     <script type="module" src="/web/main.tsx"></script>
   </body>
 </html>
