@@ -136,19 +136,19 @@ async function putJson(url, body, headers = {}) {
     ok(
       'chat GET omits secrets and reports false',
       r.status === 200 && r.json.config.hermes.apiKey === undefined && r.json.secrets['hermes.apiKey'] === false &&
-        r.json.secrets['usage.deepseekKey'] === false,
+        r.json.secrets['hermes.apiServerKey'] === false,
       JSON.stringify(r.json)
     );
     const SECRET_KEY = 'super-secret-hermes-key-xyz';
-    const SECRET_ZAI = 'super-secret-zai-key-abc';
-    r = await putJson(BASE + '/api/config/apps/chat', { hermes: { apiKey: SECRET_KEY, model: 'm1' }, usage: { zaiKey: SECRET_ZAI } }, H);
-    ok('chat PUT sets secrets without echoing', r.status === 200 && !r.text.includes(SECRET_KEY) && !r.text.includes(SECRET_ZAI) &&
-      r.json.secrets['hermes.apiKey'] === true && r.json.secrets['usage.zaiKey'] === true && r.json.config.hermes.apiKey === undefined, r.text.slice(0, 200));
+    const SECRET_SERVER_KEY = 'super-secret-hermes-srv-key-abc';
+    r = await putJson(BASE + '/api/config/apps/chat', { hermes: { apiKey: SECRET_KEY, apiServerKey: SECRET_SERVER_KEY, model: 'm1' } }, H);
+    ok('chat PUT sets secrets without echoing', r.status === 200 && !r.text.includes(SECRET_KEY) && !r.text.includes(SECRET_SERVER_KEY) &&
+      r.json.secrets['hermes.apiKey'] === true && r.json.secrets['hermes.apiServerKey'] === true && r.json.config.hermes.apiKey === undefined, r.text.slice(0, 200));
 
     r = await getJson(BASE + '/api/config/apps/chat', H);
-    ok('chat GET still redacts stored secrets', r.status === 200 && !r.text.includes(SECRET_KEY) && r.json.secrets['hermes.apiKey'] === true && r.json.secrets['usage.zaiKey'] === true);
+    ok('chat GET still redacts stored secrets', r.status === 200 && !r.text.includes(SECRET_KEY) && r.json.secrets['hermes.apiKey'] === true && r.json.secrets['hermes.apiServerKey'] === true);
     const fileAfterSecret = fs.readFileSync(tc.configPath, 'utf8');
-    ok('config.yaml stores secret server-side', fileAfterSecret.includes(SECRET_KEY) && fileAfterSecret.includes(SECRET_ZAI));
+    ok('config.yaml stores secret server-side', fileAfterSecret.includes(SECRET_KEY) && fileAfterSecret.includes(SECRET_SERVER_KEY));
 
     // 省略密钥字段 → 保持原值
     r = await putJson(BASE + '/api/config/apps/chat', { hermes: { model: 'm2' } }, H);
@@ -158,7 +158,7 @@ async function putJson(url, body, headers = {}) {
     // 空串 → 清空
     r = await putJson(BASE + '/api/config/apps/chat', { hermes: { apiKey: '' } }, H);
     const fileAfterClear = fs.readFileSync(tc.configPath, 'utf8');
-    ok('empty string clears secret', r.status === 200 && r.json.secrets['hermes.apiKey'] === false && !fileAfterClear.includes(SECRET_KEY) && fileAfterClear.includes(SECRET_ZAI));
+    ok('empty string clears secret', r.status === 200 && r.json.secrets['hermes.apiKey'] === false && !fileAfterClear.includes(SECRET_KEY) && fileAfterClear.includes(SECRET_SERVER_KEY));
 
     // 密钥字段：仅允许可见 ASCII（拒绝中文/空白/控制字符），保存时自动 trim
     r = await putJson(BASE + '/api/config/apps/chat', { hermes: { apiKey: '监听 密钥' } }, H);

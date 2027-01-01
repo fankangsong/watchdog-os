@@ -23,7 +23,7 @@ export interface ChatProxyRequest extends JsonObject {
 export interface HermesResult extends JsonObject {}
 
 /** Sessions API 子操作，由 router 的路径白名单解析后传入 */
-export type SessionKind = 'list' | 'meta' | 'messages' | 'delete';
+export type SessionKind = 'list' | 'meta' | 'messages' | 'delete' | 'fork';
 
 /** 会话 ID 白名单：仅字母数字开头的 id/uuid 形态，拒绝路径注入 */
 const SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -180,8 +180,8 @@ function proxyHermesChat(req: Req, res: Res, bodyBuf: Buffer): void {
 }
 
 /**
- * 转发 hermes Sessions API（/api/sessions*）：会话列表 / 元数据 / 历史消息 / 删除。
- *  - kind 由 router 完成路径白名单解析后传入：'list' | 'meta' | 'messages' | 'delete'
+ * 转发 hermes Sessions API（/api/sessions*）：会话列表 / 元数据 / 历史消息 / 删除 / 分叉。
+ *  - kind 由 router 完成路径白名单解析后传入：'list' | 'meta' | 'messages' | 'delete' | 'fork'
  *  - id 会话 ID（router 已 decode + 白名单校验；list 时为 null）
  *  - search 原样转发的查询串（limit/offset/inline_images 等）
  *  - 上游 401/403 映射 502：前端 request() 把 watchdog 自身 401 当登出信号，
@@ -191,7 +191,7 @@ function proxyHermesChat(req: Req, res: Res, bodyBuf: Buffer): void {
  */
 function proxyHermesSessions(req: Req, res: Res, kind: SessionKind, id: string | null, search: string): void {
   const h = cfg.hermes;
-  const method = kind === 'delete' ? 'DELETE' : 'GET';
+  const method = kind === 'delete' ? 'DELETE' : kind === 'fork' ? 'POST' : 'GET';
   const base = parseHermesBaseUrl(h.baseUrl);
   if (!base) {
     return send(res, 503, { error: 'Hermes unavailable', detail: 'hermes.baseUrl 配置非法' });
@@ -201,6 +201,7 @@ function proxyHermesSessions(req: Req, res: Res, kind: SessionKind, id: string |
     let path = '/api/sessions';
     if (id) path += `/${encodeURIComponent(id)}`;
     if (kind === 'messages') path += '/messages';
+    else if (kind === 'fork') path += '/fork';
     upstreamUrl = new URL(path + (search || ''), base);
   } catch {
     return send(res, 503, { error: 'Hermes unavailable', detail: 'hermes.baseUrl 配置非法' });
@@ -211,6 +212,12 @@ function proxyHermesSessions(req: Req, res: Res, kind: SessionKind, id: string |
   const auth = hermesAuthKey();
   if (auth.invalid) return sendInvalidAuthKey(res);
   if (auth.key) headers.Authorization = `Bearer ${auth.key}`; // 仅构造上游头，不回写任何响应
+  // fork 上游需解析 JSON body：固定发空对象 {}，避免空 body 被上游判 400
+  const bodyPayload = kind === 'fork' ? Buffer.from('{}', 'utf8') : null;
+  if (bodyPayload) {
+    headers['Content-Type'] = 'application/json';
+    headers['Content-Length'] = String(bodyPayload.length);
+  }
 
   let upReq: http.ClientRequest;
   try {
@@ -275,7 +282,7 @@ function proxyHermesSessions(req: Req, res: Res, kind: SessionKind, id: string |
     }
     send(res, 503, { error: 'Hermes unavailable', detail: e.message });
   });
-  upReq.end();
+  upReq.end(bodyPayload ?? undefined);
 }
 
 /**

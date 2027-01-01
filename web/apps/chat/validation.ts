@@ -1,15 +1,13 @@
-/** Chat 配置表单共用校验与密钥字段映射（Settings / 启动引导 / Usage Dashboard 面板共用）。 */
+/** Chat 配置表单共用校验与密钥字段映射（Settings / 启动引导共用）。 */
 
-export type SecretField = 'hermesApiKey' | 'hermesApiServerKey' | 'deepseekKey' | 'zaiKey';
+export type SecretField = 'hermesApiKey' | 'hermesApiServerKey';
 
 export const SECRET_PATHS: Record<SecretField, string> = {
   hermesApiKey: 'hermes.apiKey',
   hermesApiServerKey: 'hermes.apiServerKey',
-  deepseekKey: 'usage.deepseekKey',
-  zaiKey: 'usage.zaiKey',
 };
 
-export const SECRET_FIELDS: SecretField[] = ['hermesApiKey', 'hermesApiServerKey', 'deepseekKey', 'zaiKey'];
+export const SECRET_FIELDS: SecretField[] = ['hermesApiKey', 'hermesApiServerKey'];
 
 /** 校验 http(s) URL；required=false 时允许空串（表示使用默认 URL）。 */
 export function urlError(raw: string, required: boolean): string | null {

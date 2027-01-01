@@ -729,11 +729,11 @@
   color: var(--color-system-05);
 }
 
-/* ---------- Settings 次窗（基准配方：web/apps/layout Settings，见 docs/design-guide.md §9/§14）----------
-   灰底（system-03）+ 2px groove 分组、12px/400 分组标题压在边线上（与窗口底色同 token 遮罩）、
-   控件紧凑三档宽（110 / 160 / 200px），表单 gap 10px、padding 12px 12px 10px，按钮行自有 flex 容器。 */
+/* ---------- Settings 次窗（对话框型白底 + ClassicyTabs 页签，见 docs/design-guide.md §9/§14）----------
+   窗口与表单底色为 --color-window-document（白）；ClassicyTabs 面板自带 system-02 底色，
+   用自有 .pt-cert-set-page 白底容器承载表单行（不覆盖 .classicy* 视觉）。
+   页签标题即分组标题，不再套 groove 分组框；左标签列 + 三档控件宽（110 / 160 / 200px）。 */
 .pt-cert-settings-form {
-  --pt-cert-set-surface: var(--color-system-03);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -741,6 +741,7 @@
   width: 100%;
   min-width: 0;
   padding: 12px 12px 10px;
+  background: var(--color-window-document);
   color: var(--ptc-ink);
   font-family: var(--ui-font);
   font-size: var(--ui-font-size);
@@ -756,35 +757,17 @@
   color: var(--ptc-muted);
 }
 
-.pt-cert-set-group {
-  position: relative;
-  margin: 0;
-  padding: 12px 10px 10px;
-  border: 2px groove color-mix(in srgb, var(--color-system-01), var(--color-white) 6%);
-  background: transparent;
-}
-
-.pt-cert-set-title {
-  position: absolute;
-  top: calc(var(--window-border-size) * -1);
-  left: calc(var(--layout-focus-gap) - var(--group-box-title-pad, 3px));
-  margin: 0;
-  padding: 0 var(--group-box-title-pad, 3px);
-  transform: translateY(-50%);
-  background: var(--pt-cert-set-surface);
-  color: var(--color-black);
-  font-family: var(--ui-font);
-  font-size: var(--ui-font-size);
-  font-weight: 400;
-  line-height: var(--ui-font-size);
-  white-space: nowrap;
-}
-
-.pt-cert-set-body {
+/* 页签内容白底表单容器 */
+.pt-cert-set-page {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
+  padding: 10px;
+  background: var(--color-window-document);
+  border: 1px solid var(--color-system-04);
 }
 
 .pt-cert-set-row {
@@ -792,12 +775,14 @@
   align-items: flex-start;
   gap: 10px;
   min-width: 0;
-  min-height: 22px;
 }
 
 .pt-cert-set-label {
-  flex: 0 0 128px;
-  padding-top: 3px;
+  flex: 0 0 140px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 20px;
   min-width: 0;
   color: var(--color-black);
   font-family: var(--ui-font);
@@ -810,7 +795,7 @@
 .pt-cert-set-field {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -825,15 +810,16 @@
 .pt-cert-set-control-wide { width: 200px; }
 
 .pt-cert-set-textarea {
-  width: 200px;
+  width: 100%;
   max-width: 100%;
   padding: 4px 6px;
   font-family: inherit;
   font-size: var(--ui-font-size);
   line-height: 1.4;
   color: var(--ptc-text);
-  background: var(--ptc-paper);
-  border: 1px solid var(--ptc-shade);
+  background: var(--color-white);
+  border: 1px solid var(--color-black);
+  border-radius: 0;
   box-sizing: border-box;
   resize: vertical;
   -webkit-user-select: text;
@@ -845,17 +831,30 @@
   outline-offset: 1px;
 }
 
+.pt-cert-set-textarea:disabled {
+  background: var(--color-system-01);
+  color: var(--ptc-muted);
+}
+
 .pt-cert-set-check {
   display: flex;
   align-items: center;
   min-width: 0;
-  min-height: 22px;
+  min-height: 20px;
+}
+
+.pt-cert-set-check-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .pt-cert-set-hint,
 .pt-cert-set-error {
   font-size: var(--ui-font-size);
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .pt-cert-set-hint {

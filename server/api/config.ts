@@ -166,15 +166,6 @@ const SCHEMAS: Record<AppConfigKey, SchemaMap> = {
       timeoutMs: { kind: 'int', min: 1000, max: 3600000 },
       skillsSnapshot: { kind: 'string', allowEmpty: true, max: 1024 },
     },
-    usage: {
-      enabled: { kind: 'bool' },
-      deepseekKey: { kind: 'token', max: 4096 },
-      deepseekBaseUrl: { kind: 'urlOrEmpty', max: 1024 },
-      zaiKey: { kind: 'token', max: 4096 },
-      zaiBaseUrl: { kind: 'urlOrEmpty', max: 1024 },
-      envFile: { kind: 'string', allowEmpty: true, max: 1024 },
-      timeoutMs: { kind: 'int', min: 1000, max: 600000 },
-    },
   },
 };
 
@@ -194,7 +185,7 @@ export const RESTART_FIELDS: Record<AppConfigKey, string[]> = {
 };
 
 const SECRET_PATHS: Partial<Record<AppConfigKey, string[]>> = {
-  chat: ['hermes.apiKey', 'hermes.apiServerKey', 'usage.deepseekKey', 'usage.zaiKey'],
+  chat: ['hermes.apiKey', 'hermes.apiServerKey'],
   printer: ['cupsPassword'],
   certs: ['npm.password'],
 };

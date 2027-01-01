@@ -193,9 +193,6 @@ const PROTECTED = [
   R('会话列表', '/api/chat/sessions'),
   R('会话详情', '/api/chat/sessions/sess-audit-0001'),
   R('会话消息', '/api/chat/sessions/sess-audit-0001/messages'),
-  // 大模型用量
-  R('DeepSeek 用量', '/api/usage/deepseek'),
-  R('BigModel 用量', '/api/usage/bigmodel'),
   // 财务账本
   R('账本入口', '/api/ledger'),
   R('账本状态', '/api/ledger/status'),

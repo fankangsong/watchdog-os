@@ -40,6 +40,7 @@ const mockState = {
   lastAuth: '', // 最近一次请求的 Authorization 头
   lastPath: '', // 最近一次 /api/sessions* 请求的上游路径（含 query）
   lastMethod: '',
+  lastBody: '', // 最近一次非 GET 请求的上游 body
   lastChatSid: '', // 最近一次 completions 收到的 x-hermes-session-id
 };
 const mock = http.createServer((req, res) => {
@@ -49,7 +50,11 @@ const mock = http.createServer((req, res) => {
     res.end(JSON.stringify(mockState));
     return;
   }
+  let rawBody = '';
+  req.on('data', (c) => (rawBody += c));
+  req.on('end', () => {
   mockState.lastAuth = req.headers.authorization || '';
+  mockState.lastBody = rawBody;
   if (url.pathname.startsWith('/api/sessions')) {
     if (mockState.mode === 'authfail') {
       res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -76,11 +81,27 @@ const mock = http.createServer((req, res) => {
       );
       return;
     }
+    if (url.pathname.endsWith('/fork') && req.method === 'POST') {
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          object: 'hermes.session',
+          session: {
+            id: 'api_fork12345678',
+            source: 'api_server',
+            title: 'Hello fork',
+            parent_session_id: 's-1',
+            message_count: 2,
+          },
+        })
+      );
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
         sessions: [
-          { id: 's-1', title: 'Hello', updated_at: '2026-10-14T00:00:00Z', message_count: 2 },
+          { id: 's-1', title: 'Hello', updated_at: '2026-10-14T00:00:00Z', message_count: 2, source: 'telegram' },
         ],
       })
     );
@@ -99,6 +120,7 @@ const mock = http.createServer((req, res) => {
   }
   res.writeHead(404, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ error: 'not found' }));
+  });
 });
 
 function startServer(hermes) {
@@ -202,6 +224,19 @@ async function lastMock() {
   // 6. 多级路径 → 404
   r = await fetch(`${W_BASE}/api/chat/sessions/x/y/z`, { headers: auth });
   ok('deep path -> 404', r.status === 404, `status=${r.status}`);
+
+  // 6b. Fork：POST 路径与空 JSON body 透传，201 原样回传新会话
+  r = await fetch(`${W_BASE}/api/chat/sessions/s-1/fork`, { method: 'POST', headers: auth });
+  body = await r.json();
+  ok('fork -> 201 with session', r.status === 201 && body.session && body.session.id === 'api_fork12345678' && body.session.source === 'api_server', `status=${r.status}`);
+  const forkMock = await lastMock();
+  ok('fork method+path passthrough', forkMock.lastMethod === 'POST' && forkMock.lastPath === '/api/sessions/s-1/fork', `${forkMock.lastMethod} ${forkMock.lastPath}`);
+  ok('fork sends {} json body', forkMock.lastBody === '{}', forkMock.lastBody);
+  // fork 子路径不允许 GET 或删除；多级路径与非法 id 仍拒绝
+  r = await fetch(`${W_BASE}/api/chat/sessions/s-1/fork`, { headers: auth });
+  ok('GET fork subroute -> 404', r.status === 404, `status=${r.status}`);
+  r = await fetch(`${W_BASE}/api/chat/sessions/abc%2Fdef/fork`, { method: 'POST', headers: auth });
+  ok('fork id with slash -> 400', r.status === 400, `status=${r.status}`);
 
   // 7. completions 会话头双向透传
   r = await fetch(`${W_BASE}/api/chat/completions`, {

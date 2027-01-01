@@ -108,16 +108,6 @@ export interface HermesConfig {
   skillsSnapshotPath: string;
 }
 
-export interface UsageConfig {
-  enabled: boolean;
-  deepseekKey: string;
-  deepseekBaseUrl: string;
-  zaiKey: string;
-  zaiBaseUrl: string;
-  envFile: string;
-  timeoutMs: number;
-}
-
 export interface LedgerConfig {
   enabled: boolean;
   dbPath: string;
@@ -191,7 +181,6 @@ export interface AppConfig {
   camera: CameraConfig;
   printer: PrinterConfig;
   hermes: HermesConfig;
-  usage: UsageConfig;
   ledger: LedgerConfig;
   shortcuts: ShortcutsConfig;
   schedule: ScheduleConfig;
@@ -342,15 +331,6 @@ export interface RawChatConfig {
     model: string;
     timeoutMs: number;
     skillsSnapshot: string;
-  };
-  usage: {
-    enabled: boolean;
-    deepseekKey: string;
-    deepseekBaseUrl: string;
-    zaiKey: string;
-    zaiBaseUrl: string;
-    envFile: string;
-    timeoutMs: number;
   };
 }
 
@@ -535,15 +515,6 @@ export function defaultRawConfig(): RawConfig {
           model: 'hermes-agent',
           timeoutMs: 300000,
           skillsSnapshot: '~/.hermes/.skills_prompt_snapshot.json',
-        },
-        usage: {
-          enabled: false,
-          deepseekKey: '',
-          deepseekBaseUrl: '',
-          zaiKey: '',
-          zaiBaseUrl: 'https://open.bigmodel.cn',
-          envFile: '/root/.hermes/.env',
-          timeoutMs: 15000,
         },
       },
     },
@@ -944,6 +915,7 @@ export function normalizeRawConfig(input: unknown): RawConfig {
     }
     if (isPlainObject(apps.chat)) {
       const c = apps.chat;
+      // 旧版 usage（已移除的用量 Dashboard）留在允许键里静默忽略，不读入归一结果，落盘时自然清除
       warnUnknown(c, ['hermes', 'usage'], 'apps.chat.');
       const d = def.apps.chat;
       if (isPlainObject(c.hermes)) {
@@ -962,21 +934,6 @@ export function normalizeRawConfig(input: unknown): RawConfig {
         d.hermes.skillsSnapshot = asString(
           h.skillsSnapshot, d.hermes.skillsSnapshot, 'apps.chat.hermes.skillsSnapshot', { max: 1024 }
         );
-      }
-      if (isPlainObject(c.usage)) {
-        const u = c.usage;
-        warnUnknown(
-          u,
-          ['enabled', 'deepseekKey', 'deepseekBaseUrl', 'zaiKey', 'zaiBaseUrl', 'envFile', 'timeoutMs'],
-          'apps.chat.usage.'
-        );
-        d.usage.enabled = asBool(u.enabled, d.usage.enabled, 'apps.chat.usage.enabled');
-        d.usage.deepseekKey = asHeaderToken(u.deepseekKey, 'apps.chat.usage.deepseekKey');
-        d.usage.deepseekBaseUrl = asString(u.deepseekBaseUrl, '', 'apps.chat.usage.deepseekBaseUrl', { max: 1024 });
-        d.usage.zaiKey = asHeaderToken(u.zaiKey, 'apps.chat.usage.zaiKey');
-        d.usage.zaiBaseUrl = asString(u.zaiBaseUrl, d.usage.zaiBaseUrl, 'apps.chat.usage.zaiBaseUrl', { max: 1024 }) || d.usage.zaiBaseUrl;
-        d.usage.envFile = asString(u.envFile, d.usage.envFile, 'apps.chat.usage.envFile', { max: 1024 }) || d.usage.envFile;
-        d.usage.timeoutMs = asInt(u.timeoutMs, d.usage.timeoutMs, 1000, 600000, 'apps.chat.usage.timeoutMs');
       }
     }
   } else if (input.apps !== undefined) {
@@ -1154,15 +1111,6 @@ function buildCfg(raw: RawConfig): AppConfig {
       model: raw.apps.chat.hermes.model,
       timeoutMs: raw.apps.chat.hermes.timeoutMs,
       skillsSnapshotPath: raw.apps.chat.hermes.skillsSnapshot,
-    },
-    usage: {
-      enabled: raw.apps.chat.usage.enabled,
-      deepseekKey: raw.apps.chat.usage.deepseekKey,
-      deepseekBaseUrl: raw.apps.chat.usage.deepseekBaseUrl,
-      zaiKey: raw.apps.chat.usage.zaiKey,
-      zaiBaseUrl: raw.apps.chat.usage.zaiBaseUrl,
-      envFile: raw.apps.chat.usage.envFile,
-      timeoutMs: raw.apps.chat.usage.timeoutMs,
     },
     ledger: {
       enabled: raw.apps.ledger.enabled,
