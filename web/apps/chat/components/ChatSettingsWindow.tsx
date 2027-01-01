@@ -21,6 +21,7 @@ import {
   parseIntInRange,
 } from '../../../ui/SettingsCommon';
 import { APP_ID, ICON } from '../lib';
+import { useViewport } from '../../../utils/responsive';
 import {
   SECRET_FIELDS,
   SECRET_PATHS,
@@ -142,6 +143,8 @@ export function ChatSettingsWindow({
   onClose: () => void;
   onLogout?: () => void;
 }) {
+  const { layout } = useViewport();
+  const mobile = layout === 'mobile';
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState('');
   const [draft, setDraft] = useState<ChatDraft>({
@@ -308,7 +311,7 @@ export function ChatSettingsWindow({
       collapsable={false}
       closable
       backgroundColor="var(--color-system-03)"
-      initialSize={[460, 0]}
+      initialSize={mobile ? ['94%', 0] : [460, 0]}
       initialPosition={['center', 'center']}
       appMenu={appMenu}
       onCloseFunc={onClose}

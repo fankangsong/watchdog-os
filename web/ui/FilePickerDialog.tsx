@@ -118,7 +118,7 @@ export function FilePickerDialog<T extends FilePickerEntry>({
   onChoose: (entry: T) => void;
   onClose: () => void;
   onError?: (message: string) => void;
-  initialSize?: [number, number];
+  initialSize?: [number | `${number}%`, number | `${number}%`];
 }) {
   const [currentPath, setCurrentPath] = useState(initialPath);
   // 地址栏草稿：跟随实际目录回填，用户输入期间仅更新草稿

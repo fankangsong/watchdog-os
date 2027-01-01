@@ -27,8 +27,10 @@ export type SessionKind = 'list' | 'meta' | 'messages' | 'delete' | 'fork';
 
 /** 会话 ID 白名单：仅字母数字开头的 id/uuid 形态，拒绝路径注入 */
 const SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-/** Sessions API 转发超时（列表/历史/删除均为快操作，不沿用 chat 的 300s） */
+/** Sessions API 转发超时（历史/删除均为快操作，不沿用 chat 的 300s） */
 const SESSIONS_TIMEOUT_MS = 15000;
+/** 会话列表首次拉取可能触发上游冷启动/扫描，放宽到 60s */
+const SESSIONS_LIST_TIMEOUT_MS = 60000;
 
 /** 上游 Bearer 允许的字符：仅可见 ASCII（空白/控制字符/中文会让 http.request 同步抛 ERR_INVALID_CHAR） */
 const HEADER_TOKEN_RE = /^[\x21-\x7e]+$/;
@@ -229,7 +231,7 @@ function proxyHermesSessions(req: Req, res: Res, kind: SessionKind, id: string |
         path: upstreamUrl.pathname + upstreamUrl.search,
         method,
         headers,
-        timeout: SESSIONS_TIMEOUT_MS,
+        timeout: kind === 'list' ? SESSIONS_LIST_TIMEOUT_MS : SESSIONS_TIMEOUT_MS,
       },
       (upRes: IncomingMessage) => {
         const status = upRes.statusCode || 502;

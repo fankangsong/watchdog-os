@@ -140,6 +140,10 @@ body:has(.wd-login-page) { margin: 0; padding: 0; }
 .wd-login-btns button.wd-login-default:disabled { outline-color: #888; }
 
 @media (max-width: 480px) { .wd-login-window { margin-top: 16px; } }
+/* iOS Safari 会忽略 user-scalable=no：触屏/窄屏下输入框字号须 ≥16px，否则聚焦时浏览器强制放大画面 */
+@media (max-width: 767px), (pointer: coarse) {
+  .wd-login-input[type=text], .wd-login-input[type=password] { height: 28px; font-size: 16px; line-height: 22px; touch-action: manipulation; }
+}
 `;
 
 export function LoginApp({ onSuccess }: { onSuccess: () => void }) {

@@ -60,6 +60,7 @@ import { copyText } from '../../utils/clipboard';
 import { ToolTimeline } from './components/ToolTimeline';
 import { createPortal } from 'react-dom';
 import { useAppOpen } from '../../common/hooks/useAppOpen';
+import { useViewport } from '../../utils/responsive';
 import { ChatSettingsWindow } from './components/ChatSettingsWindow';
 import { ChatOnboardingWindow } from './components/ChatOnboardingWindow';
 import { FsPickerDialog } from '../../ui/FsPickerDialog';
@@ -448,7 +449,10 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
   const [alert, setAlert] = useState<ChatAlert | null>(null);
   const [input, setInput] = useState('');
   // 会话侧栏显隐：持久化到 localStorage，重启应用后保持用户上次的选择。
+  const { layout } = useViewport();
+  const mobile = layout === 'mobile';
   const [sidebarOpen, setSidebarOpen] = useState(() => {
+    if (layout === 'mobile') return false;
     try {
       return localStorage.getItem('watchdog-chat-sidebar') !== 'hidden';
     } catch {
@@ -456,12 +460,14 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     }
   });
   useEffect(() => {
+    // 移动档会话抽屉为覆盖层：不持久化，避免污染桌面侧栏偏好
+    if (mobile) return;
     try {
       localStorage.setItem('watchdog-chat-sidebar', sidebarOpen ? 'open' : 'hidden');
     } catch {
       // localStorage 不可用时（如隐私模式）忽略，仅影响持久化，不影响本次会话
     }
-  }, [sidebarOpen]);
+  }, [sidebarOpen, mobile]);
   const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
   // Reasoning 折叠区显隐：持久化到 localStorage（对齐侧栏开关模式），默认显示；
   // 关闭后历史与流式气泡均不渲染 reasoning 折叠区（仅保留顶部 Thinking 状态行）
@@ -1120,6 +1126,20 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     [applyCurrentId, applyViewRunKey, bumpRuns, handleLogout]
   );
 
+  // 移动档会话抽屉：点抽屉外区域关闭（打开抽屉时挂载捕获监听，避免吞掉首个工具栏点击）
+  useEffect(() => {
+    if (!mobile || !sidebarOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const t = e.target instanceof Element ? e.target : null;
+      if (!t) return;
+      if (t.closest('.wd-chat-side')) return;
+      if (t.closest('.chat-side-toggle')) return;
+      setSidebarOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [mobile, sidebarOpen]);
+
   /** 新会话：只切换视图，不中断后台运行（原会话的流继续接收，完成后可从列表切回） */
   const newSession = useCallback(() => {
     applyCurrentId(null);
@@ -1129,9 +1149,10 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
     setInput('');
     setSlashOpen(false);
     setSlashQuery('');
+    if (mobile) setSidebarOpen(false);
     stickRef.current = true;
     requestAnimationFrame(() => inputRef.current?.focus());
-  }, [applyCurrentId, applyViewRunKey]);
+  }, [applyCurrentId, applyViewRunKey, mobile]);
 
   /** 菜单入口：打开 Chat Settings 窗口 */
   const openSettings = useCallback(() => setSettingsOpen(true), []);
@@ -1433,9 +1454,10 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       // 普通点击：视为放弃多选，恢复单选浏览
       if (pickedIds.size > 0) setPickedIds(new Set());
       anchorRef.current = s.id;
+      if (mobile) setSidebarOpen(false);
       void switchSession(s.id);
     },
-    [visibleSessions, pickedIds, switchSession, deleteTx.pending, deleteTx.failed, doDelete]
+    [visibleSessions, pickedIds, switchSession, deleteTx.pending, deleteTx.failed, doDelete, mobile]
   );
 
   // Delete 按钮目标：有多选时批量删除选中项，否则删除当前会话；排除删除中的会话
@@ -1487,10 +1509,10 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         const title = s.title || s.id;
         return {
           value: s.id,
-          label: truncateSessionLabel(runningIds.has(s.id) ? `● ${title}` : title),
+          label: truncateSessionLabel(runningIds.has(s.id) ? `● ${title}` : title, mobile ? 48 : 30),
         };
       }),
-    [visibleSessions, runningIds]
+    [visibleSessions, runningIds, mobile]
   );
 
   // 工具条右侧统计：当前会话累计 token（服务端会话接口） + 最近一轮上下文大小（SSE usage）
@@ -1523,13 +1545,45 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
       }, 120);
     },
     onMouseLeave: () => {
+      if (mobile) return;
       if (tokenPopTimerRef.current !== null) {
         window.clearTimeout(tokenPopTimerRef.current);
         tokenPopTimerRef.current = null;
       }
       setTokenPopOpen(false);
     },
+    onClick: () => {
+      if (tokenPopTimerRef.current !== null) {
+        window.clearTimeout(tokenPopTimerRef.current);
+        tokenPopTimerRef.current = null;
+      }
+      setTokenPopOpen((open) => {
+        const next = !open;
+        if (next) {
+          const r = tokenBtnRef.current?.getBoundingClientRect();
+          if (r) {
+            setTokenPopPos({
+              top: Math.round(r.bottom + 6),
+              right: Math.max(8, Math.round(window.innerWidth - r.right)),
+            });
+          }
+        }
+        return next;
+      });
+    },
   };
+
+  // Token 卡片点击打开后：点卡片外任意位置关闭（触屏无 mouseleave）
+  useEffect(() => {
+    if (!tokenPopOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const t = e.target instanceof Element ? e.target : null;
+      if (t?.closest('.wd-chat-token-btn, .wd-chat-token-pop')) return;
+      setTokenPopOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [tokenPopOpen]);
 
   const effortMenuItems = useMemo<ClassicyMenuItem[]>(
     () =>
@@ -1566,13 +1620,13 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
         icon={ICON}
         appId={APP_ID}
         scrollable={false}
-        resizable
-        zoomable
-        collapsable
+        resizable={!mobile}
+        zoomable={!mobile}
+        collapsable={!mobile}
         closable
-        initialSize={[880, 520]}
-        initialPosition={['center', 'center']}
-        minimumSize={[600, 380]}
+        initialSize={mobile ? ['100%', '100%'] : [880, 520]}
+        initialPosition={mobile ? ['left', 'top'] : ['center', 'center']}
+        minimumSize={mobile ? [0, 0] : [600, 380]}
         appMenu={appMenu}
       >
         <div className="wd-chat-ui">
@@ -1608,9 +1662,10 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
             </div>
           ) : (
             <div className="wd-chat">
-              {/* Platinum 会话列（160px）：列表 + 列表下方 New/Delete 按钮行；显隐由对话区工具条图标切换。 */}
+              {/* Platinum 会话列（160px）：列表 + 列表下方 New/Delete 按钮行；显隐由对话区工具条图标切换。
+                  移动档改为覆盖层抽屉（wd-chat-side-overlay），选中会话或点外部即收起。 */}
               {sidebarOpen && (
-                <aside className="wd-chat-side" id="chat-side">
+                <aside className={`wd-chat-side${mobile ? ' wd-chat-side-overlay' : ''}`} id="chat-side">
                   <div className="wd-chat-side-header">
                     <span className="wd-chat-side-title">Sessions</span>
                     {deleteTx.pending.size > 0 ? (
@@ -1684,7 +1739,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                                 {foreign && <SessionSourceIcon source={s.source} />}
                                 <span className="wd-chat-sitem-label">
                                   {runningIds.has(s.id) && !deleting ? '● ' : ''}
-                                  {truncateSessionLabel(label)}
+                                  {truncateSessionLabel(label, mobile ? 48 : 30)}
                                 </span>
                               </div>
                             );
@@ -1733,9 +1788,11 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                 {/* Platinum 工具条：间隔线左侧为侧栏开关；右侧依次为 Fork（外部只读会话时）与 New Session 图标按钮。 */}
                 <div className="wd-chat-toolbar">
                   <button
-                    className={`chat-icon-btn${sidebarOpen ? '' : ' open'}`}
+                    className={`chat-icon-btn chat-side-toggle${sidebarOpen ? '' : ' open'}`}
                     type="button"
                     aria-label={sidebarOpen ? 'Hide Sessions Sidebar' : 'Show Sessions Sidebar'}
+                    aria-expanded={sidebarOpen}
+                    aria-controls="chat-side"
                     title={sidebarOpen ? 'Hide Sessions Sidebar' : 'Show Sessions Sidebar'}
                     onClick={toggleSidebar}
                   >
@@ -1917,6 +1974,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                         aria-label="Message Hermes"
                         spellCheck={false}
                         autoComplete="off"
+                        enterKeyHint="send"
                       />
                       {!input && (
                         <div className="wd-chat-placeholder" aria-hidden="true">
@@ -2018,6 +2076,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
           title="Choose Session Folder"
           icon={ICON}
           pickDirectories
+          initialSize={mobile ? ['94%', '80%'] : [480, 360]}
           initialPath={currentFolder ?? ''}
           emptyText="No Folders Here"
           hint={(sel) =>

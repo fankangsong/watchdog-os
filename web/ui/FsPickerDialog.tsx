@@ -82,7 +82,7 @@ export function FsPickerDialog<T extends FilePickerEntry = FsPickerEntry>({
   onChoose: (entry: T) => void;
   onClose: () => void;
   onError?: (message: string) => void;
-  initialSize?: [number, number];
+  initialSize?: [number | `${number}%`, number | `${number}%`];
 }) {
   // accept / pickDirectories 放 ref：调用方可以内联传函数/布尔，
   // 不触发 loader 引用变化导致对话框重复拉目录

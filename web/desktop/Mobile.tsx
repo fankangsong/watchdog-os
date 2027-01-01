@@ -11,14 +11,16 @@ import { hideBootSplash } from '../framework/bootSplash';
 import { TerminalApp } from '../apps/terminal';
 import { FinderApp } from '../apps/finder';
 import { ShortcutsApp } from '../apps/shortcuts';
+import { ChatApp } from '../apps/chat';
 import { APP_ID as TERMINAL_ID, APP_NAME as TERMINAL_NAME, ICON as TERMINAL_ICON } from '../apps/terminal/lib';
 import { APP_ID as FINDER_ID, APP_NAME as FINDER_NAME, ICON as FINDER_ICON } from '../apps/finder/lib';
 import { APP_ID as SHORTCUTS_ID, APP_NAME as SHORTCUTS_NAME, ICON as SHORTCUTS_ICON } from '../apps/shortcuts/lib';
+import { APP_ID as CHAT_ID, APP_NAME as CHAT_NAME, ICON as CHAT_ICON } from '../apps/chat/lib';
 import './mobile.css';
 
 /**
  * 移动壳（App.tsx 在 layout === 'mobile' 时挂载，见 web/utils/responsive.ts 断点层）：
- * 与 Desktop.tsx 同构的 Classicy 桌面，但只挂载已适配移动端的应用（Terminal / Files / Shortcuts）。
+ * 与 Desktop.tsx 同构的 Classicy 桌面，但只挂载已适配移动端的应用（Terminal / Files / Shortcuts / Chat）。
  * 未适配的应用不在此挂载——手机上启动面板只出现它们；桌面端（Desktop.tsx）不受影响。
  */
 
@@ -27,6 +29,7 @@ const MOBILE_APPS = [
   { id: TERMINAL_ID, name: TERMINAL_NAME, icon: TERMINAL_ICON },
   { id: FINDER_ID, name: FINDER_NAME, icon: FINDER_ICON },
   { id: SHORTCUTS_ID, name: SHORTCUTS_NAME, icon: SHORTCUTS_ICON },
+  { id: CHAT_ID, name: CHAT_NAME, icon: CHAT_ICON },
 ] as const;
 
 const MOBILE_APP_IDS = new Set<string>(MOBILE_APPS.map((a) => a.id));
@@ -37,7 +40,7 @@ const MOBILE_APP_IDS = new Set<string>(MOBILE_APPS.map((a) => a.id));
  *    「进入桌面不自动启动任何应用」（Desktop↔Mobile 互切不经 App.tsx 的 enterDesktop，须在此兜底）；
  * 2) 移除非本壳应用的桌面图标记录 —— classicy 把 Desktop.icons 随 store 持久化到 localStorage，
  *    Desktop 壳（全量 13 应用）留下的图标记录会在 Mobile 桌面上全部画出（实测复现）。
- *    内置 Finder / 磁盘 / Trash 图标保留；本壳 3 应用的记录由 ClassicyApp 挂载时幂等重建。
+ *    内置 Finder / 磁盘 / Trash 图标保留；本壳各应用的记录由 ClassicyApp 挂载时幂等重建。
  */
 function cleanupMobileShell(): void {
   resetRestoredDesktopApps();
@@ -102,6 +105,7 @@ export function Mobile({ onLogout }: { onLogout: () => void }) {
         <TerminalApp />
         <FinderApp onLogout={onLogout} />
         <ShortcutsApp onLogout={onLogout} />
+        <ChatApp onLogout={onLogout} />
       </ClassicyDesktop>
       <SystemMenuExtras onLogout={onLogout} />
     </ClassicyAppManagerProvider>

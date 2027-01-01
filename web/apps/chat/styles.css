@@ -1032,6 +1032,137 @@
 }
 .wd-chat-ui .wd-chat-token-foot-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 
+/* ---------- 移动档（html[data-wd-layout='mobile']，Mobile 壳全屏窗口） ----------
+   窗口几何由 JS props 控制（100%×100% / resizable=false），此处只做触控与收纳：
+   - 会话侧栏改覆盖式抽屉（默认收起、选中即关），不挤压对话区；
+   - 顶栏 / 底栏 / 会话行 / 弹出行放大触控目标，收起非必要说明与分隔线；
+   - Token 卡片支持点按开关（JS 切换），宽度钳进可视区；
+   - 次窗（Settings / Setup / 文件夹选择）宽度收窄，Settings 标签在上、控件在下。 */
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-side-overlay {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 30;
+  width: min(78%, 300px);
+  min-width: 0;
+  box-shadow: 4px 0 0 color-mix(in srgb, var(--wd-ink) 25%, transparent);
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat {
+  position: relative;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-side-header {
+  height: 32px;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-session-list .sitem {
+  height: 36px;
+  line-height: 32px;
+  padding: 2px 10px;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-session-more {
+  min-height: 32px;
+  line-height: 28px;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-side-buttons button.ghost {
+  height: 32px;
+  line-height: 26px;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-toolbar {
+  height: 36px;
+  gap: 6px;
+  padding: 0 6px;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-toolbar-sep {
+  display: none;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .chat-icon-btn {
+  width: 30px;
+  height: 28px;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-token-btn {
+  width: 32px;
+  height: 28px;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-scroll {
+  padding: 8px 8px 8px;
+  -webkit-overflow-scrolling: touch;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-copy {
+  width: 28px;
+  height: 28px;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-earlier {
+  min-height: 32px;
+  line-height: 28px;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-input {
+  padding: 6px;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-composer {
+  gap: 6px;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-placeholder {
+  font-size: var(--wd-secondary);
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-slash {
+  width: calc(100vw - 20px);
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-slash-list .sitem {
+  height: 32px;
+  line-height: 28px;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-slash-hint {
+  display: none;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-model-pop {
+  width: calc(100vw - 20px);
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-model-pop-scroll {
+  max-height: min(400px, 45vh);
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-model-pop-group-btn,
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-model-pop-item {
+  height: 32px;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-footer {
+  height: 36px;
+  gap: 6px;
+  padding: 0 6px;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-footer button.ghost {
+  max-width: 34%;
+  height: 28px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .wd-chat-token-pop {
+  max-width: calc(100vw - 16px);
+}
+html[data-wd-layout='mobile'] .wd-chat-ui .chat-disabled {
+  min-height: 0;
+}
+
+/* Chat 次窗（Settings / Setup / 文件夹选择）移动档内容区 */
+html[data-wd-layout='mobile'] .pt-chat-settings-form .pt-chat-set-row {
+  flex-direction: column;
+  gap: 4px;
+}
+html[data-wd-layout='mobile'] .pt-chat-settings-form .pt-chat-set-label {
+  flex: none;
+  height: auto;
+}
+html[data-wd-layout='mobile'] .pt-chat-settings-form .pt-chat-set-field,
+html[data-wd-layout='mobile'] .pt-chat-settings-form .pt-chat-set-control,
+html[data-wd-layout='mobile'] .pt-chat-settings-form .pt-chat-set-control-sm,
+html[data-wd-layout='mobile'] .pt-chat-settings-form .pt-chat-set-control-md,
+html[data-wd-layout='mobile'] .pt-chat-settings-form .pt-chat-set-control-wide {
+  width: 100%;
+}
+html[data-wd-layout='mobile'] .pt-chat-settings-form .pt-chat-mobile-label {
+  display: block;
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  color: var(--color-black);
+  margin-top: 2px;
+}
 /* ---------- narrow windows ---------- */
 @media (max-width: 720px) {
   .wd-chat-ui .wd-chat-side { width: 132px; min-width: 132px; }

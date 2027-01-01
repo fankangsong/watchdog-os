@@ -17,6 +17,7 @@ import {
 } from '../../../api';
 import { SettingsError, SettingsHint, parseIntInRange } from '../../../ui/SettingsCommon';
 import { APP_ID, ICON } from '../lib';
+import { useViewport } from '../../../utils/responsive';
 import { pathError, secretError, urlError } from '../validation';
 
 interface OnboardingDraft {
@@ -49,6 +50,8 @@ export function ChatOnboardingWindow({
   onLogout?: () => void;
   onClose?: () => void;
 }) {
+  const { layout } = useViewport();
+  const mobile = layout === 'mobile';
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState('');
   const [draft, setDraft] = useState<OnboardingDraft>(initialDraft());
@@ -165,11 +168,11 @@ export function ChatOnboardingWindow({
       icon={ICON}
       modal
       closable
-      scrollable={false}
+      scrollable={mobile ? 'whenCapped' : false}
       resizable={false}
       zoomable={false}
       collapsable={false}
-      initialSize={[520, 0]}
+      initialSize={mobile ? ['94%', 0] : [520, 0]}
       initialPosition={['center', 'center']}
       onCloseFunc={() => onClose?.()}
     >
@@ -202,9 +205,10 @@ export function ChatOnboardingWindow({
           </div>
           <ClassicyControlGroupStack>
             <ClassicyControlGroup label="Hermes Proxy" layout="form">
+              {mobile && <label className="pt-chat-mobile-label" htmlFor="chat-setup-base-url">Base URL</label>}
               <ClassicyInput
                 id="chat-setup-base-url"
-                labelTitle="Base URL"
+                labelTitle={mobile ? undefined : 'Base URL'}
                 labelPosition="left"
                 labelSize="small"
                 prefillValue={draft.baseUrl}
@@ -222,9 +226,10 @@ export function ChatOnboardingWindow({
                 </ClassicyControlGroupFormRow>
               )}
 
+              {mobile && <label className="pt-chat-mobile-label" htmlFor="chat-setup-api-key">API Key</label>}
               <ClassicyInput
                 id="chat-setup-api-key"
-                labelTitle="API Key"
+                labelTitle={mobile ? undefined : 'API Key'}
                 labelPosition="left"
                 labelSize="small"
                 type="password"
@@ -257,9 +262,10 @@ export function ChatOnboardingWindow({
                 </ClassicyControlGroupFormRow>
               )}
 
+              {mobile && <label className="pt-chat-mobile-label" htmlFor="chat-setup-api-server-key">Sessions API Key</label>}
               <ClassicyInput
                 id="chat-setup-api-server-key"
-                labelTitle="Sessions API Key"
+                labelTitle={mobile ? undefined : 'Sessions API Key'}
                 labelPosition="left"
                 labelSize="small"
                 type="password"
@@ -283,9 +289,10 @@ export function ChatOnboardingWindow({
                 </ClassicyControlGroupFormRow>
               )}
 
+              {mobile && <label className="pt-chat-mobile-label" htmlFor="chat-setup-model">Model</label>}
               <ClassicyInput
                 id="chat-setup-model"
-                labelTitle="Model"
+                labelTitle={mobile ? undefined : 'Model'}
                 labelPosition="left"
                 labelSize="small"
                 prefillValue={draft.model}
@@ -303,9 +310,10 @@ export function ChatOnboardingWindow({
                 </ClassicyControlGroupFormRow>
               )}
 
+              {mobile && <label className="pt-chat-mobile-label" htmlFor="chat-setup-timeout">Timeout (ms)</label>}
               <ClassicyInput
                 id="chat-setup-timeout"
-                labelTitle="Timeout (ms)"
+                labelTitle={mobile ? undefined : 'Timeout (ms)'}
                 labelPosition="left"
                 labelSize="small"
                 prefillValue={draft.timeoutMs}
@@ -323,9 +331,10 @@ export function ChatOnboardingWindow({
                 </ClassicyControlGroupFormRow>
               )}
 
+              {mobile && <label className="pt-chat-mobile-label" htmlFor="chat-setup-skills-snapshot">Skills Snapshot</label>}
               <ClassicyInput
                 id="chat-setup-skills-snapshot"
-                labelTitle="Skills Snapshot"
+                labelTitle={mobile ? undefined : 'Skills Snapshot'}
                 labelPosition="left"
                 labelSize="small"
                 prefillValue={draft.skillsSnapshot}
