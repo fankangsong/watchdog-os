@@ -7,6 +7,7 @@ import {
 } from '@classicy/classicy';
 import { HostFsLazyLoader } from '../common/bridges/hostFsAdapter';
 import { resetRestoredDesktopApps, SystemMenuExtras } from './Desktop';
+import { AboutSystemWindow } from './AboutSystem';
 import { hideBootSplash } from '../framework/bootSplash';
 import { TerminalApp } from '../apps/terminal';
 import { FinderApp } from '../apps/finder';
@@ -98,6 +99,7 @@ export function Mobile({ onLogout }: { onLogout: () => void }) {
     <ClassicyAppManagerProvider>
       <ClassicyDesktop startupScreen={false}>
         <HostFsLazyLoader />
+        <AboutSystemWindow />
         <MobileLauncher />
         <TerminalApp />
         <FinderApp onLogout={onLogout} />

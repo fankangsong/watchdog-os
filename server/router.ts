@@ -33,6 +33,7 @@ import { editorExportRoute } from './api/editorExport';
 import { archiveRoute } from './api/archive';
 import { prefsRoute } from './api/prefs';
 import { draftsRoute } from './api/drafts';
+import { getVersionInfo } from './api/version';
 import { shortcutsRoute } from './api/shortcuts';
 import { scheduleRoute } from './api/schedule';
 import type { Req, Res, JwtPayload } from './types';
@@ -421,6 +422,12 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
       return unauthorized(req, res);
     }
     return prefsRoute(req, res, p);
+  }
+
+  /* ---- 版本信息（版本号 / git commit / 运行时信息，统一 JWT 鉴权）---- */
+  if (p === '/api/version') {
+    if (!checkAuth(req)) return unauthorized(req, res);
+    return send(res, 200, getVersionInfo());
   }
 
   /* ---- 编辑器草稿 API（未保存内容自动缓存，落盘 ~/.watchdog-os/drafts，统一 JWT 鉴权）---- */

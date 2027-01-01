@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 /* Node 内建模块类型来自 devDependency @types/node（仅编译期，不进运行时产物）。
  * 后端零第三方运行时依赖的约定不变。 */
 import { cpSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { parseYaml } from './server/lib/yaml';
@@ -126,6 +127,19 @@ function installCookiePathRewrite(proxy: ProxyServerLike, prefix: string): void 
 // base: './' 让构建产物使用相对路径引用资源，
 // 使 SPA 能在任意 basePath 子路径（如 /tkp/）下直接可用。
 export default defineConfig(() => {
+  // 构建期版本信息：版本号取 package.json，commit 取当前 HEAD（非 git 环境回退空串）。
+  // 经 define 注入为字符串字面量，前端经 web/utils/version.ts 读取。
+  let commit = '';
+  try {
+    commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: __dirname })
+      .toString()
+      .trim();
+  } catch {
+    /* 非 git 环境（如纯产物部署）：回退空串 */
+  }
+  const version = (JSON.parse(readFileSync(join(__dirname, 'package.json'), 'utf8')) as { version?: string })
+    .version ?? '';
+
   // 代理目标跟随启动期监听配置（HOST / PORT / BASE_PATH，env / .env 优先，config.yaml 回退）。
   const { port: backendPort, basePath } = devBackend();
   const backend = `http://127.0.0.1:${backendPort}`;
@@ -133,6 +147,11 @@ export default defineConfig(() => {
   const toBackend = (p: string): string => (prefix ? `${prefix}${p}` : p);
   return {
     base: './',
+    // 构建期版本信息（About This System 窗口展示）：以字符串字面量内联进前端产物
+    define: {
+      __WD_VERSION__: JSON.stringify(version),
+      __WD_COMMIT__: JSON.stringify(commit),
+    },
     // Classicy 3.x+ 的资源用 new URL(..., import.meta.url) 引用，Vite 预打包会破坏路径
     optimizeDeps: {
       exclude: ['@classicy/classicy', '@classicy/appearance-platinum'],

@@ -12,6 +12,7 @@ import computerIcon from '../assets/icons/computer.svg?no-inline';
 import signOutIcon from '../assets/icons/sign-out.svg?no-inline';
 import { logout } from '../api';
 import { HostFsLazyLoader } from '../common/bridges/hostFsAdapter';
+import { openAboutSystem, AboutSystemWindow } from './AboutSystem';
 import { MonitorApp } from '../apps/monitor';
 import { FinderApp } from '../apps/finder';
 import { EditorApp } from '../apps/editor';
@@ -27,6 +28,7 @@ import { CertificatesApp } from '../apps/certs';
 import { IconsApp } from '../apps/icons';
 
 const APPLE_MENU_LOGOUT_ID = 'sp-menu-logout';
+const APPLE_MENU_ABOUT_ID = 'sp-menu-about';
 
 // 通用布局 / 像素画示例应用仅在 pnpm dev（Vite 开发服务器）挂载；
 // 条件动态 import 让生产构建在替换 import.meta.env.DEV=false 后整段消除，不产出该 chunk。
@@ -98,12 +100,23 @@ export function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
       // ⚠️ 这里**不能**写成「已存在同 id 项就跳过」：classicy 会把 systemMenu 持久化进
       // localStorage（classicyDesktopState），而函数无法被 JSON 序列化——刷新后残留项只剩
       // { id, title }，点击没有任何处理函数（表现为「点 Sign Out 没反应」）。
-      // 因此每次挂载都先剔除旧项（连同尾部的分隔线），再用带 onClickFunc 的新项重建，
-      // 并始终追加在末尾（分隔线之后）；菜单被应用追加项改动后会再次收口。
-      const cleaned = menu.filter((i) => i.id !== APPLE_MENU_LOGOUT_ID);
+      // 因此每次挂载都先剔除旧项（连同尾部的分隔线），再用带 onClickFunc 的新项重建；
+      // 菜单被应用追加项改动后会再次收口。
+      const cleaned = menu.filter((i) => i.id !== APPLE_MENU_LOGOUT_ID && i.id !== APPLE_MENU_ABOUT_ID);
       while (cleaned.length > 0 && cleaned[cleaned.length - 1].id === 'spacer') cleaned.pop();
+      // About This System 紧跟 classicy 内置的 About This Computer 之后（无内置项时置于首位）；
+      // Sign Out 收口在末尾
+      const aboutIdx = cleaned.findIndex((i) => i.id === 'about');
+      const aboutItem = {
+        id: APPLE_MENU_ABOUT_ID,
+        title: 'About This System',
+        onClickFunc: openAboutSystem,
+      };
+      const insertAt = aboutIdx >= 0 ? aboutIdx + 1 : 0;
       const next = [
-        ...cleaned,
+        ...cleaned.slice(0, insertAt),
+        aboutItem,
+        ...cleaned.slice(insertAt),
         { id: 'spacer' },
         {
           id: APPLE_MENU_LOGOUT_ID,
@@ -113,11 +126,21 @@ export function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
           onClickFunc: handleLogout,
         },
       ];
+      // 幂等判定：逐位置比较 id / 展示字段 / 处理函数。判定必须与 next 的实际构建方式一致
+      // （此前检查 menu[0] 是否为 About 项，但该项实际插在内置 about 之后——恒判「已变化」，
+      // effect 里无限 setState 触发 React #185 Maximum update depth，整桌崩溃）。
       const unchanged =
         menu.length === next.length &&
-        menu.every((item, i) => item.id === next[i].id) &&
-        menu[menu.length - 1]?.onClickFunc === handleLogout &&
-        menu[menu.length - 1]?.keyboardShortcut === '⇧⌘Q';
+        menu.every((item, i) => {
+          const n = next[i];
+          return (
+            item.id === n.id &&
+            item.title === n.title &&
+            item.icon === n.icon &&
+            item.keyboardShortcut === n.keyboardShortcut &&
+            item.onClickFunc === n.onClickFunc
+          );
+        });
       if (unchanged) return s;
       return {
         System: {
@@ -155,6 +178,7 @@ export function Desktop({ onLogout }: { onLogout: () => void }) {
     >
       <ClassicyDesktop startupScreen={false} startupLogo={ClassicyIcons.system.macosSvg}>
         <HostFsLazyLoader />
+        <AboutSystemWindow />
         <MonitorApp onLogout={onLogout} />
         <FinderApp onLogout={onLogout} />
         <EditorApp onLogout={onLogout} />

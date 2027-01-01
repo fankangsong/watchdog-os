@@ -36,6 +36,9 @@ const COLOR_ALLOWLIST = new Set([
   'web/apps/terminal/styles.css',
   'web/apps/monitor/styles.css',
   'web/framework/SetupApp.css',
+  // Finder 系窗口（浏览 + 预览）自带的 90s 像素值配色（--wd-fm-* 局部变量）：
+  // 与 FinderBrowser/styles.css 共用同一套硬编码像素值，刻意不接 Classicy 主题 token
+  'web/apps/finder/components/PreviewWindow.css',
 ]);
 
 const HEX_RE = /#[0-9a-fA-F]{3,8}\b/; // 判定用无 /g（/g 的 test 会带 lastIndex 状态）

@@ -79,7 +79,7 @@
 .wd-fm-zoom-value {
   min-width: 40px;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--ui-font-size);
   font-variant-numeric: tabular-nums;
 }
 
@@ -104,6 +104,14 @@
 
 .wd-fm-md > .wd-md-preview {
   height: 100%;
+  /* Markdown 渲染面跟随预览工具条字号（--wd-fm-md-size 由 PreviewWindow 内联下发） */
+  font-size: var(--wd-fm-md-size, var(--ui-font-size));
+}
+
+/* 代码块 / 行内代码同步缩放（默认回落 MarkdownPreview.css 的 mono-font-size） */
+.wd-fm-md > .wd-md-preview code,
+.wd-fm-md > .wd-md-preview pre {
+  font-size: var(--wd-fm-md-size, var(--mono-font-size));
 }
 
 .wd-fm-code {

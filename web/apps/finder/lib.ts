@@ -17,6 +17,11 @@ export const MAX_PREVIEWS = 3;
 export const ZOOM_MIN = 0.05;
 export const ZOOM_MAX = 16;
 export const ZOOM_STEP = 1.25;
+/** 预览偏好持久化键（工具条显隐 / 正文字号 / 代码主题） */
+export const PREVIEW_PREFS_KEY = 'srv-finder-preview-prefs';
+/** 预览正文可选字号（与 Editor FONT_SIZES 保持一致） */
+export const PREVIEW_FONT_SIZES = [10, 12, 13, 14, 16, 18, 20, 24];
+export const PREVIEW_DEFAULT_FONT_SIZE = 13;
 /** 新建文本文件的默认名（对话框内可改，含扩展名） */
 export const DEFAULT_NEW_FILE = 'untitled.txt';
 /** 视图偏好持久化键（icons | list） */
@@ -50,6 +55,45 @@ export function loadViewMode(): ViewMode {
     return raw.viewMode === 'list' ? 'list' : 'icons';
   } catch {
     return 'icons';
+  }
+}
+
+/* ---------- 预览偏好（localStorage；损坏 / 非法值一律回落默认） ---------- */
+
+export interface PreviewPrefs {
+  /** 工具条显隐（View 菜单 Show Toolbar） */
+  showToolbar: boolean;
+  /** 文本 / Markdown 正文字号 */
+  fontSize: number;
+  /** 源码高亮主题（EDITOR_THEMES 白名单，非法值回落 dracula） */
+  theme: string;
+}
+
+const PREVIEW_THEMES = new Set(['dracula', 'githubDark', 'githubLight', 'vscodeDark']);
+
+export function loadPreviewPrefs(): PreviewPrefs {
+  try {
+    const j = JSON.parse(localStorage.getItem(PREVIEW_PREFS_KEY) || '{}') as {
+      showToolbar?: unknown;
+      fontSize?: unknown;
+      theme?: unknown;
+    };
+    const n = typeof j.fontSize === 'number' ? j.fontSize : parseInt(String(j.fontSize), 10);
+    return {
+      showToolbar: typeof j.showToolbar === 'boolean' ? j.showToolbar : true,
+      fontSize: PREVIEW_FONT_SIZES.includes(n) ? n : PREVIEW_DEFAULT_FONT_SIZE,
+      theme: typeof j.theme === 'string' && PREVIEW_THEMES.has(j.theme) ? j.theme : 'dracula',
+    };
+  } catch {
+    return { showToolbar: true, fontSize: PREVIEW_DEFAULT_FONT_SIZE, theme: 'dracula' };
+  }
+}
+
+export function savePreviewPrefs(prefs: PreviewPrefs): void {
+  try {
+    localStorage.setItem(PREVIEW_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // localStorage 不可用时忽略
   }
 }
 

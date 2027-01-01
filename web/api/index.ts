@@ -301,6 +301,7 @@ export const fsSetFavorites = (favorites: string[]) =>
 export interface EditorServerPrefs {
   wordWrap?: boolean;
   showPreview?: boolean;
+  showToolbar?: boolean;
   theme?: string;
   fontSize?: number;
   fontFamily?: string;
@@ -315,6 +316,16 @@ export const prefsSetEditor = (editor: EditorServerPrefs) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ editor }),
   });
+
+/** 服务端版本信息（About This System 窗口展示）：version / commit 为空串表示部署环境无法取得 */
+export interface VersionInfo {
+  version: string;
+  commit: string;
+  node: string;
+  uptime: number;
+}
+
+export const fetchVersion = () => request<VersionInfo>('./api/version');
 
 /** Files 偏好（服务端持久化到 ~/.watchdog-os/data.json 的 finder 键）。
  *  键缺失语义由前端决定：showFavoritesSidebar 缺省视为 true（首次打开即展开收藏夹侧栏） */

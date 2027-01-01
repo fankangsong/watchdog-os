@@ -1,0 +1,54 @@
+/* About This System 窗口内容区：居中排版，颜色字号只取 Classicy 主题 token */
+
+.pt-about {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--window-padding-size);
+  overflow: auto;
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.45;
+}
+
+.pt-about-title {
+  margin: 0;
+  font-family: var(--header-font);
+  font-size: var(--ui-font-size-large);
+  text-align: center;
+}
+
+.pt-about-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pt-about-row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pt-about-key {
+  flex: none;
+  width: 84px;
+  color: var(--color-system-05);
+}
+
+.pt-about-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-about-note {
+  margin: 0;
+  color: var(--color-system-05);
+  text-align: center;
+}
