@@ -14,6 +14,7 @@ import type { EditorThemeId } from '../../../common/stores/editorThemes';
 import { fsRawUrl, fsRead, Unauthorized } from '../../../api';
 import type { FsEntry } from '../../../api';
 import { fmtBytes } from '../../../utils/format';
+import { useViewport } from '../../../utils/responsive';
 import { cancelScope, loadBlob, loadImage } from '../../../utils/imageLoader';
 import { DocxPreview } from '../../../ui/DocxPreview';
 import {
@@ -254,7 +255,10 @@ export function PreviewWindow({
 
   const isMd = entry.previewable === 'markdown';
   const isImage = entry.previewable === 'image';
+  const isPdf = entry.previewable === 'pdf';
   const isHtml = entry.previewable === 'html';
+  const { layout } = useViewport();
+  const mobile = layout === 'mobile';
   const canRender = isMd || isHtml;
   const canEdit = entry.previewable === 'text' || canRender;
   /* 文本类预览：工具条 / 字号 / 主题只对这类文件生效 */
@@ -456,6 +460,80 @@ export function PreviewWindow({
     if (fitMode) zoomTo(1);
     else setFitMode(true);
   }, [fitMode, zoomTo]);
+
+  // 移动档触控：单指拖动平移滚动区，双指捏合以两指中点为不动点缩放，
+  // 单指双击切换贴合 / 100%（不依赖移动浏览器不可靠的原生 dblclick）。
+  // touch-action: none 防止浏览器接管单指滑动触发 pointercancel 打断双指捏合。
+  const zoomStateRef = useRef({ fitMode, fitScale, scale, zoomTo, toggleFitActual });
+  zoomStateRef.current = { fitMode, fitScale, scale, zoomTo, toggleFitActual };
+  useEffect(() => {
+    const box = imgBoxRef.current;
+    if (!mobile || !isImage || !box) return;
+    const points = new Map<number, { x: number; y: number; startX: number; startY: number }>();
+    let pinchDist = 0;
+    let pinchZoom = 1;
+    let moved = false;
+    let lastTap = 0;
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') return;
+      box.focus({ preventScroll: true });
+      try { box.setPointerCapture(e.pointerId); } catch { /* 合成事件无有效指针时忽略 */ }
+      if (points.size === 0) moved = false;
+      points.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY });
+      if (points.size === 2) {
+        const [a, b] = Array.from(points.values());
+        const { fitMode: fm, fitScale: fs, scale: sc } = zoomStateRef.current;
+        pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+        pinchZoom = fm ? fs : sc;
+        moved = true;
+      }
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' || !points.has(e.pointerId)) return;
+      const prev = points.get(e.pointerId)!;
+      points.set(e.pointerId, { ...prev, x: e.clientX, y: e.clientY });
+      if (Math.hypot(e.clientX - prev.startX, e.clientY - prev.startY) > 10) moved = true;
+      if (points.size === 2 && pinchDist > 0) {
+        e.preventDefault();
+        const [a, b] = Array.from(points.values());
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        if (dist > 0) {
+          zoomStateRef.current.zoomTo(pinchZoom * (dist / pinchDist), { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+        }
+        return;
+      }
+      if (points.size === 1 && moved) {
+        e.preventDefault();
+        box.scrollLeft -= e.clientX - prev.x;
+        box.scrollTop -= e.clientY - prev.y;
+      }
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      const wasPinch = points.size >= 2;
+      points.delete(e.pointerId);
+      if (points.size < 2) pinchDist = 0;
+      if (wasPinch || moved || e.pointerType === 'mouse') return;
+      const now = Date.now();
+      if (now - lastTap < 320) {
+        zoomStateRef.current.toggleFitActual();
+        lastTap = 0;
+      } else {
+        lastTap = now;
+      }
+    };
+
+    box.addEventListener('pointerdown', onPointerDown);
+    box.addEventListener('pointermove', onPointerMove, { passive: false });
+    box.addEventListener('pointerup', onPointerUp);
+    box.addEventListener('pointercancel', onPointerUp);
+    return () => {
+      box.removeEventListener('pointerdown', onPointerDown);
+      box.removeEventListener('pointermove', onPointerMove);
+      box.removeEventListener('pointerup', onPointerUp);
+      box.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, [mobile, isImage, state.loading, state.error, entry.path]);
 
   // Ctrl/⌘ + 滚轮缩放。不用 React 的 onWheel：它在根节点上是 passive 监听，
   // preventDefault 无效，浏览器会把 Ctrl+滚轮当成整页缩放
@@ -662,13 +740,13 @@ export function PreviewWindow({
         title={`Preview · ${entry.name}`}
         icon={iconFor(entry)}
         closable
-        resizable
-        zoomable
-        collapsable
+        resizable={!mobile}
+        zoomable={!mobile}
+        collapsable={!mobile}
         scrollable={false}
-        initialSize={[720, 520]}
-        initialPosition={['center', 'center']}
-        minimumSize={[420, 320]}
+        initialSize={mobile ? ['100%', '100%'] : [720, 520]}
+        initialPosition={mobile ? ['left', 'top'] : ['center', 'center']}
+        minimumSize={mobile ? [0, 0] : [420, 320]}
         appMenu={appMenu}
         onCloseFunc={onClose}
       >
@@ -691,7 +769,7 @@ export function PreviewWindow({
                   onChange={setSource}
                 />
               </div>
-              <span className="pt-editor-spacer" />
+              {!mobile && <span className="pt-editor-spacer" />}
               <div className="pt-editor-fields">
                 <div className="pt-editor-field">
                   <span className="pt-editor-popup pt-editor-popup-lang">
@@ -727,7 +805,8 @@ export function PreviewWindow({
             </div>
           )}
           {/* 预览缩放条：ghost 按钮 + 百分比 + Fit / 1:1，整条在图片上方不随图片滚动 */}
-          {isImage && !state.loading && !state.error && (
+          {(isImage || (mobile && isPdf)) && !state.loading && !state.error && (
+            isImage ? (
             <div className="wd-fm-pv-bar">
               <button
                 type="button"
@@ -771,6 +850,17 @@ export function PreviewWindow({
                 1:1
               </button>
             </div>
+            ) : (
+              <div className="wd-fm-pv-bar wd-fm-pdf-bar">
+                <button
+                  type="button"
+                  className="wd-fm-ghost wd-fm-sm"
+                  onClick={onDownload}
+                >
+                  Download PDF
+                </button>
+              </div>
+            )
           )}
           {state.loading ? (
             <div className="wd-fm-preview-body">
@@ -796,7 +886,7 @@ export function PreviewWindow({
               // 多个预览窗口因此互不干扰；handler 挂在 .wd-fm-preview 上，这里只管聚焦
               tabIndex={0}
               onMouseDown={startPan}
-              onDoubleClick={toggleFitActual}
+              onDoubleClick={mobile ? undefined : toggleFitActual}
             >
               <div className="wd-fm-img-canvas">
                 <img

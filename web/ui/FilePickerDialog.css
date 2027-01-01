@@ -263,3 +263,19 @@
     transition: none !important;
   }
 }
+
+/* 移动档：放大地址栏与目录行触控目标，双次连点进入/确认由组件 pointerup 合成 */
+html[data-wd-layout='mobile'] .pt-fp {
+  padding: 10px;
+}
+html[data-wd-layout='mobile'] .pt-fp .pt-fp-tool-btn {
+  width: 32px;
+  height: 28px;
+}
+html[data-wd-layout='mobile'] .pt-fp .pt-fp-path {
+  height: 28px;
+  font-size: 16px;
+}
+html[data-wd-layout='mobile'] .pt-fp .pt-fp-row {
+  min-height: 36px;
+}

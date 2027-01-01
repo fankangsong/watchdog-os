@@ -22,6 +22,7 @@ import {
 import { EDITOR_APP_ID, EDITOR_APP_NAME, EDITOR_ICON } from '../../common/bridges/editorBridge';
 import { baseName } from './lib';
 import { fmtBytes } from '../../utils/format';
+import { useViewport } from '../../utils/responsive';
 
 const EXPORT_PREFS_KEY = 'srv-editor-export';
 
@@ -91,6 +92,8 @@ export function EditorExportDialog({
   const abortRef = useRef<AbortController | null>(null);
   const onLogoutRef = useRef(onLogout);
   onLogoutRef.current = onLogout;
+  const { layout } = useViewport();
+  const mobile = layout === 'mobile';
 
   // 面板每次打开都是新挂载：挂载即探测 pandoc（绕过服务端短缓存，尊重刚修改的配置）
   useEffect(() => {
@@ -233,13 +236,14 @@ export function EditorExportDialog({
         zoomable={false}
         collapsable={false}
         resizable={false}
-        scrollable={false}
-        initialSize={[560, 0]}
+        scrollable={mobile}
+        initialSize={mobile ? ['94%', 0] : [560, 0]}
         initialPosition={['center', 'center']}
+        minimumSize={mobile ? [0, 0] : undefined}
         onCloseFunc={handleClose}
       >
         <ClassicyForm
-          className="pt-editor-export-form"
+          className="pt-editor-export-form pt-editor-dialog-form"
           layout="dialog"
           onSubmitFunc={(e) => {
             e.preventDefault();

@@ -329,7 +329,7 @@ export function FinderBrowser({
           // 移动档预览窗全屏（resizable 语义在 ClassicyWindow 组件侧处理）
           minimumSize: mobile ? [0, 0] : [420, 320],
           size: mobile ? ['100%', '100%'] : [720, 520],
-          position: [120 + off, 80 + off],
+          position: mobile ? ['left', 'top'] : [120 + off, 80 + off],
         },
       });
       // 窗口关闭后记录仍保留在 classicy store（仅标记 closed），再次 Open 只重置

@@ -11,10 +11,12 @@ import { AboutSystemWindow } from './AboutSystem';
 import { hideBootSplash } from '../framework/bootSplash';
 import { TerminalApp } from '../apps/terminal';
 import { FinderApp } from '../apps/finder';
+import { EditorApp } from '../apps/editor';
 import { ShortcutsApp } from '../apps/shortcuts';
 import { ChatApp } from '../apps/chat';
 import { APP_ID as TERMINAL_ID, APP_NAME as TERMINAL_NAME, ICON as TERMINAL_ICON } from '../apps/terminal/lib';
 import { APP_ID as FINDER_ID, APP_NAME as FINDER_NAME, ICON as FINDER_ICON } from '../apps/finder/lib';
+import { EDITOR_APP_ID, EDITOR_APP_NAME, EDITOR_ICON } from '../common/bridges/editorBridge';
 import { APP_ID as SHORTCUTS_ID, APP_NAME as SHORTCUTS_NAME, ICON as SHORTCUTS_ICON } from '../apps/shortcuts/lib';
 import { APP_ID as CHAT_ID, APP_NAME as CHAT_NAME, ICON as CHAT_ICON } from '../apps/chat/lib';
 import './mobile.css';
@@ -29,6 +31,7 @@ import './mobile.css';
 const MOBILE_APPS = [
   { id: TERMINAL_ID, name: TERMINAL_NAME, icon: TERMINAL_ICON },
   { id: FINDER_ID, name: FINDER_NAME, icon: FINDER_ICON },
+  { id: EDITOR_APP_ID, name: EDITOR_APP_NAME, icon: EDITOR_ICON },
   { id: SHORTCUTS_ID, name: SHORTCUTS_NAME, icon: SHORTCUTS_ICON },
   { id: CHAT_ID, name: CHAT_NAME, icon: CHAT_ICON },
 ] as const;
@@ -106,6 +109,7 @@ export function Mobile({ onLogout }: { onLogout: () => void }) {
         <MobileLauncher />
         <TerminalApp />
         <FinderApp onLogout={onLogout} />
+        <EditorApp onLogout={onLogout} />
         <ShortcutsApp onLogout={onLogout} />
         <ChatApp onLogout={onLogout} />
       </ClassicyDesktop>

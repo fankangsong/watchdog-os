@@ -219,7 +219,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
   // 分栏方向随视口：手机上左右双栏各自不足 200px（minPaneSize），改上下堆叠；
   // ClassicySplitView 用内联 flex-basis 百分比排布，纯 CSS 无法可靠改轴，只能由 JS 传参
   const { layout } = useViewport();
-  const splitDirection = layout === 'mobile' ? 'vertical' : 'horizontal';
+  const mobile = layout === 'mobile';
+  const splitDirection = mobile ? 'vertical' : 'horizontal';
   const [prefs, setPrefs] = useState<EditorPrefs>(loadPrefs);
   const [path, setPath] = useState('');
   const [content, setContent] = useState('');
@@ -1105,13 +1106,13 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
         icon={EDITOR_ICON}
         appId={EDITOR_APP_ID}
         scrollable={false}
-        resizable
-        zoomable
-        collapsable
+        resizable={!mobile}
+        zoomable={!mobile}
+        collapsable={!mobile}
         closable
-        initialSize={[880, 620]}
-        initialPosition={['center', 'center']}
-        minimumSize={[620, 420]}
+        initialSize={mobile ? ['100%', '100%'] : [880, 620]}
+        initialPosition={mobile ? ['left', 'top'] : ['center', 'center']}
+        minimumSize={mobile ? [0, 0] : [620, 420]}
         appMenu={appMenu}
         onBeforeClose={beforeClose}
       >
@@ -1144,7 +1145,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
               <span className="pt-editor-sep" aria-hidden="true" />
               <ToolButton label="Find…" disabled={!path} onClick={openFind} />
             </div>
-            <span className="pt-editor-spacer" />
+            {!mobile && <span className="pt-editor-spacer" />}
             <div className="pt-editor-fields">
               <div className="pt-editor-field">
                 {/* <label className="pt-editor-bar-label" htmlFor="ed-tb-lang">Lang:</label> */}
@@ -1279,7 +1280,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
                 </ClassicyButton>
               </div>
             ) : prefs.showPreview ? (
-              <ClassicySplitView direction={splitDirection} defaultSizes={[55, 45]} minPaneSize={200} className="wd-editor-body">
+              <ClassicySplitView direction={splitDirection} defaultSizes={mobile ? [60, 40] : [55, 45]} minPaneSize={mobile ? 120 : 200} className="wd-editor-body">
                 {editorNode}
                 <div className="wd-editor-preview" style={previewStyle}>
                   <ClassicyScrollArea className="wd-editor-preview-scroll">
@@ -1303,7 +1304,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
             <span className="pt-editor-pos">{loading ? 'Loading…' : `Ln ${stats.line}, Col ${stats.col}`}</span>
             <span className="pt-editor-subtle">{langLabel}</span>
             <span className="pt-editor-spacer" />
-            {path && <span className="pt-editor-subtle" title={path}>{baseName(path)}</span>}
+            {path && <span className="pt-editor-subtle pt-editor-status-path" title={path}>{baseName(path)}</span>}
             <span className="pt-editor-subtle pt-editor-optional">{fmtBytes(stats.size)}</span>
             <span className="pt-editor-subtle pt-editor-optional">Spaces: 2</span>
             <span className="pt-editor-subtle pt-editor-optional">UTF-8</span>
@@ -1352,13 +1353,15 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           zoomable={false}
           collapsable={false}
           resizable={false}
-          scrollable={false}
-          initialSize={[460, 0]}
+          scrollable={mobile}
+          initialSize={mobile ? ['94%', 0] : [460, 0]}
           initialPosition={['center', 'center']}
+          minimumSize={mobile ? [0, 0] : undefined}
           onCloseFunc={() => setOpenDialog(false)}
         >
           <ClassicyForm
             layout="dialog"
+            className="pt-editor-dialog-form"
             onSubmitFunc={(e) => {
               e.preventDefault();
               doOpen();
@@ -1387,8 +1390,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
                 <ClassicyListBox
                   id="ed-open-recent"
                   className="pt-editor-recent"
-                  options={recent.map((r) => ({ value: r, label: recentLabel(r) }))}
-                  visibleRows={8}
+                  options={recent.map((r) => ({ value: r, label: recentLabel(r, mobile ? 34 : 58) }))}
+                  visibleRows={mobile ? 5 : 8}
                   onChangeFunc={(vals) => {
                     if (vals[0]) setOpenInput(vals[0]);
                   }}
@@ -1418,13 +1421,15 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           zoomable={false}
           collapsable={false}
           resizable={false}
-          scrollable={false}
-          initialSize={[560, 420]}
+          scrollable={mobile}
+          initialSize={mobile ? ['94%', 0] : [560, 420]}
           initialPosition={['center', 'center']}
+          minimumSize={mobile ? [0, 0] : undefined}
           onCloseFunc={() => setRecoverOpen(false)}
         >
           <ClassicyForm
             layout="dialog"
+            className="pt-editor-dialog-form"
             onSubmitFunc={(e) => {
               e.preventDefault();
               if (selectedDraft) void restoreDraft(selectedDraft);
@@ -1523,13 +1528,15 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           zoomable={false}
           collapsable={false}
           resizable={false}
-          scrollable={false}
-          initialSize={[440, 0]}
+          scrollable={mobile}
+          initialSize={mobile ? ['94%', '88%'] : [440, 0]}
           initialPosition={['center', 'center']}
+          minimumSize={mobile ? [0, 0] : undefined}
           onCloseFunc={() => setSettingsOpen(false)}
         >
           <ClassicyForm
             layout="dialog"
+            className="pt-editor-dialog-form"
             onSubmitFunc={(e) => {
               e.preventDefault();
               void submitSettings();
@@ -1730,6 +1737,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
           icon={EDITOR_ICON}
           initialPath={openInput.trim() ? parentDir(openInput.trim()) : path ? parentDir(path) : ''}
           meta={(entry) => (entry.type === 'dir' ? 'Folder' : fmtBytes(entry.size))}
+          initialSize={mobile ? ['94%', '80%'] : undefined}
           emptyText="This folder has no files."
           hint={(selected) =>
             selected

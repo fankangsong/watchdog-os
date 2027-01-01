@@ -2,6 +2,7 @@
 // 记录待打开路径并打开/聚焦编辑器窗口；窗口内容挂载时消费 pendingPath，
 // 若窗口已打开则通过 DOM 事件即时通知加载（两条路径互补，避免竞态）。
 import { dispatch } from '@classicy/classicy';
+import { layoutForWidth } from '../../utils/responsive';
 // 自绘像素图标（32×32，与 Terminal / Files 等桌面图标同一套）；必须带 ?no-inline，
 // 否则 Vite 内联出的 data URI 含单引号，会让 classicy 注入的 CSS 自定义属性静默失效。
 import editorIcon from '../../assets/icons/editor.svg?no-inline';
@@ -24,6 +25,7 @@ export function takePendingEditorPath(): string | null {
 /** 从 Finder 等外部打开编辑器指定文件 */
 export function openInEditor(path: string) {
   pendingPath = path;
+  const mobile = layoutForWidth(window.innerWidth) === 'mobile';
   // 打开（或聚焦）编辑器 App
   dispatch({
     type: 'ClassicyAppOpen',
@@ -33,7 +35,12 @@ export function openInEditor(path: string) {
   dispatch({
     type: 'ClassicyWindowOpen',
     app: { id: EDITOR_APP_ID },
-    window: { id: EDITOR_WIN_ID, minimumSize: [520, 380], size: [880, 620], position: [120, 90] },
+    window: {
+      id: EDITOR_WIN_ID,
+      minimumSize: mobile ? [0, 0] : [520, 380],
+      size: mobile ? ['100%', '100%'] : [880, 620],
+      position: mobile ? ['left', 'top'] : [120, 90],
+    },
   });
   // 窗口内容已挂载时立即通知加载；未挂载时由挂载 effect 消费 pendingPath
   window.dispatchEvent(new CustomEvent(EDITOR_OPEN_EVENT, { detail: { path } }));

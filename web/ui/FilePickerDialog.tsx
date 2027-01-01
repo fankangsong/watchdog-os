@@ -1,12 +1,13 @@
 // 通用文件选择对话框：白名单根内单列浏览目录，选中文件后双击 / Choose 确认。
 // 目录数据源由调用方经 load 注入；应用侧统一通过 FsPickerDialog 使用。
-import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import {
   ClassicyButton,
   ClassicyScrollArea,
   ClassicyWindow,
 } from '@classicy/classicy';
 import './FilePickerDialog.css';
+import { useViewport } from '../utils/responsive';
 
 export interface FilePickerEntry {
   name: string;
@@ -128,6 +129,9 @@ export function FilePickerDialog<T extends FilePickerEntry>({
   const [parentPath, setParentPath] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const { layout } = useViewport();
+  const mobile = layout === 'mobile';
+  const lastTapRef = useRef<{ path: string; at: number } | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -289,8 +293,18 @@ export function FilePickerDialog<T extends FilePickerEntry>({
                     aria-selected={entry.path === selectedPath}
                     className={`pt-fp-row${entry.path === selectedPath ? ' sel' : ''}`}
                     onClick={() => setSelectedPath(entry.path)}
-                    onDoubleClick={() => activateEntry(entry)}
+                    onDoubleClick={mobile ? undefined : () => activateEntry(entry)}
                     onKeyDown={(event) => handleRowKeyDown(event, entry)}
+                    onPointerUp={(event) => {
+                      if (!mobile || event.pointerType === 'mouse') return;
+                      const now = Date.now();
+                      const last = lastTapRef.current;
+                      lastTapRef.current = { path: entry.path, at: now };
+                      if (last && last.path === entry.path && now - last.at < 350) {
+                        lastTapRef.current = null;
+                        activateEntry(entry);
+                      }
+                    }}
                   >
                     {iconFor ? iconFor(entry) : entry.type === 'dir' ? <FolderGlyph /> : <FileGlyph />}
                     <span className="pt-fp-name">{entry.name}</span>
