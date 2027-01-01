@@ -6,6 +6,20 @@ export interface HealthInfo {
   basePath: string;
 }
 
+export type NoteColor = 'yellow' | 'white' | 'blue' | 'pink' | 'green';
+
+export interface Note {
+  id: string;
+  content: string;
+  color: NoteColor;
+  pinned: boolean;
+  alwaysOnTop: boolean;
+  position: [number, number];
+  size: [number, number];
+  createdAt: number;
+  updatedAt: number;
+}
+
 export async function fetchHealth(): Promise<HealthInfo> {
   const r = await fetch('./api/health');
   if (!r.ok) throw new Error(`HTTP ${r.status}`);

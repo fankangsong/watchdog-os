@@ -78,8 +78,14 @@
 
 ## 5. 尺寸与 1px 线条
 
-- 控件高 20px；工具栏 = 6px 面 + 20px 控件 + 1px 黑线；
-  状态栏 = 1px 黑线 + 14px 面，右侧预留约 22px 给窗口缩放角。
+- 控件高 20px；**单行工具栏外高 33px** = `padding-top/bottom: 6px`（12px 面）
+  + 20px 控件 + 1px `border-bottom` 黑线（用浏览器 `getBoundingClientRect` 量外高，别把
+  1px 边框漏算成 32px 或重复加一遍 padding）；
+  状态栏 = 1px `border-top` 黑线 + 14px 面 = 外高 **15px**，右侧预留约 22px 给窗口缩放角。
+- **行内容器禁止因「按钮自带 margin」省掉纵向 padding**：当把按钮 `margin` 归零交给父容器
+  `gap` 时，容器的 `padding-top/bottom: 6px` 必须保留；改成 `padding: 0 8px` 会让工具栏缩成
+  22px、按钮上下贴边。验收工具栏先量 `toolbar.offsetHeight` 和首末控件的 `cy`
+  （`rect.top + rect.height / 2`），而非只看 CSS 写了 6px。
 - 1px 线必须是独立盒子的 border：
   工具栏 `border-bottom`、左/右面板 `border-right/left`、
   底部面板 `border-top`、状态栏 `border-top`、分组框 `border`。
@@ -328,7 +334,13 @@ Quit           ⌥Q      ← 必有
 - `role="status"` + `aria-live="polite"`。
 - 左侧状态点（ok / bad / warn / muted，颜色走语义 token）+ 消息；
   右侧统计信息 `font-variant-numeric: tabular-nums`。
-- 高度 15px（1px 黑线 + 14px 面），消息可截断省略。
+- 外高 15px（`box-sizing: border-box; height: 15px` = 1px 黑线 border + 14px 内容面），
+  内边距用 `padding: 0 22px 0 8px`（水平预留缩放角，纵向不额外撑高），
+  并设 `overflow: clip; white-space: nowrap` + 消息 `text-overflow: ellipsis`。
+  **不要用 `min-height: 20px` + 纵向 padding 拼状态栏**：`line-height: normal`（约 17px）
+  叠加 `3px` 上下 padding 和 1px border 会把状态栏撑到 23–24px。
+- 状态栏左侧是状态点+消息、右侧是统计信息，顺序不要颠倒；状态栏底色用
+  `--color-system-02`（chrome 色）而非纸色或选中高亮色。
 
 ## 12. 像素图标
 
@@ -381,6 +393,40 @@ Quit           ⌥Q      ← 必有
   可伸缩控件 `flex: 1 1 auto; min-width: 0`，固定按钮 / 图标按钮 `flex: none`；
   多行控件（textarea、带 hint 的块）整行改为 `align-items: flex-start`，
   让文本与控件首行对齐，不强行垂直居中。
+
+- **工具栏内嵌表单控件：外层槽位约束宽度，禁止直接裸放。**
+  `ClassicyPopUpMenu` 的外层 `.classicyPopUpMenuWrapper` 原生带 `flex: 1` / `width: 100%`，
+  `ClassicyInput` 的外层 `.classicyInputHolder` 原生带 `width: 100%`，其 `className` / `style`
+  也不会加在外层 holder 上（`ClassicyPopUpMenu` 的 `style` 只落在内部 pop-up box）。
+  把它们直接放进 flex 工具栏会导致下拉框和输入框各自撑满一行、换行 2–3 行、标签与控件分家。
+  正确做法（参考 `.ptl-field`、`.pt-note-field`）：
+  1. 用 `<span className="pt-<app>-field">` 包裹每个控件，外层槽位上设
+     `display: flex; align-items: center; flex: 0 1 <目标宽>; width: <目标宽>; min-width: 0`，
+     宽度参考 §9 三档（如颜色筛选约 136px、搜索框约 184px，窄容器可 `flex: 0 1` 收缩）。
+  2. 带文字标签直接传给组件的 `label` / `labelTitle` + `labelPosition="left"`，让 Classicy
+     原生 `ClassicyControlLabel` 与控件绑定居中；不要再在组件外手写一个游离的 `<span>` 标签。
+  3. **按钮组与表单槽位各自成组**：左侧动作按钮包进一个 `flex: none` 的 group 容器，
+     右侧筛选槽位包进另一个 group 容器，外层工具栏 `justify-content: space-between; gap: 8px`
+     左右撑开；中间不要再插一个空的 `flex: 1` spacer 元素（它会把左右组往中间推，破坏两端对齐）。
+
+- **工具栏按钮 margin 归零、留白全部由父容器统一预算。**
+  工具栏内的 `ClassicyButton` / `ClassicyToggleButton` 常放的是裸 `ClassicyButton`，不像
+  `ClassicyControlGroupFormRow` 会自动帮子按钮去 margin。若按钮保留 `margin="sm"`（3px），
+  父容器又有 `padding: 6px 8px; gap: 8px`，实测按钮左缘会变成 `8 + 3 = 11px`、相邻按钮中心距会多出
+  `3 + 3 = 6px`。做法：通过按钮外层 group 容器给直接子按钮统一 `margin: 0`（普通 CSS 声明、
+  非 `.classicy*` 选择器覆盖），由父 group 的 `gap`（`var(--layout-item-gap)`，4px）控制按钮间距、
+  工具栏自身 `padding: 6px 8px` 控制四边留白，做到按钮左缘精确落在 `x + 8px`。
+
+- **工具栏同组控件尺寸统一 20px、背景统一 chrome 色。**
+  - 自定义色板 / 小图标按钮与同行 `ClassicyButton` 混排时，统一高度 **20px**（管理器详情栏用
+    20×20；`windowType="utility"` 的紧凑 Pin 小窗可用 16×16 色板配 20px 高小按钮，同一组内
+    保持垂直居中）。原生 `<button>` 不设 `font-size` 会落到浏览器 UA 默认 `13.3333px`（不会随父级 12px），
+    必须显式写 `font-size: var(--ui-font-size); line-height: ...`。
+  - **工具栏 / 详情栏背景统一用 chrome 色 `--color-system-02`**，不要把详情栏刷成便签纸色或
+    选中高亮色——亮色底会让浅色色板和按钮失去边界对比。纸色只铺正文编辑区 / 便签面。
+  - **窗口最小尺寸下不换行**：container query 的换行断点必须低于窗口 `minimumSize` 内容宽，
+    或先靠槽位 `flex: 0 1` 收缩吸收（例：最小窗口 680px 时内容宽约 661px，断点设 560px，
+    正常尺寸保持单行 33px，极窄窗口才 `flex-wrap: wrap` 并左对齐，不留 `space-between` 半行空白）。
 
 - **一行多项：按单项宽度是否规律选择对齐方式，整行铺满容器内容宽。**
   工具栏、卡片行、统计格、列表行等同一行排多个项目时，首项左缘贴容器左内边距、
@@ -476,6 +522,15 @@ Quit           ⌥Q      ← 必有
 - `pnpm typecheck` + `pnpm build` 必跑；dev-only 应用 grep 生产产物确认无残留
   （应用 id、命名空间类名、专属资源均不应出现）。
 - 按 1 / 1.25 / 1.5 / 2 倍验收；确认无 hover、有 `:active`、焦点环、reduced-motion 生效。
+- **工具栏 / 表单控件实测验收（CDP 量盒模型，不凭肉眼猜）**：
+  1. 单行工具栏 `getBoundingClientRect().height` 为 **33px**，详情工具行同样 **33px**，
+     状态栏为 **15px**；
+  2. 同行按钮 / 下拉框 / 输入框 / 色板的垂直中心 `rect.top + rect.height / 2` 完全相等，
+     高度均为 `20px`（显式设计的紧凑小色板除外）；
+  3. 工具栏首个按钮左缘 = `toolbar.x + 8px`（不含 1px border 的盒内左缘），最后一个控件右缘贴
+     `toolbar.right - 1 - 8`，相邻按钮间距等于父 `gap`（无 margin 叠加）；
+  4. 在 `minimumSize` 窗口宽度下工具栏仍单行不换行；DPR 1 / 1.25 / 1.5 / 2 下重复测量结果一致、
+     无标签被挤出或孤行。
 - 设置窗口验收：默认 / 加载 / 错误状态下窗口高度贴合表单内容；最后分组 → 说明/错误 →
   动作行的间距等于表单 `gap`（10px）与底部区 `gap`（6px）；按钮行下方只剩表单
   `padding-bottom`（10px）+ `ClassicyButton` 自身外边距（约 6px），不得出现大于正常间距的空白（见 §9）。

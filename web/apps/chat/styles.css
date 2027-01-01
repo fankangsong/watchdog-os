@@ -185,16 +185,16 @@
 .wd-chat-ui .wd-chat-sess-ico svg { display: block; }
 .wd-chat-ui .wd-chat-sess-ico.spinning svg { animation: wd-spin 1s linear infinite; }
 @keyframes wd-spin { to { transform: rotate(360deg); } }
-/* 外部来源像素小图标（12×12 纸飞机/小锁）：无边框无底盒，颜色随 currentColor 适配选中反色。 */
-.wd-chat-ui .wd-chat-src-ico {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 12px;
-  height: 12px;
+/* 对话中前置呼吸圆点：复用运行态呼吸节奏，选中高亮时随主题前景反色。 */
+.wd-chat-ui .wd-chat-sess-run-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wd-green);
+  animation: wd-breathe 1.2s ease-in-out infinite;
 }
-.wd-chat-ui .wd-chat-src-ico svg { display: block; width: 12px; height: 12px; }
+.wd-chat-ui .sitem.sel .wd-chat-sess-run-dot,
+.wd-chat-ui .sitem.picked .wd-chat-sess-run-dot { background: currentColor; }
 .wd-chat-ui .wd-chat-session-list .sitem.sel,
 .wd-chat-ui .wd-chat-session-list .sitem.picked { background: var(--wd-hl); color: var(--wd-hl-ink); }
 /* 删除中间态：标题不变，前置旋转图标并整行置灰不可选取；failed 警示色可点击重试（无 hover 态）。 */
@@ -1327,6 +1327,7 @@ html[data-wd-layout='mobile'] .pt-chat-settings-form .pt-chat-mobile-label {
   .wd-chat-ui .wd-chat-tool::before,
   .wd-chat-ui .wd-chat-tools-step.running .wd-chat-tools-mark::before,
   .wd-chat-ui .wd-chat-sess-ico.spinning svg,
+  .wd-chat-ui .wd-chat-sess-run-dot,
   .wd-chat-ui .wd-chat-cursor { animation: none; }
   .wd-chat-ui .wd-chat-thinking-title {
     animation: none;

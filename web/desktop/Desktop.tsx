@@ -8,6 +8,7 @@ import {
   useAppManager,
 } from '@classicy/classicy';
 import type { ClassicyStore } from '@classicy/classicy';
+import type { ClassicyMenuItem } from '@classicy/classicy';
 import computerIcon from '../assets/icons/computer.svg?no-inline';
 import signOutIcon from '../assets/icons/sign-out.svg?no-inline';
 import { logout } from '../api';
@@ -26,6 +27,9 @@ import { ShortcutsApp } from '../apps/shortcuts';
 import { ScheduleApp } from '../apps/schedule';
 import { CertificatesApp } from '../apps/certs';
 import { IconsApp } from '../apps/icons';
+import { StickiesApp } from '../apps/stickies';
+import { StickiesDesktopIcon } from '../apps/stickies/components/StickiesDesktopIcon';
+import { APP_ID as STICKIES_APP_ID } from '../apps/stickies/lib';
 
 const APPLE_MENU_LOGOUT_ID = 'sp-menu-logout';
 const APPLE_MENU_ABOUT_ID = 'sp-menu-about';
@@ -61,6 +65,8 @@ type AppleMenuStoreApi = {
  * 进入桌面前调用：classicy 会把上次打开的应用持久化进 localStorage，
  * 这里在任何应用组件挂载、effect 发请求或弹出配置窗口之前，先同步关闭全部已恢复的应用，
  * 保证进入桌面不自动启动任何应用（只有用户主动打开应用时才检查配置并弹引导）。
+ * 例外：Finder.app 为系统桌面本身；Stickies（stickies.app）由 StickiesApp 自行决定只恢复
+ * pinned 便签小窗而不打开管理主窗口。
  */
 export function resetRestoredDesktopApps(): void {
   const apps = useAppManager.getState().System.Manager.Applications.apps as unknown as Record<
@@ -68,7 +74,7 @@ export function resetRestoredDesktopApps(): void {
     { id?: string; open?: boolean; extension?: boolean }
   >;
   for (const app of Object.values(apps)) {
-    if (app.open && !app.extension && app.id && app.id !== 'Finder.app') {
+    if (app.open && !app.extension && app.id && app.id !== 'Finder.app' && app.id !== STICKIES_APP_ID) {
       dispatch({ type: 'ClassicyAppClose', app: { id: app.id } });
     }
   }
@@ -107,7 +113,7 @@ export function SystemMenuExtras({ onLogout }: { onLogout: () => void }) {
       // About This System 紧跟 classicy 内置的 About This Computer 之后（无内置项时置于首位）；
       // Sign Out 收口在末尾
       const aboutIdx = cleaned.findIndex((i) => i.id === 'about');
-      const aboutItem = {
+      const aboutItem: ClassicyMenuItem = {
         id: APPLE_MENU_ABOUT_ID,
         title: 'About This System',
         onClickFunc: openAboutSystem,
@@ -192,6 +198,8 @@ export function Desktop({ onLogout }: { onLogout: () => void }) {
         <ScheduleApp onLogout={onLogout} />
         <CertificatesApp onLogout={onLogout} />
         <IconsApp />
+        <StickiesApp onLogout={onLogout} />
+        <StickiesDesktopIcon />
         {DevLayoutApp && (
           <Suspense fallback={null}>
             <DevLayoutApp />

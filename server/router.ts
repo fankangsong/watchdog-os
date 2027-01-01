@@ -32,6 +32,7 @@ import { editorExportRoute } from './api/editorExport';
 import { archiveRoute } from './api/archive';
 import { prefsRoute } from './api/prefs';
 import { draftsRoute } from './api/drafts';
+import { notesRoute } from './api/notes';
 import { getVersionInfo } from './api/version';
 import { shortcutsRoute } from './api/shortcuts';
 import { scheduleRoute } from './api/schedule';
@@ -435,6 +436,14 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
       return unauthorized(req, res);
     }
     return draftsRoute(req, res, p, url);
+  }
+
+  /* ---- 桌面便签 API（落盘 ~/.watchdog-os/notes.json，统一 JWT 鉴权）---- */
+  if (p === '/api/notes' || p.startsWith('/api/notes/')) {
+    if (!checkAuth(req)) {
+      return unauthorized(req, res);
+    }
+    return notesRoute(req, res, p);
   }
 
   /* ---- Hermes 聊天代理（OpenAI 兼容 API + Sessions 转发，统一 JWT 鉴权）---- */

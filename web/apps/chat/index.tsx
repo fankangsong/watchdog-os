@@ -157,10 +157,6 @@ function pixelArtPaths(art: PixelArt): Array<{ fill: string; d: string }> {
 const USER_AVATAR_PATHS = pixelArtPaths(USER_AVATAR);
 const HERMES_AVATAR_PATHS = pixelArtPaths(HERMES_AVATAR);
 
-/** 12×12 像素纸飞机（Telegram 来源标记）：每行合并为整数宽矩形路径，1:1 硬边渲染 */
-const TELEGRAM_PLANE_D =
-  'M11 0h1v1h-1zM9 1h2v1h-2zM7 2h4v1h-4zM5 3h5v1h-5zM3 4h6v1h-6zM1 5h8v1h-8zM1 6h7v1h-7zM4 7h4v1h-4zM4 8h3v1h-3zM4 9h2v1h-2zM5 10h1v1h-1z';
-
 /** 12×12 双色像素芯片（Token 计量图标）：外壳与引脚 + 4×4 内芯分层着色 */
 const TOKEN_CHIP_FRAME_D =
   'M4 0h1v1h-1zM7 0h1v1h-1zM4 1h1v1h-1zM7 1h1v1h-1zM3 2h6v1h-6zM2 3h1v1h-1zM9 3h1v1h-1zM0 4h3v1h-3zM9 4h3v1h-3zM2 5h1v1h-1zM9 5h1v1h-1zM2 6h1v1h-1zM9 6h1v1h-1zM0 7h3v1h-3zM9 7h3v1h-3zM2 8h1v1h-1zM9 8h1v1h-1zM3 9h6v1h-6zM4 10h1v1h-1zM7 10h1v1h-1zM4 11h1v1h-1zM7 11h1v1h-1z';
@@ -169,21 +165,6 @@ const TOKEN_CHIP_CORE_D = 'M4 4h4v4h-4z';
 /** token 千分位格式化；缺失显示占位横线 */
 function fmtTokenNum(n?: number): string {
   return typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString('en-US') : '—';
-}
-
-/** 外部只读会话来源图标：Telegram 为 12×12 纸飞机，其余外部来源为 12px 小锁；颜色随 currentColor 适配选中反色 */
-function SessionSourceIcon({ source }: { source?: string }) {
-  return (
-    <span className="wd-chat-src-ico" aria-hidden="true">
-      {source === 'telegram' ? (
-        <svg viewBox="0 0 12 12" width="12" height="12" shapeRendering="crispEdges">
-          <path fill="currentColor" d={TELEGRAM_PLANE_D} />
-        </svg>
-      ) : (
-        <PixelArtIcon icon={Lock} size={12} />
-      )}
-    </span>
-  );
 }
 
 /** 会话列表分页：默认渲染条数，Show More 一次性展开剩余 */
@@ -1711,6 +1692,7 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                             const picked = !deleting && pickedIds.has(s.id);
                             const failed = deleteTx.failed.has(s.id);
                             const foreign = !deleting && isForeignSourceSession(s);
+                            const running = runningIds.has(s.id) && !deleting;
                             const label = failed ? `${s.title || s.id} (Failed)` : s.title || s.id;
                             return (
                               <div
@@ -1731,14 +1713,19 @@ export function ChatApp({ onLogout }: { onLogout?: () => void }) {
                                 }
                                 onClick={(e) => onSessionClick(e, s)}
                               >
-                                {deleting && (
-                                  <span className="wd-chat-sess-ico spinning" aria-hidden="true">
+                                <span
+                                  className={`wd-chat-sess-ico${deleting ? ' spinning' : ''}`}
+                                  aria-hidden="true"
+                                >
+                                  {deleting ? (
                                     <PixelArtIcon icon={Loader} size={12} />
-                                  </span>
-                                )}
-                                {foreign && <SessionSourceIcon source={s.source} />}
+                                  ) : running ? (
+                                    <span className="wd-chat-sess-run-dot" />
+                                  ) : foreign ? (
+                                    <PixelArtIcon icon={Lock} size={12} />
+                                  ) : null}
+                                </span>
                                 <span className="wd-chat-sitem-label">
-                                  {runningIds.has(s.id) && !deleting ? '● ' : ''}
                                   {truncateSessionLabel(label, mobile ? 48 : 30)}
                                 </span>
                               </div>

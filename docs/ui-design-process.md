@@ -82,7 +82,11 @@ review 时对照说明验收,而不是凭感觉。
   - [ ] 可见文本 ≥ 12px,未用 `--ui-font-size-small`;
   - [ ] canvas 整设备像素绘制;DPR 1 / 1.25 / 1.5 / 2 下无模糊错位;
   - [ ] `prefers-reduced-motion: reduce` 下动画关闭;
-  - [ ] 次窗条件渲染 `{open && <ClassicyWindow/>}`,内容区滚动无双滚动条。
+  - [ ] 次窗条件渲染 `{open && <ClassicyWindow/>}`,内容区滚动无双滚动条（列表用 `ClassicyScrollArea`,不直接用 `overflow-y: auto` 画浏览器滚动条）;
+  - [ ] 单行工具栏 / 详情工具行外高 33px、状态栏外高 15px(按钮 `margin` 归零后纵向 `padding: 6px` 未被省掉);
+  - [ ] 工具栏内 `ClassicyPopUpMenu` / `ClassicyInput` 用外层定宽 `pt-*` 槽位包裹且带组件内建 label,没有撑满整行或游离标签;
+  - [ ] 同行按钮、下拉框、输入框、色板高度一致(20px)且垂直中心重合;自定义按钮显式设了 `font-size: var(--ui-font-size)`;
+  - [ ] 工具栏底色统一 chrome 色(`--color-system-02`),未把工具栏刷成业务纸色或选中高亮色;窗口 `minimumSize` 下工具栏不换行。
 
 ## ⑤ 验收 —— 完成定义
 
