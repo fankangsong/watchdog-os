@@ -221,13 +221,3 @@ apps:
       timeoutMs: 300000
       # Chat 输入框 / 命令源：Hermes skills 快照路径（只读）
       skillsSnapshot: "~/.hermes/.skills_prompt_snapshot.json"
-    usage:
-      # 大模型用量 Dashboard（Chat 的 View > Dashboard…）
-      enabled: false
-      # 留空时自动读取 hermes 的 .env（envFile 可覆盖路径）；本地配置优先
-      deepseekKey: ""
-      deepseekBaseUrl: ""
-      zaiKey: ""
-      zaiBaseUrl: https://open.bigmodel.cn
-      envFile: /root/.hermes/.env
-      timeoutMs: 15000

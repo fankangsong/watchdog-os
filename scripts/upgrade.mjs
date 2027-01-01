@@ -322,15 +322,6 @@ function defaultConfig() {
           timeoutMs: 300000,
           skillsSnapshot: '~/.hermes/.skills_prompt_snapshot.json',
         },
-        usage: {
-          enabled: false,
-          deepseekKey: '',
-          deepseekBaseUrl: '',
-          zaiKey: '',
-          zaiBaseUrl: 'https://open.bigmodel.cn',
-          envFile: '/root/.hermes/.env',
-          timeoutMs: 15000,
-        },
       },
     },
   };
@@ -379,8 +370,6 @@ const KNOWN_OLD_KEYS = new Set([
   'SHORTCUTS_LOG_MAX_BYTES', 'SHORTCUTS_MAX_ACTIVE', 'SHORTCUTS_STOP_GRACE_MS', 'SHORTCUTS_GIT_SAFE_DIRECTORY',
   'HERMES_ENABLED', 'HERMES_BASE_URL', 'HERMES_API_KEY', 'HERMES_API_SERVER_KEY', 'HERMES_MODEL',
   'HERMES_TIMEOUT_MS', 'HERMES_SKILLS_SNAPSHOT',
-  'USAGE_ENABLED', 'DEEPSEEK_API_KEY', 'DEEPSEEK_BASE_URL', 'ZAI_API_KEY', 'ZAI_BASE_URL',
-  'USAGE_ENV_FILE', 'USAGE_TIMEOUT_MS',
 ]);
 
 /* ---------- 分析并生成迁移计划（不修改磁盘） ---------- */
@@ -598,15 +587,6 @@ function buildPlan() {
     mapStr('HERMES_MODEL', (v) => { hermes.model = v; });
     mapInt('HERMES_TIMEOUT_MS', (v) => { hermes.timeoutMs = v; }, hermes.timeoutMs, 1000, 3600000);
     mapStr('HERMES_SKILLS_SNAPSHOT', (v) => { hermes.skillsSnapshot = v; });
-
-    const usage = cfg.apps.chat.usage;
-    mapBool('USAGE_ENABLED', (v) => { usage.enabled = v; });
-    mapStr('DEEPSEEK_API_KEY', (v) => { usage.deepseekKey = v; });
-    mapStr('DEEPSEEK_BASE_URL', (v) => { usage.deepseekBaseUrl = v; });
-    mapStr('ZAI_API_KEY', (v) => { usage.zaiKey = v; });
-    mapStr('ZAI_BASE_URL', (v) => { usage.zaiBaseUrl = v; });
-    mapStr('USAGE_ENV_FILE', (v) => { usage.envFile = v; });
-    mapInt('USAGE_TIMEOUT_MS', (v) => { usage.timeoutMs = v; }, usage.timeoutMs, 1000, 600000);
 
     const header =
       '# WatchDog OS configuration\n' +

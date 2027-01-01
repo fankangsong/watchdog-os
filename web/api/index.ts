@@ -1246,6 +1246,35 @@ export interface ChatStreamHandlers {
 }
 
 /**
+ * 从 SSE chunk 中提取流内失败原因；无错误返回 null。
+ * Hermes 在 Session Authority 拒绝（如外部来源会话 permission_denied）或 agent 运行失败时，
+ * 会先以 HTTP 200 开始 SSE，最后一帧带 finish_reason='error'、顶层 error 与 hermes.failed，
+ * 而不是非 2xx 状态码。仅 finish_reason='cancelled' / 'length' 且无错误字段时视为正常收尾。
+ */
+export function extractStreamError(data: Record<string, unknown>): string | null {
+  const rawErr = data.error;
+  if (typeof rawErr === 'string' && rawErr.trim()) return rawErr.trim();
+  if (rawErr && typeof rawErr === 'object') {
+    const m = (rawErr as Record<string, unknown>).message;
+    if (typeof m === 'string' && m.trim()) return m.trim();
+  }
+
+  const choices = Array.isArray(data.choices) ? data.choices : [];
+  const first = choices[0] && typeof choices[0] === 'object' ? (choices[0] as Record<string, unknown>) : null;
+  const finish = typeof first?.finish_reason === 'string' ? first.finish_reason : '';
+  const hermes =
+    data.hermes && typeof data.hermes === 'object' ? (data.hermes as Record<string, unknown>) : null;
+  if (finish !== 'error' && hermes?.failed !== true) return null;
+
+  if (hermes && typeof hermes.error === 'string' && hermes.error) return hermes.error;
+  if (rawErr && typeof rawErr === 'object') {
+    const t = (rawErr as Record<string, unknown>).type;
+    if (typeof t === 'string' && t && t !== 'server_error') return t;
+  }
+  return `Agent run failed${finish ? ` (${finish})` : ''}`;
+}
+
+/**
  * 流式对话：fetch + ReadableStream 解析 SSE 帧（text/event-stream）。
  * - 处理跨 chunk 的行缓冲（半行数据留到下次拼接）
  * - data: [DONE] 结束；hermes.tool.progress 自定义事件按 JSON 容错解析
@@ -1320,6 +1349,9 @@ export async function streamChat({
         eventName = undefined;
         return; // 非 JSON 行容错忽略
       }
+      // 流内错误帧：抛给外层 catch 走 onError，不能继续当空 delta 收尾触发 onDone
+      const streamErr = extractStreamError(data);
+      if (streamErr) throw new Error(streamErr);
       // 通用事件通道：所有解析成功的事件整包透传（含 event: 行声明的类型），放在分流之前
       onEvent?.(data, eventName);
       // hermes 工具进度：优先 data.type，回退到 SSE event: 行（真实协议为后者，data JSON 内无 type）
@@ -1411,6 +1443,21 @@ export interface HermesSession {
   apiCallCount?: number;
   toolCallCount?: number;
   model?: string;
+  /** 会话来源（api_server / telegram / bot_room 等）；上游未返回时为空 */
+  source?: string;
+}
+
+/** 历史工具调用步骤（字段与 Chat ToolStep 结构一致，直接供 ToolTimeline 使用） */
+export interface HistoryToolStep {
+  key: string;
+  kind: 'tool' | 'call' | 'event';
+  name: string;
+  status: 'running' | 'done' | 'error';
+  startedAt: number;
+  endedAt?: number;
+  args?: string;
+  result?: string;
+  detail?: string;
 }
 
 /** 服务端历史消息适配后的最小气泡模型（ChatApp 再补 id 映射为 ChatBubble） */
@@ -1418,6 +1465,7 @@ export interface ChatHistoryBubble {
   role: 'user' | 'assistant';
   content: string;
   reasoning?: string;
+  tools?: HistoryToolStep[];
   /** 消息时间（ms，提取失败为 0；hermes 字段官方未详述，按候选键容错） */
   at: number;
 }
@@ -1530,23 +1578,85 @@ function adaptSessions(raw: unknown): HermesSession[] {
       apiCallCount: pickNum(s, ['api_call_count', 'apiCallCount']),
       toolCallCount: pickNum(s, ['tool_call_count', 'toolCallCount']),
       model: pickStr(s, ['model']) || undefined,
+      source: pickStr(s, ['source']) || undefined,
     });
   }
   return out;
 }
 
-/** 服务端历史消息适配：仅保留 user/assistant，role 提取失败或空消息跳过，末尾 200 条防巨型历史 */
+/** 历史工具入参/结果截断上限（对齐流式 ToolStep 2000 字符上限） */
+const HISTORY_STEP_CLIP = 2000;
+function clipHistory(s: string): string {
+  return s.length > HISTORY_STEP_CLIP ? s.slice(0, HISTORY_STEP_CLIP) + '…' : s;
+}
+
+/** tool_calls 归一为对象数组（Hermes 返回数组，兼容 JSON 字符串形态） */
+function parseToolCalls(raw: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(raw)) return raw.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object');
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object');
+    } catch { /* 非法 JSON 忽略 */ }
+  }
+  return [];
+}
+
+/** 服务端历史消息适配：保留 user/assistant 正文、推理与工具调用步骤（配对 role=tool 结果），末尾 200 条防巨型历史 */
 function adaptSessionMessages(raw: unknown): ChatHistoryBubble[] {
+  const rows = pickArray(raw);
+  // 按 tool_call_id 收集 role=tool 结果队列，与 assistant.tool_calls 按序配对
+  const resultsById = new Map<string, Array<{ content: string; at: number }>>();
+  for (const m of rows) {
+    if (pickStr(m, ['role', 'sender', 'author']).toLowerCase() !== 'tool') continue;
+    const id = pickStr(m, ['tool_call_id', 'call_id']);
+    if (!id) continue;
+    const list = resultsById.get(id) ?? [];
+    list.push({ content: pickContent(m), at: pickTime(m, MESSAGE_TIME_KEYS) });
+    resultsById.set(id, list);
+  }
+
   const out: ChatHistoryBubble[] = [];
-  for (const m of pickArray(raw)) {
+  for (const m of rows) {
     if (!m || typeof m !== 'object') continue;
     const roleRaw = pickStr(m, ['role', 'sender', 'author']).toLowerCase();
+    if (roleRaw === 'tool' || roleRaw === 'session_meta') continue; // 工具结果已并入步骤；内部元数据不展示
     const role = /^(user|human)$/.test(roleRaw) ? 'user' : /^(assistant|ai|model)$/.test(roleRaw) ? 'assistant' : null;
     if (!role) continue;
     const content = pickContent(m);
     const reasoning = pickStr(m, ['reasoning_content', 'reasoning', 'thinking']);
-    if (!content && !reasoning) continue;
-    out.push({ role, content, reasoning: reasoning || undefined, at: pickTime(m, MESSAGE_TIME_KEYS) });
+    const at = pickTime(m, MESSAGE_TIME_KEYS);
+    let tools: HistoryToolStep[] | undefined;
+    if (role === 'assistant') {
+      const calls = parseToolCalls(m.tool_calls);
+      if (calls.length > 0) {
+        tools = calls.map((tc, i) => {
+          const fn = tc.function && typeof tc.function === 'object' ? (tc.function as Record<string, unknown>) : {};
+          const name = (typeof fn.name === 'string' && fn.name) || (typeof tc.name === 'string' && tc.name) || 'Tool';
+          const rawArgs = fn.arguments ?? tc.arguments;
+          const args = typeof rawArgs === 'string' ? rawArgs : rawArgs !== undefined ? JSON.stringify(rawArgs) : '';
+          const callId = pickStr(tc, ['id', 'call_id']);
+          const queue = callId ? resultsById.get(callId) : undefined;
+          const res = queue && queue.length > 0 ? queue.shift() : undefined;
+          const step: HistoryToolStep = {
+            key: `hist:${callId || `${at}-${i}`}`,
+            kind: 'tool',
+            name,
+            status: 'done',
+            startedAt: at,
+          };
+          if (res && at > 0 && res.at >= at) step.endedAt = res.at;
+          if (args) step.args = clipHistory(args);
+          if (res?.content) step.result = clipHistory(res.content);
+          return step;
+        });
+      }
+    }
+    if (!content && !reasoning && (!tools || tools.length === 0)) continue;
+    const bubble: ChatHistoryBubble = { role, content, at };
+    if (reasoning) bubble.reasoning = reasoning;
+    if (tools && tools.length > 0) bubble.tools = tools;
+    out.push(bubble);
   }
   return out.slice(-200);
 }
@@ -1582,11 +1692,15 @@ function mergeProcessTurns(bubbles: ChatHistoryBubble[]): ChatHistoryBubble[] {
       continue;
     }
     if (b.role === 'assistant') {
-      // 有正文的 assistant 轮：吸收此前累积的过程轮 reasoning（保持时间顺序拼接）
+      // 有正文的 assistant 轮：吸收此前累积的过程轮 reasoning 与工具调用步骤（保持时间顺序）
       const reasoning = [...pending.map((p) => p.reasoning), b.reasoning]
         .filter((s): s is string => !!s)
         .join('\n\n');
-      out.push(reasoning ? { ...b, reasoning } : b);
+      const tools = [...pending.flatMap((p) => p.tools ?? []), ...(b.tools ?? [])];
+      const merged: ChatHistoryBubble = { ...b };
+      if (reasoning) merged.reasoning = reasoning;
+      if (tools.length > 0) merged.tools = tools;
+      out.push(merged);
       pending.length = 0;
       continue;
     }
@@ -1605,69 +1719,17 @@ export async function deleteChatSession(id: string): Promise<void> {
   await chatRequest<unknown>(`./api/chat/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-/* ---------- Usage Dashboard（大模型余额/配额，/api/usage/*）---------- */
-
-/** DeepSeek 余额（上游官方 /user/balance 响应原样透传） */
-export interface DeepseekBalance {
-  is_available: boolean;
-  balance_infos: Array<{ currency: string; total_balance: string; granted_balance: string; topped_up_balance: string }>;
+/** Fork 会话：上游复制完整历史生成 source='api_server' 的新会话（返回体 { object, session }） */
+export async function forkChatSession(id: string): Promise<HermesSession> {
+  const raw = await chatRequest<unknown>(`./api/chat/sessions/${encodeURIComponent(id)}/fork`, {
+    method: 'POST',
+  });
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const inner = obj.session && typeof obj.session === 'object' ? obj.session : obj;
+  const list = adaptSessions([inner]);
+  if (!list[0]) throw new Error('Fork response missing session id');
+  return list[0];
 }
-
-/** BigModel 标准 API 余额（上游账户报告接口原样透传；金额为人民币元，字段可能为 null） */
-export interface BigmodelBalance {
-  code?: number;
-  success?: boolean;
-  msg?: string;
-  data?: {
-    balance?: number | null;
-    rechargeAmount?: number | null;
-    giveAmount?: number | null;
-    totalSpendAmount?: number | null;
-    todaySpendAmount?: number | null;
-    frozenBalance?: number | null;
-    availableBalance?: number | null;
-  };
-}
-
-/** 用量接口结果：503（未启用/未配置）标记 disabled，供前端区分「未配置」与「服务异常」 */
-export type UsageResult<T> = { ok: true; data: T } | { ok: false; error: string; disabled?: boolean };
-
-async function fetchUsage<T>(path: string): Promise<UsageResult<T>> {
-  try {
-    const r = await fetch(path);
-    if (r.status === 401) throw unauthorized();
-    const body = (await r.json().catch(() => null)) as (T & { error?: string }) | null;
-    if (!r.ok) {
-      const err = body && typeof body.error === 'string' ? body.error : `HTTP ${r.status}`;
-      return { ok: false, error: err, disabled: r.status === 503 };
-    }
-    return { ok: true, data: body as T };
-  } catch (e) {
-    if (e instanceof Unauthorized) throw e; // 冒泡给调用方走统一登出
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
-}
-
-export type UsageProviderSource = 'config' | 'hermes-env' | 'none';
-
-export interface UsageProviderStatus {
-  configured: boolean;
-  source: UsageProviderSource;
-  baseUrl: string;
-}
-
-/** Usage Dashboard 脱敏配置状态（不含任何 key 明文） */
-export interface UsageStatus {
-  enabled: boolean;
-  providers: {
-    deepseek: UsageProviderStatus;
-    bigmodel: UsageProviderStatus;
-  };
-}
-
-export const fetchUsageStatus = () => request<UsageStatus>('./api/usage/status');
-export const fetchDeepseekUsage = () => fetchUsage<DeepseekBalance>('./api/usage/deepseek');
-export const fetchBigmodelUsage = () => fetchUsage<BigmodelBalance>('./api/usage/bigmodel');
 
 /* ============================ 财务账本 Ledger ============================ *
  * 所有接口走相对路径 ./api/ledger/...（兼容 basePath 子路径部署），
@@ -2548,15 +2610,6 @@ export interface ChatAppConfig {
     model: string;
     timeoutMs: number;
     skillsSnapshot: string;
-  };
-  usage: {
-    enabled: boolean;
-    deepseekKey?: string;
-    deepseekBaseUrl: string;
-    zaiKey?: string;
-    zaiBaseUrl: string;
-    envFile: string;
-    timeoutMs: number;
   };
 }
 

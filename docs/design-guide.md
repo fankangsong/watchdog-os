@@ -90,7 +90,9 @@
 - 无 hover 态；瞬时按下用 `:active`，锁存开关用 `aria-pressed="true"` 表达打开态。
 - 焦点环统一：`:focus-visible { outline: 2px solid var(--color-outline); offset 1px }`。
 - 图标按钮必须有 `aria-label` + `title`；表单控件用外部 `<label htmlFor>` 关联原生 input/button。
-- `prefers-reduced-motion: reduce` 下关闭动画 / 过渡。
+- `prefers-reduced-motion: reduce` 下关闭动画 / 过渡（文字扫光类动画须同时还原静态文字色，避免 `color: transparent` 隐形）。
+- 流式等待态保持轻量：不用条纹进度条或边框进度盒，用次级文本色 + 主文本色高光扫过文字（`background-clip: text`）；
+  列表项进行中状态保留原标题、前置旋转状态图标并置灰（`aria-disabled`），不拿占位文案覆盖标题。
 - 中文回落：文本走主题字体即可；canvas / 编辑器等拿不到 CSS 变量的场景用 `withCjkFallback`。
 
 ## 7. 布局与滚动
@@ -287,6 +289,18 @@ Quit           ⌥Q      ← 必有
 - 交互：本地草稿 + 显式 Save；`ClassicyForm` 提交、确认按钮 `isDefault buttonType="submit"`、
   Escape 关闭。有后端配置时改走 `GET/PUT /api/config/apps/:app`
   （字段校验、敏感字段脱敏、`restartFields` 语义见 `AGENTS.md`）。
+- **多页签设置窗**：配置天然分为若干独立模块时用 `ClassicyTabs`（默认 `medium` 档，保持 12px 字号；
+  禁用 `small` 档）替代分组框堆叠。页签标题即分组语义，页签内不再套同名 groove 分组框与压线标题，
+  直接排 §14 的「左标签列 + 控件列」行。
+  - 白底对话框型：`ClassicyWindow` 默认白底（或显式 `backgroundColor="var(--color-window-document)"`）+
+    `ClassicyForm layout="dialog"`；因 `ClassicyTabs` 面板自带 `system-02` 底色且禁止 `.classicy*` 覆盖，
+    每个页签 `children` 内包一层自有 `pt-*` 白底容器（`background: var(--color-window-document)` +
+    1px `var(--color-system-04)` border + 内边距）承载表单行。
+  - 草稿与校验跳页签：草稿 state 放在 `ClassicyTabs` 外层父组件（切页签与重挂载均不丢草稿）。
+    `ClassicyTabs` 非受控（`defaultTab` 仅挂载生效），保存校验或 `AppConfigError.field` 出错时，
+    用 `activeTab` + 递增 nonce 作 `key` 跳转到第一个含错误的页签，避免错误落在隐藏页签不可见
+    （范式：`ChatSettingsWindow`）。窗口高度可随当前页签贴合（`initialSize={[W, 0]}` +
+    `scrollable="whenCapped"`），动作行紧跟页签放在正常流中，不用空白撑高。
 - **窗口高度：由表单内容决定，表单内不允许任何「吃高度」的留白（设置窗口强制规范）**：
   - 设置窗口外框高度必须贴合内容：`initialSize={[W, 0]}`（高度 `0` = 按内容自适应）+
     `scrollable={false}`（参考 Editor 设置窗、`ExportDialog`、Finder 信息窗）。字段、提示、

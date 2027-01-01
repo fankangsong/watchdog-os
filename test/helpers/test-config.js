@@ -86,15 +86,6 @@ function defaultConfig(overrides = {}) {
           timeoutMs: 300000,
           skillsSnapshot: '~/.hermes/.skills_prompt_snapshot.json',
         },
-        usage: {
-          enabled: false,
-          deepseekKey: '',
-          deepseekBaseUrl: '',
-          zaiKey: '',
-          zaiBaseUrl: 'https://open.bigmodel.cn',
-          envFile: '/root/.hermes/.env',
-          timeoutMs: 15000,
-        },
       },
     },
   };

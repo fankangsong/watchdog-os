@@ -192,6 +192,21 @@ export function truncateSessionLabel(label: string, maxUnits = 30): string {
   return `${out.trimEnd()}…`;
 }
 
+/** Hermes Session Authority 允许经 API 直写的会话来源（对齐 session_api_turn.py 白名单） */
+const API_WRITABLE_SOURCES = new Set(['api_server', 'bot_room']);
+
+/** 外部平台会话（telegram 等）：历史只读，Hermes 拒绝 API 直写，需 Fork 成 api_server 副本后续聊 */
+export function isForeignSourceSession(s: { source?: string } | null | undefined): boolean {
+  return !!s?.source && !API_WRITABLE_SOURCES.has(s.source);
+}
+
+/** 外部来源展示名（只读提示与确认框文案）；可直写会话返回空串 */
+export function sessionSourceLabel(source?: string): string {
+  if (!source || API_WRITABLE_SOURCES.has(source)) return '';
+  if (source === 'telegram') return 'Telegram';
+  return source.charAt(0).toUpperCase() + source.slice(1);
+}
+
 /** `/` 补全过滤：按 name / description 匹配（大小写不敏感），返回全部匹配项不截断 */
 export function filterSlashSkills(skills: HermesSkill[], query: string): HermesSkill[] {
   const q = query.trim().toLowerCase();
@@ -213,7 +228,6 @@ export interface ChatRun {
   running: boolean;
   /** 等待态起点时间戳（null=正文已到，非等待态） */
   thinkStart: number | null;
-  thinkTool: string;
 }
 
 /**
@@ -240,12 +254,4 @@ export function reconcileRun(
   registry.delete(sessionId);
   bump();
   return userIdx >= 0 ? bubbles : [...bubbles, run.userBubble, run.aiBubble];
-}
-
-/** 用量卡片三态：loading / error（含未配置降级）/ ok */
-export interface UsageCard<T> {
-  status: 'loading' | 'ok' | 'error';
-  data?: T;
-  error?: string;
-  disabled?: boolean;
 }

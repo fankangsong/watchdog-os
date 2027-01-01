@@ -25,7 +25,6 @@ import { certSnapshot, collectCerts, ensureFreshCerts, getRenewalRun, runRenewal
 import { serveFile, serveIndex, servePwaFile } from './static';
 import { terminalStatus, ttydReady, ttydError, proxyTerminalToken, proxyTerminalWs } from './api/terminal';
 import { proxyHermesChat, proxyHermesSessions, getChatSkills, getChatModelOptions, chatSetupStatus } from './api/chat';
-import { getDeepseekUsage, getBigmodelUsage, getUsageStatus } from './api/usage';
 import { fsRoute } from './api/fs';
 import { converterRoute } from './api/converter';
 import { cameraRoute } from './api/camera';
@@ -471,11 +470,11 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
     }
     // Sessions API 子路由：白名单解析（单段 id，天然拒绝 '..' 与多级路径），id decode 后再校验字符集
     if (p.startsWith('/api/chat/sessions')) {
-      const sub = p.slice('/api/chat/sessions'.length); // '' | '/{id}' | '/{id}/messages'
+      const sub = p.slice('/api/chat/sessions'.length); // '' | '/{id}' | '/{id}/messages' | '/{id}/fork'
       if (sub === '' && req.method === 'GET') {
         return proxyHermesSessions(req, res, 'list', null, url.search);
       }
-      const m = sub.match(/^\/([^/]+)(\/messages)?$/);
+      const m = sub.match(/^\/([^/]+)(\/messages|\/fork)?$/);
       if (m) {
         let id = '';
         try {
@@ -486,31 +485,19 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
         if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(id)) {
           return send(res, 400, { error: 'bad session id' });
         }
-        if (req.method === 'GET') {
+        if (req.method === 'GET' && m[2] !== '/fork') {
           return proxyHermesSessions(req, res, m[2] ? 'messages' : 'meta', id, url.search);
         }
-        if (req.method === 'DELETE') {
+        if (req.method === 'DELETE' && !m[2]) {
           return proxyHermesSessions(req, res, 'delete', id, '');
+        }
+        if (req.method === 'POST' && m[2] === '/fork') {
+          return proxyHermesSessions(req, res, 'fork', id, '');
         }
       }
       return send(res, 404, { error: 'not found' });
     }
     return send(res, 404, { error: 'not found' });
-  }
-
-  /* ---- 大模型用量 Dashboard 代理（余额/配额，统一 JWT 鉴权）---- */
-  if (p === '/api/usage/status' || p === '/api/usage/deepseek' || p === '/api/usage/bigmodel') {
-    if (!checkAuth(req)) {
-      return unauthorized(req, res);
-    }
-    // status 是信息性接口：即使 usage.enabled=false 也返回 200 + 脱敏配置状态，供 Dashboard 按需提示配置
-    if (p === '/api/usage/status') {
-      if (req.method !== 'GET') return send(res, 404, { error: 'not found' });
-      return send(res, 200, await getUsageStatus());
-    }
-    if (!cfg.usage.enabled) return send(res, 503, { error: 'Usage dashboard disabled' });
-    if (req.method !== 'GET') return send(res, 404, { error: 'not found' });
-    return p === '/api/usage/deepseek' ? getDeepseekUsage(req, res) : getBigmodelUsage(req, res);
   }
 
   /* ---- 财务账本 API（CSV 增量导入 / 多维查询 / 报表 / SQLite 备份恢复，统一 JWT 鉴权）----
