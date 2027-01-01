@@ -14,6 +14,8 @@ export interface EditorPrefs {
   fontFamily: string;
   wordWrap: boolean;
   showPreview: boolean;
+  /** 内容区工具条显隐（View 菜单 Show Toolbar） */
+  showToolbar: boolean;
 }
 
 export type PrefKey = keyof EditorPrefs;
@@ -24,9 +26,10 @@ export const DEFAULT_PREFS: EditorPrefs = {
   fontFamily: DEFAULT_EDITOR_FONT,
   wordWrap: false,
   showPreview: false,
+  showToolbar: true,
 };
 
-export const PREF_KEYS: PrefKey[] = ['theme', 'fontSize', 'fontFamily', 'wordWrap', 'showPreview'];
+export const PREF_KEYS: PrefKey[] = ['theme', 'fontSize', 'fontFamily', 'wordWrap', 'showPreview', 'showToolbar'];
 
 /* 枚举白名单：fontFamily 会进入 CodeMirror 的主题 CSS，服务端存的值也必须按已知栈校验 */
 export function pickTheme(v: unknown): EditorThemeId {
@@ -53,6 +56,7 @@ export function parseStoredPrefs(raw: string | null): EditorPrefs {
       fontFamily: j.fontFamily === undefined ? DEFAULT_PREFS.fontFamily : pickFont(j.fontFamily),
       wordWrap: typeof j.wordWrap === 'boolean' ? j.wordWrap : DEFAULT_PREFS.wordWrap,
       showPreview: typeof j.showPreview === 'boolean' ? j.showPreview : DEFAULT_PREFS.showPreview,
+      showToolbar: typeof j.showToolbar === 'boolean' ? j.showToolbar : DEFAULT_PREFS.showToolbar,
     };
   } catch {
     return { ...DEFAULT_PREFS };
@@ -73,6 +77,8 @@ export function mergeServerPrefs(
     wordWrap: mutated.has('wordWrap') || typeof server.wordWrap !== 'boolean' ? local.wordWrap : server.wordWrap,
     showPreview:
       mutated.has('showPreview') || typeof server.showPreview !== 'boolean' ? local.showPreview : server.showPreview,
+    showToolbar:
+      mutated.has('showToolbar') || typeof server.showToolbar !== 'boolean' ? local.showToolbar : server.showToolbar,
     theme: mutated.has('theme') || server.theme === undefined ? local.theme : pickTheme(server.theme),
     fontSize: mutated.has('fontSize') || server.fontSize === undefined ? local.fontSize : pickSize(server.fontSize),
     fontFamily:

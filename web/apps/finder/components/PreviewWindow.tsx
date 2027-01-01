@@ -1,15 +1,35 @@
 // 预览窗口：图片内联 / Markdown 渲染（可切源码）/ HTML 沙箱渲染（可切源码）/ 文本只读高亮 / PDF 与 Docx
+// 文本类预览（text / markdown / html）带 Editor 同款工具条：Theme / Size 弹出菜单与 Source 开关，
+// 显隐经 View 菜单 Show Toolbar 切换，偏好（工具条 / 字号 / 主题）持久化在 localStorage。
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './PreviewWindow.css';
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
+// 与 Editor 完全同观感的工具条：直接复用 editor/styles.css 的 pt-editor-* 内容区样式
+// （全局 class，EditorApp 挂载时已加载；此处显式引入保证独立可用）
+import '../../editor/styles.css';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { ClassicyWindow } from '@classicy/classicy';
 import type { ClassicyMenuItem } from '@classicy/classicy';
+import { EDITOR_THEMES } from '../../../common/stores/editorThemes';
+import type { EditorThemeId } from '../../../common/stores/editorThemes';
 import { fsRawUrl, fsRead, Unauthorized } from '../../../api';
 import type { FsEntry } from '../../../api';
 import { fmtBytes } from '../../../utils/format';
 import { cancelScope, loadBlob, loadImage } from '../../../utils/imageLoader';
 import { DocxPreview } from '../../../ui/DocxPreview';
-import { APP_ID, APP_NAME, ICON, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, iconFor } from '../lib';
+import {
+  APP_ID,
+  APP_NAME,
+  ICON,
+  PREVIEW_DEFAULT_FONT_SIZE,
+  PREVIEW_FONT_SIZES,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  ZOOM_STEP,
+  iconFor,
+  loadPreviewPrefs,
+  savePreviewPrefs,
+} from '../lib';
+import type { PreviewPrefs } from '../lib';
 import { quitMenuItem } from '../../../utils/quitMenuItem';
 
 /* 重型预览渲染器按需加载：CodeMirror / marked+DOMPurify 只在打开对应预览时下载。 */
@@ -18,6 +38,41 @@ const MarkdownPreview = lazy(() =>
   import('../../../ui/MarkdownPreview').then((m) => ({ default: m.MarkdownPreview }))
 );
 const lazyFallback = <div className="wd-fm-preview-body"><span className="wd-muted">Loading…</span></div>;
+
+/** 工具条普通文本按钮：与 Editor ToolButton 同款（复用 pt-editor-tool 样式） */
+function PreviewToolButton({ label, onClick, disabled }: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button type="button" className="pt-editor-tool" disabled={disabled} onClick={onClick}>
+      {label}
+    </button>
+  );
+}
+
+/** 工具条复选框：与 Editor ToolCheckbox 同款（复用 pt-editor-check 样式） */
+function PreviewToolCheckbox({ id, label, checked, disabled, onChange }: {
+  id: string;
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className="pt-editor-check" htmlFor={id}>
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span>{label}</span>
+    </label>
+  );
+}
 
 /* ---------- HTML 预览：沙箱 iframe + CSP + 本地相对资源内联 ---------- */
 /** 沙箱 iframe 不含 allow-same-origin（opaque origin，读不到 Cookie / 母页 DOM）；
@@ -188,6 +243,8 @@ export function PreviewWindow({
     content: '',
   });
   const [source, setSource] = useState(false);
+  /* 预览偏好：工具条显隐 / 正文字号 / 源码主题（localStorage 持久化，每次变更即落盘） */
+  const [pvPrefs, setPvPrefs] = useState<PreviewPrefs>(loadPreviewPrefs);
   // HTML 渲染后的 srcDoc（含 CSP 与内联本地资源）
   const [htmlDoc, setHtmlDoc] = useState('');
   // 单图 / PDF 的 blob URL（受控加载，可取消）；空串表示仍在加载
@@ -200,6 +257,29 @@ export function PreviewWindow({
   const isHtml = entry.previewable === 'html';
   const canRender = isMd || isHtml;
   const canEdit = entry.previewable === 'text' || canRender;
+  /* 文本类预览：工具条 / 字号 / 主题只对这类文件生效 */
+  const textish = entry.previewable === 'text' || isMd || isHtml;
+
+  /** 预览偏好变更入口：合并后立刻写 localStorage */
+  const updatePreviewPrefs = useCallback((patch: Partial<PreviewPrefs>) => {
+    setPvPrefs((p) => {
+      const next = { ...p, ...patch };
+      savePreviewPrefs(next);
+      return next;
+    });
+  }, []);
+
+  /** 正文字号步进：沿 PREVIEW_FONT_SIZES 清单 ±1 档（菜单 Zoom In/Out 与 ⌘± 共用） */
+  const stepFontSize = useCallback((dir: 1 | -1) => {
+    setPvPrefs((p) => {
+      const idx = PREVIEW_FONT_SIZES.indexOf(p.fontSize);
+      const cur = idx < 0 ? PREVIEW_FONT_SIZES.indexOf(PREVIEW_DEFAULT_FONT_SIZE) : idx;
+      const next = PREVIEW_FONT_SIZES[Math.min(PREVIEW_FONT_SIZES.length - 1, Math.max(0, cur + dir))];
+      const merged = { ...p, fontSize: next };
+      savePreviewPrefs(merged);
+      return merged;
+    });
+  }, []);
 
   // 单图 / PDF：经 imageLoader 受控加载，关闭窗口/切文件时整 scope 取消，
   // 归还同源连接，避免原生 <img>/<iframe> 请求无法 abort 而挤占列表接口。
@@ -416,27 +496,41 @@ export function PreviewWindow({
   }, []);
 
   // 缩放快捷键：与 View 菜单声明一致（⌘+ / ⌘− / ⌘0 / ⌘9）。
-  // 菜单项由 Classicy 分发器处理；这里在「焦点在图片预览区」时先一步接管并 preventDefault，
+  // 菜单项由 Classicy 分发器处理；这里在「焦点在预览区」时先一步接管并 preventDefault，
   // 使分发器跳过，避免多个预览窗口同时响应。
-  const onImageKeyDown = useCallback(
+  // 图片预览缩放图片；文本类预览（text / markdown / html）改为调整正文字号（⌘0 复位默认字号）。
+  const onPreviewKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLDivElement>) => {
-      if (!isImage) return; // 文本 / Markdown / PDF 预览不接管缩放键
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      if (isImage) {
+        if (e.key === '+' || e.key === '=') {
+          e.preventDefault();
+          zoomBy(ZOOM_STEP);
+        } else if (e.key === '-' || e.key === '_') {
+          e.preventDefault();
+          zoomBy(1 / ZOOM_STEP);
+        } else if (e.key === '0') {
+          e.preventDefault();
+          zoomToActual();
+        } else if (e.key === '9') {
+          e.preventDefault();
+          zoomToFit();
+        }
+        return;
+      }
+      if (!textish) return; // PDF / Docx 预览不接管缩放键
       if (e.key === '+' || e.key === '=') {
         e.preventDefault();
-        zoomBy(ZOOM_STEP);
+        stepFontSize(1);
       } else if (e.key === '-' || e.key === '_') {
         e.preventDefault();
-        zoomBy(1 / ZOOM_STEP);
+        stepFontSize(-1);
       } else if (e.key === '0') {
         e.preventDefault();
-        zoomToActual();
-      } else if (e.key === '9') {
-        e.preventDefault();
-        zoomToFit();
+        updatePreviewPrefs({ fontSize: PREVIEW_DEFAULT_FONT_SIZE });
       }
     },
-    [isImage, zoomBy, zoomToActual, zoomToFit]
+    [isImage, textish, zoomBy, zoomToActual, zoomToFit, stepFontSize, updatePreviewPrefs]
   );
 
   /** 内容超出可视区才启用拖拽平移（贴合态永远不超出）；+0.5 吸收亚像素误差 */
@@ -491,31 +585,40 @@ export function PreviewWindow({
             onClickFunc: () => setSource(true),
           },
           { id: 'spacer' },
-          // 缩放：仅图片可用（其它预览类型保留置灰项）。checked 必须显式声明，
+          {
+            id: 'fm-pv-m-toolbar',
+            title: 'Show Toolbar',
+            // 工具条只对文本类预览有意义；图片 / PDF / Docx 保留置灰项而非隐藏
+            disabled: !textish,
+            checked: pvPrefs.showToolbar,
+            onClickFunc: () => updatePreviewPrefs({ showToolbar: !pvPrefs.showToolbar }),
+          },
+          { id: 'spacer' },
+          // 缩放：图片调图片比例，文本类调正文字号（其它预览类型保留置灰项）。checked 必须显式声明，
           // 否则 classicy 不渲染勾选列，同菜单内标题左起点会不齐
           {
             id: 'fm-pv-m-zoomin',
             title: 'Zoom In',
             keyboardShortcut: '⌘+',
-            disabled: !isImage,
+            disabled: !isImage && !textish,
             checked: false,
-            onClickFunc: () => zoomBy(ZOOM_STEP),
+            onClickFunc: () => (isImage ? zoomBy(ZOOM_STEP) : stepFontSize(1)),
           },
           {
             id: 'fm-pv-m-zoomout',
             title: 'Zoom Out',
             keyboardShortcut: '⌘−',
-            disabled: !isImage,
+            disabled: !isImage && !textish,
             checked: false,
-            onClickFunc: () => zoomBy(1 / ZOOM_STEP),
+            onClickFunc: () => (isImage ? zoomBy(1 / ZOOM_STEP) : stepFontSize(-1)),
           },
           {
             id: 'fm-pv-m-actual',
             title: 'Actual Size',
             keyboardShortcut: '⌘0',
-            disabled: !isImage,
-            checked: isImage && !fitMode && Math.abs(scale - 1) < 1e-3,
-            onClickFunc: zoomToActual,
+            disabled: !isImage && !textish,
+            checked: (isImage && !fitMode && Math.abs(scale - 1) < 1e-3) || (!isImage && textish && pvPrefs.fontSize === PREVIEW_DEFAULT_FONT_SIZE),
+            onClickFunc: () => (isImage ? zoomToActual() : updatePreviewPrefs({ fontSize: PREVIEW_DEFAULT_FONT_SIZE })),
           },
           {
             id: 'fm-pv-m-fit',
@@ -534,13 +637,17 @@ export function PreviewWindow({
       canRender,
       source,
       isImage,
+      textish,
       fitMode,
       scale,
+      pvPrefs,
       entry,
       onEdit,
       onDownload,
       onPrint,
       onClose,
+      updatePreviewPrefs,
+      stepFontSize,
       zoomBy,
       zoomToActual,
       zoomToFit,
@@ -565,9 +672,60 @@ export function PreviewWindow({
         appMenu={appMenu}
         onCloseFunc={onClose}
       >
-        {/* 缩放快捷键挂在预览区容器上：焦点在图片区或缩放条按钮上都生效（点过 +/- 之后
-            焦点在按钮上，若只绑图片区快捷键就失效），非图片预览由 handler 内部直接返回 */}
-        <div className="wd-fm-preview" onKeyDown={onImageKeyDown}>
+        {/* 缩放快捷键挂在预览区容器上：焦点在预览区或缩放条/工具条按钮上都生效（点过 +/- 之后
+            焦点在按钮上，若只绑预览区快捷键就失效）；图片缩放图片，文本类调整字号，
+            PDF / Docx 由 handler 内部直接返回 */}
+        <div className="wd-fm-preview" onKeyDown={onPreviewKeyDown}>
+          {/* 预览工具条：与 Editor 同款（复用 pt-editor-* 样式），仅文本类预览显示 */}
+          {textish && pvPrefs.showToolbar && !state.loading && !state.error && (
+            <div className="pt-editor-toolbar" role="toolbar" aria-label="Preview">
+              <div className="pt-editor-tools">
+                <PreviewToolButton label="Open with Editor" disabled={!canEdit} onClick={() => onEdit(entry)} />
+                <PreviewToolButton label="Download" onClick={onDownload} />
+                <span className="pt-editor-sep" aria-hidden="true" />
+                <PreviewToolCheckbox
+                  id="fm-pv-tb-source"
+                  label="Source"
+                  checked={source}
+                  disabled={!canRender}
+                  onChange={setSource}
+                />
+              </div>
+              <span className="pt-editor-spacer" />
+              <div className="pt-editor-fields">
+                <div className="pt-editor-field">
+                  <span className="pt-editor-popup pt-editor-popup-lang">
+                    <select
+                      id="fm-pv-tb-theme"
+                      value={pvPrefs.theme}
+                      onChange={(e) => updatePreviewPrefs({ theme: e.target.value })}
+                      aria-label="Theme"
+                    >
+                      {EDITOR_THEMES.map((t) => (
+                        <option key={t.id} value={t.id}>{t.label}</option>
+                      ))}
+                    </select>
+                    <span className="pt-editor-well" aria-hidden="true"><i /></span>
+                  </span>
+                </div>
+                <div className="pt-editor-field">
+                  <span className="pt-editor-popup pt-editor-popup-size">
+                    <select
+                      id="fm-pv-tb-size"
+                      value={String(pvPrefs.fontSize)}
+                      onChange={(e) => updatePreviewPrefs({ fontSize: parseInt(e.target.value, 10) })}
+                      aria-label="Font size"
+                    >
+                      {PREVIEW_FONT_SIZES.map((n) => (
+                        <option key={n} value={String(n)}>{n} px</option>
+                      ))}
+                    </select>
+                    <span className="pt-editor-well" aria-hidden="true"><i /></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
           {/* 预览缩放条：ghost 按钮 + 百分比 + Fit / 1:1，整条在图片上方不随图片滚动 */}
           {isImage && !state.loading && !state.error && (
             <div className="wd-fm-pv-bar">
@@ -681,7 +839,11 @@ export function PreviewWindow({
               />
             </div>
           ) : isMd && !source ? (
-            <div className="wd-fm-preview-body wd-fm-md">
+            <div
+              className="wd-fm-preview-body wd-fm-md"
+              // Markdown 渲染面跟随工具条字号（标题 / 行距维持既有比例）
+              style={{ '--wd-fm-md-size': `${pvPrefs.fontSize}px` } as CSSProperties}
+            >
               <Suspense fallback={lazyFallback}>
                 <MarkdownPreview source={state.content} docPath={entry.path} scope={mediaScope} />
               </Suspense>
@@ -693,8 +855,8 @@ export function PreviewWindow({
                   path={entry.path}
                   value={state.content}
                   readOnly
-                  theme="dracula"
-                  fontSize={13}
+                  theme={pvPrefs.theme as EditorThemeId}
+                  fontSize={pvPrefs.fontSize}
                 />
               </Suspense>
             </div>

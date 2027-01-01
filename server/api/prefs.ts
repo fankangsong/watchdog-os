@@ -4,7 +4,7 @@
  * （经 lib/userdata 合并写，与收藏夹等其它键互不覆盖）。
  *
  * 现有作用域（PREF_SCHEMAS 白名单，未列出的 path 一律 404）：
- *   editor —— wordWrap / showPreview / theme / fontSize / fontFamily
+ *   editor —— wordWrap / showPreview / showToolbar / theme / fontSize / fontFamily
  *   finder —— showFavoritesSidebar / showHiddenFiles（Files 侧栏显隐、隐藏文件显示；默认值由前端决定）
  *   terminal —— font / theme / fontSize / copyOnSelect（Terminal 设置；fontFamily / cursorColor /
  *               showScrollbar / reduceMotion 为历史兼容字段，服务端照常校验但不参与当前表单）
@@ -47,6 +47,7 @@ export interface SanitizedPrefs {
 export interface EditorPrefs {
   wordWrap?: boolean;
   showPreview?: boolean;
+  showToolbar?: boolean;
   theme?: string;
   fontSize?: number;
   fontFamily?: string;
@@ -83,6 +84,7 @@ const PREF_SCHEMAS: Record<PrefScope, PrefSchema> = {
   editor: {
     wordWrap: { type: 'boolean' },
     showPreview: { type: 'boolean' },
+    showToolbar: { type: 'boolean' },
     theme: { type: 'string', max: 32 },
     fontSize: { type: 'int', min: 10, max: 24 },
     fontFamily: { type: 'string', max: 64 },

@@ -1053,10 +1053,11 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
         menuChildren: [
           { id: 'ed-m-wrap', title: 'Word Wrap', keyboardShortcut: '⌥⌘W', checked: prefs.wordWrap, onClickFunc: () => updatePrefs({ wordWrap: !prefs.wordWrap }) },
           { id: 'ed-m-preview', title: 'Show Preview', keyboardShortcut: '⌥⌘P', checked: prefs.showPreview, onClickFunc: () => updatePrefs({ showPreview: !prefs.showPreview }) },
+          { id: 'ed-m-toolbar', title: 'Show Toolbar', checked: prefs.showToolbar, onClickFunc: () => updatePrefs({ showToolbar: !prefs.showToolbar }) },
         ],
       },
     ],
-    [aboutMenuItem, path, updatePrefs, prefs.wordWrap, prefs.showPreview, openRecovery]
+    [aboutMenuItem, path, updatePrefs, prefs.wordWrap, prefs.showPreview, prefs.showToolbar, openRecovery]
   );
 
   const editorNode = (
@@ -1132,7 +1133,8 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
             </div>
           )}
 
-          <div className="pt-editor-toolbar" role="toolbar" aria-label="Editor">
+          {prefs.showToolbar && (
+            <div className="pt-editor-toolbar" role="toolbar" aria-label="Editor">
             <div className="pt-editor-tools">
               <ToolButton label="Open…" onClick={() => { setOpenInput(path); setOpenDialog(true); }} />
               <ToolButton label="Save" disabled={!path} onClick={() => void save()} />
@@ -1190,6 +1192,7 @@ export function EditorApp({ onLogout }: { onLogout: () => void }) {
               </div>
             </div>
           </div>
+          )}
 
           {findOpen && (
             <div className="pt-editor-find">
