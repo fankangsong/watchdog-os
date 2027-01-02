@@ -206,20 +206,21 @@ body.wd-fm-band-active, body.wd-fm-band-active * { cursor: crosshair !important;
 /* ---------- Files · Get Info ---------- */
 
 .wd-fm-info {
-  display: flex;
-  flex-direction: column;
-  gap: var(--control-padding-tight);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--window-padding-size);
   padding: var(--window-padding-size);
   font-size: var(--ui-font-size);
   overflow-wrap: anywhere;
 }
 
 .wd-fm-info-head {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
   align-items: center;
-  gap: 4px;
-  padding: var(--control-padding-tight) 0 var(--window-padding-size);
+  column-gap: var(--window-padding-size);
+  padding: var(--control-padding-tight) 0;
 }
 
 .wd-fm-info-icon {
@@ -231,14 +232,30 @@ body.wd-fm-band-active, body.wd-fm-band-active * { cursor: crosshair !important;
 .wd-fm-info-icon svg, .wd-fm-info-icon img { display: block; width: 32px; height: 32px; image-rendering: pixelated; }
 
 .wd-fm-info-name {
-  text-align: center;
   font-size: var(--ui-font-size);
   font-weight: 700;
   word-break: break-all;
 }
 
-.wd-fm-info-row {
+.wd-fm-info-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--window-padding-size);
+  row-gap: var(--control-padding-tight);
+  min-width: 0;
   margin: 0;
+  padding-top: var(--control-padding);
+  border-top: 1px solid var(--color-system-04);
+}
+
+.wd-fm-info-key {
+  color: var(--color-system-05);
+}
+
+.wd-fm-info-value {
+  margin: 0;
+  min-width: 0;
 }
 
 .wd-fm-info-path {
@@ -250,9 +267,11 @@ body.wd-fm-band-active, body.wd-fm-band-active * { cursor: crosshair !important;
   white-space: normal;
   word-break: break-all;
   text-align: left;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
-.wd-fm-info-copied .wd-fm-info-path-btn {
+.wd-fm-info-copied {
   color: var(--color-theme-06);
 }
 

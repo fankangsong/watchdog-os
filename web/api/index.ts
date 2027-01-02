@@ -2645,6 +2645,13 @@ export interface NotificationsAppConfig {
     address: string;
     to: string;
     minLevel: 'info' | 'success' | 'warning' | 'critical';
+    sources: {
+      monitor: boolean;
+      certs: boolean;
+      reminders: boolean;
+      schedule: boolean;
+      shortcuts: boolean;
+    };
   };
   sources: {
     monitor: {
@@ -2662,6 +2669,12 @@ export interface NotificationsAppConfig {
       recovery: boolean;
     };
     reminders: {
+      enabled: boolean;
+    };
+    schedule: {
+      enabled: boolean;
+    };
+    shortcuts: {
       enabled: boolean;
     };
   };

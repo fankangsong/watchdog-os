@@ -72,10 +72,26 @@ export function fmtDays(days: number | null | undefined): string {
   return `${days} Day${days === 1 ? '' : 's'}`;
 }
 
-/** 倒计时条填充比例（0–90 天刻度，越短越危险；超过 90 天封顶 100%） */
-export function runwayPct(days: number | null | undefined): number {
-  if (days == null || days <= 0) return 0;
-  return Math.min(100, Math.max(2, (days / 90) * 100));
+/** 2027-02-18（YYYY-MM-DD，本地时区） */
+export function fmtYmd(ms: number): string {
+  const d = new Date(ms);
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+/** 本地今天中午的时间戳（作为日期偏移基准，避免夏令时切换导致跨日偏差） */
+export function todayBaseMs(): number {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  return d.getTime();
+}
+
+/** 基准日 + days 天的日期（YYYY-MM-DD） */
+export function fmtYmdOffset(baseMs: number, days: number): string {
+  const d = new Date(baseMs);
+  d.setDate(d.getDate() + days);
+  return fmtYmd(d.getTime());
 }
 
 /** 倒计时条颜色档（与阈值对齐：绿 > warn、琥珀 [critical, warn)、红 < critical） */

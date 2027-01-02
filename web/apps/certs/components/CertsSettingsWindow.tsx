@@ -18,9 +18,6 @@ interface CertsDraft {
   workspaceDir: string;
   acmeHome: string;
   domainsText: string;
-  warnDays: string;
-  criticalDays: string;
-  intervalMs: string;
   probeTimeoutMs: string;
   historyLimit: string;
   renewTimeoutMs: string;
@@ -57,9 +54,6 @@ const SERVER_FIELD_MAP: Record<string, ErrorKey> = {
   workspaceDir: 'workspaceDir',
   acmeHome: 'acmeHome',
   domains: 'domainsText',
-  warnDays: 'warnDays',
-  criticalDays: 'criticalDays',
-  intervalMs: 'intervalMs',
   probeTimeoutMs: 'probeTimeoutMs',
   historyLimit: 'historyLimit',
   renewTimeoutMs: 'renewTimeoutMs',
@@ -72,9 +66,6 @@ const SERVER_FIELD_MAP: Record<string, ErrorKey> = {
 
 /** 留空数字字段回退的默认值（与 config.example.yaml 一致） */
 const DEFAULTS = {
-  warnDays: 30,
-  criticalDays: 14,
-  intervalMs: 60000,
   probeTimeoutMs: 5000,
   historyLimit: 300,
   renewTimeoutMs: 600000,
@@ -92,9 +83,6 @@ function toDraft(config: CertsAppConfig): CertsDraft {
     workspaceDir: config.workspaceDir,
     acmeHome: config.acmeHome,
     domainsText: config.domains.join('\n'),
-    warnDays: String(config.warnDays),
-    criticalDays: String(config.criticalDays),
-    intervalMs: String(config.intervalMs),
     probeTimeoutMs: String(config.probeTimeoutMs),
     historyLimit: String(config.historyLimit),
     renewTimeoutMs: String(config.renewTimeoutMs),
@@ -216,16 +204,6 @@ export function CertsSettingsWindow({
     const parsedDomains = parseDomains(draft.domainsText);
     if (parsedDomains.error) errors.domainsText = parsedDomains.error;
 
-    const warnDays = parseNumber(draft.warnDays, 1, 365, DEFAULTS.warnDays);
-    if (warnDays === null) errors.warnDays = 'Enter a whole number from 1 to 365.';
-    const criticalDays = parseNumber(draft.criticalDays, 1, 365, DEFAULTS.criticalDays);
-    if (criticalDays === null) errors.criticalDays = 'Enter a whole number from 1 to 365.';
-    if (warnDays != null && criticalDays != null && criticalDays > warnDays) {
-      errors.criticalDays = 'Must not exceed Warn Days.';
-    }
-
-    const intervalMs = parseNumber(draft.intervalMs, 30000, 3600000, DEFAULTS.intervalMs);
-    if (intervalMs === null) errors.intervalMs = 'Enter a whole number from 30000 to 3600000.';
     const probeTimeoutMs = parseNumber(draft.probeTimeoutMs, 1000, 30000, DEFAULTS.probeTimeoutMs);
     if (probeTimeoutMs === null) errors.probeTimeoutMs = 'Enter a whole number from 1000 to 30000.';
     const historyLimit = parseNumber(draft.historyLimit, 50, 2000, DEFAULTS.historyLimit);
@@ -253,9 +231,6 @@ export function CertsSettingsWindow({
     setSaveError('');
     if (
       errorKeys.length > 0 ||
-      warnDays == null ||
-      criticalDays == null ||
-      intervalMs == null ||
       probeTimeoutMs == null ||
       historyLimit == null ||
       renewTimeoutMs == null ||
@@ -272,9 +247,6 @@ export function CertsSettingsWindow({
           workspaceDir,
           acmeHome,
           domains: parsedDomains.domains,
-          warnDays,
-          criticalDays,
-          intervalMs,
           probeTimeoutMs,
           historyLimit,
           renewTimeoutMs,
@@ -421,54 +393,6 @@ export function CertsSettingsWindow({
                             onChange={(e) => patch({ domainsText: e.target.value })}
                           />
                           {note('domainsText', 'One Per Line: domain Or domain:port (Default 443). Domains Without A Local acme.sh Cert Are Probe-Only.')}
-                        </div>
-                      </div>
-
-                      <div className="pt-cert-set-row">
-                        <label className="pt-cert-set-label" htmlFor="cert-set-warn">Warn Days</label>
-                        <div className="pt-cert-set-field">
-                          <div className="pt-cert-set-control pt-cert-set-control-sm">
-                            <ClassicyInput
-                              id="cert-set-warn"
-                              prefillValue={draft.warnDays}
-                              placeholder="30"
-                              disabled={busy}
-                              onChangeFunc={(e) => patch({ warnDays: e.target.value })}
-                            />
-                          </div>
-                          {note('warnDays', '1–365 Days. Empty = 30.')}
-                        </div>
-                      </div>
-
-                      <div className="pt-cert-set-row">
-                        <label className="pt-cert-set-label" htmlFor="cert-set-critical">Critical Days</label>
-                        <div className="pt-cert-set-field">
-                          <div className="pt-cert-set-control pt-cert-set-control-sm">
-                            <ClassicyInput
-                              id="cert-set-critical"
-                              prefillValue={draft.criticalDays}
-                              placeholder="14"
-                              disabled={busy}
-                              onChangeFunc={(e) => patch({ criticalDays: e.target.value })}
-                            />
-                          </div>
-                          {note('criticalDays', '1–365 Days, Must Not Exceed Warn Days. Empty = 14.')}
-                        </div>
-                      </div>
-
-                      <div className="pt-cert-set-row">
-                        <label className="pt-cert-set-label" htmlFor="cert-set-interval">Interval (ms)</label>
-                        <div className="pt-cert-set-field">
-                          <div className="pt-cert-set-control pt-cert-set-control-md">
-                            <ClassicyInput
-                              id="cert-set-interval"
-                              prefillValue={draft.intervalMs}
-                              placeholder="60000"
-                              disabled={busy}
-                              onChangeFunc={(e) => patch({ intervalMs: e.target.value })}
-                            />
-                          </div>
-                          {note('intervalMs', '30000–3600000 ms. Empty = 60000. Applies Immediately.')}
                         </div>
                       </div>
 

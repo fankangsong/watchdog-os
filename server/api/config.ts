@@ -208,6 +208,13 @@ const SCHEMAS: Record<AppConfigKey, SchemaMap> = {
         patternMessage: 'to must be a valid email address or empty',
       },
       minLevel: { kind: 'enum', values: ['info', 'success', 'warning', 'critical'] },
+      sources: {
+        monitor: { kind: 'bool' },
+        certs: { kind: 'bool' },
+        reminders: { kind: 'bool' },
+        schedule: { kind: 'bool' },
+        shortcuts: { kind: 'bool' },
+      },
     },
     sources: {
       monitor: {
@@ -225,6 +232,12 @@ const SCHEMAS: Record<AppConfigKey, SchemaMap> = {
         recovery: { kind: 'bool' },
       },
       reminders: {
+        enabled: { kind: 'bool' },
+      },
+      schedule: {
+        enabled: { kind: 'bool' },
+      },
+      shortcuts: {
         enabled: { kind: 'bool' },
       },
     },

@@ -43,6 +43,8 @@ const SOURCE_LABELS: Record<NotificationSource, string> = {
   monitor: 'System Monitor',
   certs: 'Certificates',
   reminder: 'Scheduled Reminder',
+  schedule: 'Schedule Task',
+  shortcuts: 'Shortcuts',
   system: 'System',
   test: 'Test',
 };
@@ -114,6 +116,11 @@ export function shouldEmailNotification(
 ): boolean {
   if (!gmail.enabled) return false;
   if (item.source === 'test') return false;
+  if (item.source === 'monitor' && gmail.sources?.monitor === false) return false;
+  if (item.source === 'certs' && gmail.sources?.certs === false) return false;
+  if (item.source === 'reminder' && gmail.sources?.reminders === false) return false;
+  if (item.source === 'schedule' && gmail.sources?.schedule === false) return false;
+  if (item.source === 'shortcuts' && gmail.sources?.shortcuts === false) return false;
   const minRank = LEVEL_RANK[gmail.minLevel] ?? LEVEL_RANK.warning;
   const itemRank = LEVEL_RANK[item.level] ?? 0;
   if (itemRank < minRank) return false;

@@ -8,6 +8,8 @@
 import { startReminderScheduler, stopReminderScheduler } from './notificationScheduler';
 import { startNotificationRules, stopNotificationRules } from './notificationRules';
 import { startEmailChannel, stopEmailChannel } from './emailChannel';
+import { startScheduleNotifier, stopScheduleNotifier } from './scheduleNotify';
+import { startShortcutNotifier, stopShortcutNotifier } from './shortcutNotify';
 
 /** 启动提醒调度器、监控/证书规则引擎与 Gmail 邮件渠道（内部均幂等） */
 export function startNotificationServices(): void {
@@ -26,6 +28,16 @@ export function startNotificationServices(): void {
   } catch (e) {
     console.warn('[notifications] Gmail 邮件渠道启动失败:', (e as Error).message);
   }
+  try {
+    startScheduleNotifier();
+  } catch (e) {
+    console.warn('[notifications] 定时任务通知扫描器启动失败:', (e as Error).message);
+  }
+  try {
+    startShortcutNotifier();
+  } catch (e) {
+    console.warn('[notifications] 快捷指令通知扫描器启动失败:', (e as Error).message);
+  }
 }
 
 /** 停止提醒调度器、规则引擎与 Gmail 渠道并清理定时器 */
@@ -42,6 +54,16 @@ export function stopNotificationServices(): void {
   }
   try {
     stopEmailChannel();
+  } catch {
+    /* 停机清理忽略异常 */
+  }
+  try {
+    stopScheduleNotifier();
+  } catch {
+    /* 停机清理忽略异常 */
+  }
+  try {
+    stopShortcutNotifier();
   } catch {
     /* 停机清理忽略异常 */
   }

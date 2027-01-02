@@ -393,38 +393,73 @@
   color: var(--ptc-muted);
 }
 
-/* 剩余天数刻度条（0–90 天，左 90d / 右 0d；阈值刻度线独立元素）。
-   填充右锚定：填充左缘 = 剩余天数在轴上的位置，剩 warn / critical 天时正好压住对应刻度线。 */
+/* 剩余天数方块刻度条（0–90 天，左 90d / 右 0d；每格 = 1 天，共 91 格）。
+   已剩天数从右侧向左填色（满格 d <= 剩余天数）。
+   阈值刻度线画在方块条外侧上方（独立刻度行，不覆盖方块）；
+   方块与刻度线的悬停提示由自研 Tooltip 组件（web/ui/Tooltip.tsx）负责，
+   悬停响应由 Tooltip 给触发元素加的 .pt-tip-hot 类驱动（不写 CSS :hover）。 */
+
+.ptc-runway {
+  display: flex;
+  flex-direction: column;
+}
+
+.ptc-runway-ticks {
+  position: relative;
+  height: 7px;
+  margin: 0 3px;
+}
+
+/* 刻度线：10px 命中域内居中绘 2px 线；悬停时加粗放大 */
+.ptc-tick {
+  position: absolute;
+  bottom: 0;
+  width: 10px;
+  height: 6px;
+  margin-left: -5px;
+  padding: 0 4px;
+  background-clip: content-box;
+  box-sizing: border-box;
+  transition: transform 90ms ease-out;
+}
+
+.ptc-tick.warn-tick { background-color: var(--ptc-warn); }
+.ptc-tick.crit-tick { background-color: var(--ptc-bad); }
+
+.ptc-tick.pt-tip-hot {
+  transform: scaleX(1.8) scaleY(1.15);
+}
 
 .ptc-bar {
   position: relative;
-  height: 14px;
+  padding: 2px;
   background: var(--ptc-face);
   border: 1px solid var(--ptc-shade);
   box-sizing: border-box;
 }
 
-.ptc-bar-fill {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  right: 2px;
-  min-width: 2px;
+.ptc-bar-cells {
+  display: grid;
+  grid-template-columns: repeat(91, minmax(0, 1fr));
+  gap: 1px;
 }
 
-.ptc-bar-fill.ok { background: var(--ptc-ok); }
-.ptc-bar-fill.warn { background: var(--ptc-warn); }
-.ptc-bar-fill.bad { background: var(--ptc-bad); }
-
-.ptc-bar-mark {
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  width: 2px;
+.ptc-bar-cell {
+  height: 10px;
+  background: var(--ptc-shade);
 }
 
-.ptc-bar-mark.warn-mark { background: var(--ptc-warn); }
-.ptc-bar-mark.crit-mark { background: var(--ptc-bad); }
+.ptc-bar-cell.ok { background: var(--ptc-ok); }
+.ptc-bar-cell.warn { background: var(--ptc-warn); }
+.ptc-bar-cell.bad { background: var(--ptc-bad); }
+
+/* 方块悬停响应：描边浮起，不被相邻格遮住 */
+.ptc-bar-cell.pt-tip-hot {
+  position: relative;
+  z-index: 1;
+  outline: 1px solid var(--ptc-ink);
+  outline-offset: 1px;
+}
 
 .ptc-bar-scale {
   display: flex;
@@ -641,6 +676,10 @@
 @media (prefers-reduced-motion: reduce) {
   .ptc-run-spinner {
     animation: none;
+  }
+
+  .ptc-tick {
+    transition: none;
   }
 }
 

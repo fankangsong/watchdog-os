@@ -354,6 +354,14 @@ export interface RawNotificationsSourceCerts {
 export const GMAIL_MIN_LEVELS = ['info', 'success', 'warning', 'critical'] as const;
 export type GmailMinLevel = (typeof GMAIL_MIN_LEVELS)[number];
 
+export interface GmailSourceSwitches {
+  monitor: boolean;
+  certs: boolean;
+  reminders: boolean;
+  schedule: boolean;
+  shortcuts: boolean;
+}
+
 export interface NotificationsGmailConfig {
   enabled: boolean;
   /** 发件与 SMTP 登录地址（个人 Gmail） */
@@ -364,6 +372,8 @@ export interface NotificationsGmailConfig {
   to: string;
   /** 触发邮件的最低通知级别 */
   minLevel: GmailMinLevel;
+  /** 按通知来源（应用）控制是否发 Gmail 邮件；source=test 永不发信 */
+  sources: GmailSourceSwitches;
 }
 
 export interface NotificationsConfig {
@@ -382,6 +392,8 @@ export interface NotificationsConfig {
     monitor: RawNotificationsSourceMonitor;
     certs: RawNotificationsSourceCerts;
     reminders: { enabled: boolean };
+    schedule: { enabled: boolean };
+    shortcuts: { enabled: boolean };
   };
 }
 
@@ -588,6 +600,7 @@ export function defaultRawConfig(): RawConfig {
           appPassword: '',
           to: '',
           minLevel: 'warning',
+          sources: { monitor: true, certs: true, reminders: true, schedule: true, shortcuts: true },
         },
         sources: {
           monitor: {
@@ -605,6 +618,12 @@ export function defaultRawConfig(): RawConfig {
             recovery: true,
           },
           reminders: {
+            enabled: true,
+          },
+          schedule: {
+            enabled: true,
+          },
+          shortcuts: {
             enabled: true,
           },
         },
@@ -1094,17 +1113,27 @@ export function normalizeRawConfig(input: unknown): RawConfig {
       d.historyLimit = asInt(n.historyLimit, d.historyLimit, 50, 2000, 'apps.notifications.historyLimit');
       if (isPlainObject(n.gmail)) {
         const g = n.gmail;
-        warnUnknown(g, ['enabled', 'address', 'appPassword', 'to', 'minLevel'], 'apps.notifications.gmail.');
+        warnUnknown(g, ['enabled', 'address', 'appPassword', 'to', 'minLevel', 'sources'], 'apps.notifications.gmail.');
         const dg = d.gmail;
         dg.enabled = asBool(g.enabled, dg.enabled, 'apps.notifications.gmail.enabled');
         dg.address = asEmailAddress(g.address, dg.address, 'apps.notifications.gmail.address');
         dg.appPassword = asGmailAppPassword(g.appPassword, dg.appPassword, 'apps.notifications.gmail.appPassword');
         dg.to = asEmailAddress(g.to, dg.to, 'apps.notifications.gmail.to');
         dg.minLevel = asEnum(g.minLevel, GMAIL_MIN_LEVELS, dg.minLevel, 'apps.notifications.gmail.minLevel');
+        if (isPlainObject(g.sources)) {
+          const gs = g.sources;
+          warnUnknown(gs, ['monitor', 'certs', 'reminders', 'schedule', 'shortcuts'], 'apps.notifications.gmail.sources.');
+          const dgs = dg.sources;
+          dgs.monitor = asBool(gs.monitor, dgs.monitor, 'apps.notifications.gmail.sources.monitor');
+          dgs.certs = asBool(gs.certs, dgs.certs, 'apps.notifications.gmail.sources.certs');
+          dgs.reminders = asBool(gs.reminders, dgs.reminders, 'apps.notifications.gmail.sources.reminders');
+          dgs.schedule = asBool(gs.schedule, dgs.schedule, 'apps.notifications.gmail.sources.schedule');
+          dgs.shortcuts = asBool(gs.shortcuts, dgs.shortcuts, 'apps.notifications.gmail.sources.shortcuts');
+        }
       }
       if (isPlainObject(n.sources)) {
         const src = n.sources;
-        warnUnknown(src, ['monitor', 'certs', 'reminders'], 'apps.notifications.sources.');
+        warnUnknown(src, ['monitor', 'certs', 'reminders', 'schedule', 'shortcuts'], 'apps.notifications.sources.');
         if (isPlainObject(src.monitor)) {
           const m = src.monitor;
           warnUnknown(m, ['enabled', 'cpuPct', 'memPct', 'diskPct', 'consecutiveSamples', 'cooldownMinutes', 'recovery'], 'apps.notifications.sources.monitor.');
@@ -1128,6 +1157,14 @@ export function normalizeRawConfig(input: unknown): RawConfig {
         if (isPlainObject(src.reminders)) {
           warnUnknown(src.reminders, ['enabled'], 'apps.notifications.sources.reminders.');
           d.sources.reminders.enabled = asBool(src.reminders.enabled, d.sources.reminders.enabled, 'apps.notifications.sources.reminders.enabled');
+        }
+        if (isPlainObject(src.schedule)) {
+          warnUnknown(src.schedule, ['enabled'], 'apps.notifications.sources.schedule.');
+          d.sources.schedule.enabled = asBool(src.schedule.enabled, d.sources.schedule.enabled, 'apps.notifications.sources.schedule.enabled');
+        }
+        if (isPlainObject(src.shortcuts)) {
+          warnUnknown(src.shortcuts, ['enabled'], 'apps.notifications.sources.shortcuts.');
+          d.sources.shortcuts.enabled = asBool(src.shortcuts.enabled, d.sources.shortcuts.enabled, 'apps.notifications.sources.shortcuts.enabled');
         }
       }
     }
@@ -1345,11 +1382,16 @@ function buildCfg(raw: RawConfig): AppConfig {
     },
     notifications: {
       ...raw.apps.notifications,
-      gmail: { ...raw.apps.notifications.gmail },
+      gmail: {
+        ...raw.apps.notifications.gmail,
+        sources: { ...raw.apps.notifications.gmail.sources },
+      },
       sources: {
         monitor: { ...raw.apps.notifications.sources.monitor },
         certs: { ...raw.apps.notifications.sources.certs },
         reminders: { ...raw.apps.notifications.sources.reminders },
+        schedule: { ...raw.apps.notifications.sources.schedule },
+        shortcuts: { ...raw.apps.notifications.sources.shortcuts },
       },
     },
   };

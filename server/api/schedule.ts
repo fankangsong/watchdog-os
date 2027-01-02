@@ -21,6 +21,7 @@ import * as path from 'node:path';
 import { cfg } from '../config';
 import { readBody, send } from '../lib/http';
 import { validateCronExpression, nextRuns } from '../lib/scheduleCron';
+import { ensureScheduleHook, scheduleRenderOptions } from '../lib/scheduleNotify';
 import {
   MAX_CRONTAB_BYTES,
   MAX_TASKS,
@@ -32,6 +33,7 @@ import {
   deleteTask,
   importUnmanaged,
   parseCrontab,
+  renderTasksWithHooks,
   updateTask,
   validateScriptArgs,
   validateTaskCommand,
@@ -544,19 +546,24 @@ async function handleCreate(req: Req, res: Res): Promise<void> {
   const body = await readJsonBody(req);
   const revision = requireRevision(body);
   const fields = await parseTaskPayload(body);
+  await ensureScheduleHook();
   const state = await mutateCrontab(revision, (text) => {
     const parsed = parseCrontab(text);
     if (parsed.tasks.length >= MAX_TASKS) {
       throw new ScheduleApiError(400, 'too-many-tasks', `At most ${MAX_TASKS} managed tasks are allowed`);
     }
     const id = createTaskId(new Set(parsed.tasks.map((t) => t.id)));
-    return appendTask(text, {
-      id,
-      name: fields.name,
-      expression: fields.expression,
-      command: fields.command,
-      enabled: fields.enabled ?? true,
-    });
+    return appendTask(
+      text,
+      {
+        id,
+        name: fields.name,
+        expression: fields.expression,
+        command: fields.command,
+        enabled: fields.enabled ?? true,
+      },
+      scheduleRenderOptions()
+    );
   });
   return send(res, 200, state);
 }
@@ -567,16 +574,22 @@ async function handleUpdate(req: Req, res: Res, id: string): Promise<void> {
   const body = await readJsonBody(req);
   const revision = requireRevision(body);
   const fields = await parseTaskPayload(body);
+  await ensureScheduleHook();
   const state = await mutateCrontab(revision, (text) => {
     const parsed = parseCrontab(text);
     const existing = parsed.tasks.find((t) => t.id === id);
     if (!existing) throw new ScheduleApiError(404, 'not-found', 'Task not found');
-    const r = updateTask(text, id, {
-      name: fields.name,
-      expression: fields.expression,
-      command: fields.command,
-      enabled: fields.enabled ?? existing.enabled,
-    });
+    const r = updateTask(
+      text,
+      id,
+      {
+        name: fields.name,
+        expression: fields.expression,
+        command: fields.command,
+        enabled: fields.enabled ?? existing.enabled,
+      },
+      scheduleRenderOptions()
+    );
     if (!r.ok) throw new ScheduleApiError(404, 'not-found', 'Task not found');
     return r.text;
   });
@@ -588,8 +601,9 @@ async function handleDelete(req: Req, res: Res, id: string): Promise<void> {
   ensureLinux();
   const body = await readJsonBody(req);
   const revision = requireRevision(body);
+  await ensureScheduleHook();
   const state = await mutateCrontab(revision, (text) => {
-    const r = deleteTask(text, id);
+    const r = deleteTask(text, id, scheduleRenderOptions());
     if (!r.ok) throw new ScheduleApiError(404, 'not-found', 'Task not found');
     return r.text;
   });
@@ -605,12 +619,31 @@ async function handleImport(req: Req, res: Res): Promise<void> {
     throw new ScheduleApiError(400, 'invalid-import', 'Entries must be an array', { field: 'entries' });
   }
   const entries = body.entries as ImportRequestEntry[];
+  await ensureScheduleHook();
   const state = await mutateCrontab(revision, (text) => {
-    const r = importUnmanaged(text, entries);
+    const r = importUnmanaged(text, entries, scheduleRenderOptions());
     if (!r.ok) throw new ScheduleApiError(400, r.code, r.detail, { field: 'entries' });
     return r.text;
   });
   return send(res, 200, state);
+}
+
+/** 启动迁移：把旧版本没有执行 hook 的托管任务重渲染为带 hook 的包装形式（非 Linux/禁用时跳过） */
+export async function migrateScheduleTaskHooks(): Promise<void> {
+  if (!scheduleEnabled() || process.platform !== 'linux') return;
+  await enqueueWrite(async () => {
+    const bin = crontabBin();
+    const read = await readCrontab(bin);
+    if (!read.ok) return;
+    const parsed = parseCrontab(read.text);
+    if (parsed.tasks.length === 0) return;
+    const nextText = renderTasksWithHooks(read.text, scheduleRenderOptions());
+    if (nextText === read.text) return;
+    if (Buffer.byteLength(nextText, 'utf8') > MAX_CRONTAB_BYTES) return;
+    await ensureScheduleHook();
+    const wrote = await writeCrontab(bin, nextText);
+    if (!wrote.ok) console.warn('[schedule] 迁移任务执行钩子失败:', wrote.detail);
+  });
 }
 
 export async function scheduleRoute(req: Req, res: Res, p: string, _url: URL): Promise<void> {

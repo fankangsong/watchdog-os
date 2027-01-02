@@ -61,6 +61,13 @@ export interface TaskFields {
   enabled: boolean;
 }
 
+export interface CrontabRenderOptions {
+  /** 托管任务执行 hook 脚本绝对路径（POSIX） */
+  hookPath: string;
+  /** 执行结果 spool 目录绝对路径（POSIX） */
+  spoolDir: string;
+}
+
 interface TaskItem {
   kind: 'task';
   startLine: number;
@@ -176,7 +183,10 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v);
 }
 
-function parseTaskBlockLine(raw: string): { expression: string; command: string; enabled: boolean } | null {
+function parseTaskBlockLine(
+  raw: string,
+  maxCommandLength = MAX_COMMAND_LENGTH
+): { expression: string; command: string; enabled: boolean } | null {
   let line = raw.trim();
   if (!line) return null;
   let enabled = true;
@@ -186,13 +196,16 @@ function parseTaskBlockLine(raw: string): { expression: string; command: string;
     if (line.startsWith(' ')) line = line.slice(1);
     line = line.trim();
   }
-  const parsed = parseCronLine(line);
+  const parsed = parseCronLine(line, maxCommandLength);
   if (!parsed) return null;
   return { ...parsed, enabled };
 }
 
 /** 解析单条用户 crontab 行（不含注释/环境变量行）；非法返回 null */
-export function parseCronLine(rawLine: string): { expression: string; command: string } | null {
+export function parseCronLine(
+  rawLine: string,
+  maxCommandLength = MAX_COMMAND_LENGTH
+): { expression: string; command: string } | null {
   const line = String(rawLine || '').trim();
   if (!line) return null;
   let expression = '';
@@ -209,12 +222,16 @@ export function parseCronLine(rawLine: string): { expression: string; command: s
     command = m[6].trim();
   }
   if (!command) return null;
-  if (command.length > MAX_COMMAND_LENGTH || /[\x00-\x1f\x7f]/.test(command)) return null;
+  if (command.length > maxCommandLength || /[\x00-\x1f\x7f]/.test(command)) return null;
   if (!validateCronExpression(expression).valid) return null;
   return { expression, command };
 }
 
-function parseStartLine(line: string): { id: string; name: string } | { error: string } {
+function parseStartLine(
+  line: string
+):
+  | { id: string; name: string; command?: string }
+  | { error: string } {
   const raw = line.slice(START_PREFIX.length).trim();
   let obj: unknown;
   try {
@@ -227,7 +244,13 @@ function parseStartLine(line: string): { id: string; name: string } | { error: s
   if (typeof obj.id !== 'string' || !TASK_ID_RE.test(obj.id)) return { error: 'task id is invalid' };
   const name = validateTaskName(obj.name);
   if (!name.ok) return { error: name.error };
-  return { id: obj.id, name: name.value };
+  let command: string | undefined;
+  if (obj.command !== undefined) {
+    const cmd = validateTaskCommand(obj.command);
+    if (!cmd.ok) return { error: 'task metadata requires a valid command' };
+    command = cmd.value;
+  }
+  return { id: obj.id, name: name.value, ...(command !== undefined ? { command } : {}) };
 }
 
 function parseEndId(line: string): string {
@@ -252,20 +275,28 @@ function isUnmanagedCandidate(rawLine: string): boolean {
   return parseCronLine(trimmed) !== null;
 }
 
-function taskBlockLines(task: Omit<ScheduleTask, 'line'>): string[] {
-  const meta = JSON.stringify({ v: 1, id: task.id, name: task.name });
-  const taskLine = `${task.expression} ${task.command}`;
+function taskBlockLines(task: Omit<ScheduleTask, 'line'>, opts?: CrontabRenderOptions): string[] {
+  const meta: Record<string, unknown> = { v: 1, id: task.id, name: task.name };
+  let taskLine = `${task.expression} ${task.command}`;
+  if (opts) {
+    meta.command = task.command;
+    const wrapped =
+      `${posixQuote(opts.hookPath)} ${posixQuote(opts.spoolDir)} ` +
+      `${posixQuote(task.id)} ${posixQuote(task.name)} ${posixQuote(task.command)}`;
+    // cron 把命令字段中的 % 当作换行/标准输入分隔符，必须写成 \%
+    taskLine = `${task.expression} ${wrapped.replace(/%/g, '\\%')}`;
+  }
   return [
-    START_PREFIX + meta,
+    START_PREFIX + JSON.stringify(meta),
     task.enabled ? taskLine : `# ${taskLine}`,
     END_PREFIX + task.id,
   ];
 }
 
-function renderDoc(items: DocItem[]): string {
+function renderDoc(items: DocItem[], opts?: CrontabRenderOptions): string {
   const lines: string[] = [];
   for (const item of items) {
-    if (item.kind === 'task') lines.push(...taskBlockLines(item.task));
+    if (item.kind === 'task') lines.push(...taskBlockLines(item.task, opts));
     else lines.push(...item.lines);
   }
   return lines.length ? `${lines.join('\n')}\n` : '';
@@ -339,7 +370,7 @@ function parseDocument(text: string): ParsedDoc {
       pushBroken('invalid-block', 'Managed task block must contain exactly one task line');
       continue;
     }
-    const content = parseTaskBlockLine(lines[i + 1]);
+    const content = parseTaskBlockLine(lines[i + 1], meta.command ? 8192 : MAX_COMMAND_LENGTH);
     if (!content) {
       pushBroken('invalid-content', 'Managed task line is not a valid cron entry');
       continue;
@@ -356,7 +387,7 @@ function parseDocument(text: string): ParsedDoc {
         id: meta.id,
         name: meta.name,
         expression: content.expression,
-        command: content.command,
+        command: meta.command ?? content.command,
         enabled: content.enabled,
       },
     });
@@ -395,7 +426,11 @@ export function parseCrontab(text: string): ParsedCrontab {
 }
 
 /** 追加新任务托管块（末尾）。调用方需先完成字段校验与上限检查 */
-export function appendTask(text: string, task: Omit<ScheduleTask, 'line'>): string {
+export function appendTask(
+  text: string,
+  task: Omit<ScheduleTask, 'line'>,
+  opts?: CrontabRenderOptions
+): string {
   const doc = parseDocument(text);
   doc.items.push({
     kind: 'task',
@@ -408,14 +443,15 @@ export function appendTask(text: string, task: Omit<ScheduleTask, 'line'>): stri
       enabled: task.enabled,
     },
   });
-  return renderDoc(doc.items);
+  return renderDoc(doc.items, opts);
 }
 
 /** 原位更新托管任务；找不到（含破损块/重复 id 的后续块）返回 not-found */
 export function updateTask(
   text: string,
   id: string,
-  fields: TaskFields
+  fields: TaskFields,
+  opts?: CrontabRenderOptions
 ): { ok: true; text: string } | { ok: false; code: 'not-found' } {
   const doc = parseDocument(text);
   const item = doc.items.find((it): it is TaskItem => it.kind === 'task' && it.task.id === id);
@@ -427,19 +463,20 @@ export function updateTask(
     command: fields.command,
     enabled: fields.enabled,
   };
-  return { ok: true, text: renderDoc(doc.items) };
+  return { ok: true, text: renderDoc(doc.items, opts) };
 }
 
 /** 删除托管任务块；找不到返回 not-found */
 export function deleteTask(
   text: string,
-  id: string
+  id: string,
+  opts?: CrontabRenderOptions
 ): { ok: true; text: string } | { ok: false; code: 'not-found' } {
   const doc = parseDocument(text);
   const idx = doc.items.findIndex((it) => it.kind === 'task' && it.task.id === id);
   if (idx === -1) return { ok: false, code: 'not-found' };
   doc.items.splice(idx, 1);
-  return { ok: true, text: renderDoc(doc.items) };
+  return { ok: true, text: renderDoc(doc.items, opts) };
 }
 
 export interface ImportRequestEntry {
@@ -452,7 +489,11 @@ export type ImportResult =
   | { ok: false; code: 'invalid-import'; detail: string };
 
 /** 将选中的未托管 cron 行原地替换为托管块；任何一项非法则整体失败 */
-export function importUnmanaged(text: string, entries: ImportRequestEntry[]): ImportResult {
+export function importUnmanaged(
+  text: string,
+  entries: ImportRequestEntry[],
+  opts?: CrontabRenderOptions
+): ImportResult {
   if (!Array.isArray(entries) || entries.length === 0) {
     return { ok: false, code: 'invalid-import', detail: 'Select at least one entry to import' };
   }
@@ -505,5 +546,12 @@ export function importUnmanaged(text: string, entries: ImportRequestEntry[]): Im
       },
     };
   }
-  return { ok: true, text: renderDoc(doc.items) };
+  return { ok: true, text: renderDoc(doc.items, opts) };
+}
+
+/** 把 crontab 中所有有效托管任务重渲染为带执行 hook 的包装形式（用于从旧版本迁移；无托管任务时原样返回） */
+export function renderTasksWithHooks(text: string, opts: CrontabRenderOptions): string {
+  const doc = parseDocument(text);
+  if (doc.tasks.length === 0) return text;
+  return renderDoc(doc.items, opts);
 }

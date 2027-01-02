@@ -14,7 +14,7 @@
 // 打印前弹出 PrintDialog 选择打印机、纸张大小、彩色黑白与页码范围，再提交 CUPS。
 // 文件选择类命令走 Edit 菜单（Cut/Copy/Paste/Select All/Delete…）
 // 与快捷键（⌘C/⌘X/⌘V/⌘A/⌘⌫），与右键菜单三路等价。
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   DragEvent as ReactDragEvent,
   MouseEvent as ReactMouseEvent,
@@ -26,7 +26,6 @@ import {
   ClassicyForm,
   ClassicyFormButtonRow,
   ClassicyInput,
-  ClassicyOutput,
   ClassicyWindow,
   dispatch,
   useClassicyContextualMenu,
@@ -754,6 +753,8 @@ export function FinderBrowser({
       if (e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      // Get Info 窗口激活时放行原生文本复制/全选等快捷键，不操作后台文件列表
+      if (document.querySelector('.classicyWindow.active .wd-fm-info')) return;
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       if (mod && k === 'c') {
@@ -918,28 +919,39 @@ export function FinderBrowser({
 
   // ---- 右键菜单构建（图标视图事件时调用；表格视图经 ContextualMenuTarget 复用） ----
 
-  /** 选中条目菜单：list 即菜单作用对象（单选为该条目，多选为整组选中） */
+  /** 选中条目菜单：list 即菜单作用对象（单选为该条目，多选为整组选中）
+   *  按功能分组并以分隔线间隔：打开 / 导出打印 / 归档 / 收藏与信息 / 编辑（剪切复制重命名删除） */
   const buildItemMenu = useCallback(
     (list: FsEntry[]): ClassicyMenuItem[] => {
       const first = list[0];
-      const items: ClassicyMenuItem[] = [];
+      const groups: ClassicyMenuItem[][] = [];
+
+      // 1. 打开
+      const openGroup: ClassicyMenuItem[] = [];
       if (list.length === 1) {
-        items.push({ id: 'fm-cm-open', title: 'Open', onClickFunc: () => openEntry(first) });
+        openGroup.push({ id: 'fm-cm-open', title: 'Open', onClickFunc: () => openEntry(first) });
         if (first.type === 'file' && first.previewable !== 'none') {
-          items.push({ id: 'fm-cm-edit', title: 'Open with Editor', onClickFunc: () => openInEditor(first.path) });
+          openGroup.push({ id: 'fm-cm-edit', title: 'Open with Editor', onClickFunc: () => openInEditor(first.path) });
         }
       }
+      groups.push(openGroup);
+
+      // 2. 导出 / 打印
+      const transferGroup: ClassicyMenuItem[] = [];
       if (list.some((f) => f.type === 'file')) {
-        items.push({ id: 'fm-cm-download', title: 'Download', onClickFunc: () => downloadEntries(list) });
+        transferGroup.push({ id: 'fm-cm-download', title: 'Download', onClickFunc: () => downloadEntries(list) });
       }
       if (list.length === 1 && first.type === 'file') {
-        items.push({ id: 'fm-cm-print', title: 'Print…', onClickFunc: () => setPrintEntry(first) });
+        transferGroup.push({ id: 'fm-cm-print', title: 'Print…', onClickFunc: () => setPrintEntry(first) });
       }
-      // 归档：单个归档文件 → Extract…；任意选中项 → Compress…（缺工具时置灰并给安装提示）
+      groups.push(transferGroup);
+
+      // 3. 归档：单个归档文件 → Extract…；任意选中项 → Compress…（缺工具时置灰并给安装提示）
+      const archiveGroup: ClassicyMenuItem[] = [];
       if (list.length === 1 && first.type === 'file') {
         const ex = extractCapFor(first.name);
         if (ex) {
-          items.push({
+          archiveGroup.push({
             id: 'fm-cm-extract',
             title: 'Extract…',
             disabled: !ex.ok,
@@ -950,43 +962,53 @@ export function FinderBrowser({
       }
       // 卷根（盘符 / 根斜杠）不可压缩：整组都是根时置灰，混选仍可压缩非根条目
       const rootsOnly = list.length > 0 && list.every((e) => e.type === 'dir' && isVolumeRoot(e.path));
-      items.push({
+      archiveGroup.push({
         id: 'fm-cm-compress',
         title: `Compress${list.length > 1 ? ` ${list.length} Items` : ''}…`,
         disabled: !!compressBlockedHint || rootsOnly,
         balloon: compressBlockedHint ? { content: compressBlockedHint } : undefined,
         onClickFunc: () => setArchiveTask({ mode: 'compress', entries: list }),
       });
-      items.push(
-        { id: 'spacer' },
-        // 剪切/复制绑定到菜单作用对象 list（而非渲染时的选中态），保证与点击目标一致
-        { id: 'fm-cm-cut', title: 'Cut', onClickFunc: () => setClipboardFor(list, 'cut') },
-        { id: 'fm-cm-copy', title: 'Copy', onClickFunc: () => setClipboardFor(list, 'copy') }
-      );
-      // 收藏夹：作用于选中的目录（多选时全部已收藏才显示移出）
+      groups.push(archiveGroup);
+
+      // 4. 收藏与信息：收藏夹作用于选中的目录（多选时全部已收藏才显示移出）
+      const organizeGroup: ClassicyMenuItem[] = [];
       const favDirs = list.filter((e) => e.type === 'dir');
       if (favDirs.length > 0) {
         const allFav = favDirs.every((d) => isFavorite(d.path));
-        items.push({
+        organizeGroup.push({
           id: 'fm-cm-fav',
           title: allFav ? 'Remove from Favorites' : 'Add to Favorites',
           onClickFunc: () => void toggleFavoritesFor(favDirs),
         });
       }
       if (list.length === 1) {
-        items.push(
-          { id: 'fm-cm-info', title: 'Get Info…', onClickFunc: () => setInfoEntry(first) },
-          { id: 'fm-cm-rename', title: 'Rename…', onClickFunc: () => openRenameDialog(first) }
-        );
+        organizeGroup.push({ id: 'fm-cm-info', title: 'Get Info…', onClickFunc: () => setInfoEntry(first) });
       }
-      items.push(
-        { id: 'spacer' },
-        {
-          id: 'fm-cm-delete',
-          title: `Delete${list.length > 1 ? ` ${list.length} Items` : ''}…`,
-          onClickFunc: () => requestDelete(list),
-        }
-      );
+      groups.push(organizeGroup);
+
+      // 5. 编辑：剪切/复制绑定到菜单作用对象 list（而非渲染时的选中态），保证与点击目标一致；
+      //    删除为破坏性操作，置于本组末位
+      const editGroup: ClassicyMenuItem[] = [
+        { id: 'fm-cm-cut', title: 'Cut', onClickFunc: () => setClipboardFor(list, 'cut') },
+        { id: 'fm-cm-copy', title: 'Copy', onClickFunc: () => setClipboardFor(list, 'copy') },
+      ];
+      if (list.length === 1) {
+        editGroup.push({ id: 'fm-cm-rename', title: 'Rename…', onClickFunc: () => openRenameDialog(first) });
+      }
+      editGroup.push({
+        id: 'fm-cm-delete',
+        title: `Delete${list.length > 1 ? ` ${list.length} Items` : ''}…`,
+        onClickFunc: () => requestDelete(list),
+      });
+      groups.push(editGroup);
+
+      const items: ClassicyMenuItem[] = [];
+      for (const group of groups) {
+        if (group.length === 0) continue;
+        if (items.length > 0) items.push({ id: 'spacer' });
+        items.push(...group);
+      }
       return items;
     },
     [openEntry, downloadEntries, requestDelete, openRenameDialog, setClipboardFor, toggleFavoritesFor, extractCapFor, compressBlockedHint]
@@ -1469,6 +1491,35 @@ export function FinderBrowser({
       { id: 'help', title: 'Help', items: help },
     ];
   }, [appMenu, aboutMenuItem]);
+
+  // Get Info 窗口激活时接管文本编辑快捷键：在捕获阶段拦住 Classicy 菜单快捷键派发与
+  // Files 文件快捷键兜底，Ctrl/Cmd+C 走浏览器原生复制当前选区，Ctrl/Cmd+A 选中信息区全部文本。
+  useEffect(() => {
+    if (!infoEntry) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const infoEl = document.querySelector<HTMLElement>('.classicyWindow.active .wd-fm-info');
+      if (!infoEl) return;
+      const key = e.key.toLowerCase();
+      if (key !== 'c' && key !== 'x' && key !== 'v' && key !== 'a') return;
+      if (key === 'a') {
+        const sel = window.getSelection();
+        if (!sel) return;
+        const range = document.createRange();
+        range.selectNodeContents(infoEl);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        e.preventDefault();
+      } else if (key === 'x' || key === 'v') {
+        // 信息区只读：拦截剪切/粘贴，避免落到后台文件列表
+        e.preventDefault();
+      }
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [infoEntry]);
 
   // 点菜单外或 Escape 收起窗口内下拉
   useEffect(() => {
@@ -2042,58 +2093,59 @@ export function FinderBrowser({
           minimumSize={mobile ? [0, 0] : [380, 200]}
           onCloseFunc={() => setInfoEntry(null)}
         >
-          <div className="wd-fm-info">
-            {/* 头部：居中图标 + 名称（对齐参考图 About This Computer 结构） */}
+          {/* wd-selectable：classicy 桌面容器全局 user-select:none，信息区允许选中与复制全部文本 */}
+          <div className="wd-fm-info wd-selectable">
             <div className="wd-fm-info-head">
               <span className="wd-fm-info-icon">
                 <DemoIcon entry={infoEntry} size={32} />
               </span>
               <span className="wd-fm-info-name">{infoEntry.name}</span>
             </div>
-            <ClassicyOutput
-              id={`fm-info-kind-${winId}`}
-              className="wd-fm-info-row"
-              label="Kind"
-              labelPosition="left"
-              value={infoEntry.type === 'dir' ? 'Folder' : 'File'}
-            />
-            <ClassicyOutput
-              id={`fm-info-size-${winId}`}
-              className="wd-fm-info-row"
-              label="Size"
-              labelPosition="left"
-              value={fmtEntrySize(infoEntry)}
-            />
-            <ClassicyOutput
-              id={`fm-info-modified-${winId}`}
-              className="wd-fm-info-row"
-              label="Modified"
-              labelPosition="left"
-              value={infoEntry.mtime ? fmtDate(infoEntry.mtime) : '—'}
-            />
-            <ClassicyOutput
-              id={`fm-info-permissions-${winId}`}
-              className="wd-fm-info-row"
-              label="Permissions"
-              labelPosition="left"
-              value={infoEntry.mode || '—'}
-            />
-            <ClassicyOutput
-              id={`fm-info-path-${winId}`}
-              className={`wd-fm-info-row wd-fm-info-path${infoCopied ? ' wd-fm-info-copied' : ''}`}
-              label={infoCopied ? 'Copied ✓' : 'Path'}
-              labelPosition="left"
-            >
-              {/* 点击复制路径：label 短暂切换为 Copied ✓ 作反馈；按钮自带 Enter/Space 键盘等价 */}
-              <ClassicyButton
-                buttonSize="small"
-                className="wd-fm-info-path-btn"
-                title={infoCopied ? 'Copied to clipboard' : 'Click to copy path'}
-                onClickFunc={copyInfoPath}
-              >
-                {infoEntry.path}
-              </ClassicyButton>
-            </ClassicyOutput>
+            <dl className="wd-fm-info-grid">
+              <Fragment key="kind">
+                <dt className="wd-fm-info-key">Kind</dt>
+                <dd className="wd-fm-info-value" id={`fm-info-kind-${winId}`}>
+                  {infoEntry.type === 'dir' ? 'Folder' : 'File'}
+                </dd>
+              </Fragment>
+              <Fragment key="size">
+                <dt className="wd-fm-info-key">Size</dt>
+                <dd className="wd-fm-info-value" id={`fm-info-size-${winId}`}>
+                  {fmtEntrySize(infoEntry)}
+                </dd>
+              </Fragment>
+              <Fragment key="modified">
+                <dt className="wd-fm-info-key">Modified</dt>
+                <dd className="wd-fm-info-value" id={`fm-info-modified-${winId}`}>
+                  {infoEntry.mtime ? fmtDate(infoEntry.mtime) : '—'}
+                </dd>
+              </Fragment>
+              <Fragment key="permissions">
+                <dt className="wd-fm-info-key">Permissions</dt>
+                <dd className="wd-fm-info-value" id={`fm-info-permissions-${winId}`}>
+                  {infoEntry.mode || '—'}
+                </dd>
+              </Fragment>
+              <Fragment key="path">
+                <dt className={`wd-fm-info-key${infoCopied ? ' wd-fm-info-copied' : ''}`}>
+                  {infoCopied ? 'Copied ✓' : 'Path'}
+                </dt>
+                <dd
+                  className={`wd-fm-info-value wd-fm-info-path${infoCopied ? ' wd-fm-info-copied' : ''}`}
+                  id={`fm-info-path-${winId}`}
+                >
+                  {/* 点击复制路径：label 短暂切换为 Copied ✓ 作反馈；按钮自带 Enter/Space 键盘等价 */}
+                  <ClassicyButton
+                    buttonSize="small"
+                    className="wd-fm-info-path-btn"
+                    title={infoCopied ? 'Copied to clipboard' : 'Click to copy path'}
+                    onClickFunc={copyInfoPath}
+                  >
+                    {infoEntry.path}
+                  </ClassicyButton>
+                </dd>
+              </Fragment>
+            </dl>
           </div>
         </ClassicyWindow>
       )}

@@ -1,0 +1,55 @@
+/* 自研 Hover Tip（web/ui/Tooltip.tsx）：portal 挂到 body，固定定位；
+   白纸底混少量提示黄 + 1px 黑边，不是视图内布局元素，也不依赖 CSS :hover。 */
+
+.pt-tip {
+  position: fixed;
+  z-index: 100000;
+  max-width: 240px;
+  padding: 2px 6px;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--color-alert) 20%, var(--color-window-document));
+  color: var(--color-black);
+  border: 1px solid var(--color-black);
+  border-radius: 2px;
+  box-shadow: 1px 1px 0 color-mix(in srgb, var(--color-black) 28%, transparent);
+  font-family: var(--ui-font);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  animation: pt-tip-in 90ms ease-out both;
+}
+
+.pt-tip.pt-tip-below {
+  animation-name: pt-tip-in-below;
+}
+
+@keyframes pt-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pt-tip-in-below {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-tip {
+    animation: none;
+  }
+}

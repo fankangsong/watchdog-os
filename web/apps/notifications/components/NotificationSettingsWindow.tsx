@@ -2,32 +2,30 @@
  * 通知设置独立窗口（应用菜单 Settings… / 主窗口工具栏 Settings… / 铃铛下拉 Settings… 打开，条件渲染挂载）：
  * - 遵守 docs/design-guide.md §9 控制面板范式：独立 ClassicyWindow、不可缩放/折叠/调整大小、
  *   initialSize={[680, 0]} 高度随当前页签贴合、scrollable="whenCapped"、传入 appMenu；
- * - 内部用 ClassicyTabs（medium 档）分 General / Do Not Disturb / Monitoring / Notification Center / Gmail 五页，
- *   前三页排「左标签列 + 控件列」（.pt-ntf-set-page）；Notification Center 页用三列 Grid
- *   （标题和描述｜配置项目｜开关），集中呈现来源与投递开关并共享同一 draft；Gmail 页配置个人 Gmail
- *   应用专用密码邮件通知（凭据仅存 config.yaml、API 脱敏，提供测试邮件按钮）；
- * - 草稿 state 放在 ClassicyTabs 外层父组件，切页签或程序化重挂载均不丢草稿；
- *   本地校验或 AppConfigError.field 出错时，当前页已展示该字段则就地提示，否则跳转到含错误的页签。
+ * - 内部用 ClassicyTabs（medium 档）分 General / Do Not Disturb / Notification Center / Gmail 四页：
+ *   General 页管全局通知开关、提示音、桌面 Toast 与历史保留；Do Not Disturb 页管免打扰开关与时段；
+ *   Notification Center 页用三列 Grid（标题和描述｜来源配置｜开关）集中列各应用通知来源（System Monitor /
+ *   Certificates / Scheduled Reminders / Schedule Task / Shortcuts）的开关与来源参数，其中 Certificates 行含
+ *   `apps.certs` 的到期提醒天数（Warn Days / Critical Days）与检查间隔；Gmail 页配置个人 Gmail 应用专用密码
+ *   邮件渠道（凭据仅存 config.yaml、API 脱敏，提供测试邮件按钮）；
+ * - 所有页签共享同一 draft，切页签不丢草稿；本地校验或 AppConfigError.field 出错时，当前页已展示该字段则
+ *   就地提示，否则跳转到含错误的页签。
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ClassicyButton,
+  ClassicyButtonBar,
   ClassicyForm,
   ClassicyInput,
   ClassicyPopUpMenu,
   ClassicyTabs,
-  ClassicyToggleButton,
   ClassicyWindow,
   dispatch,
   type ClassicyMenuItem,
 } from '@classicy/classicy';
-import { AppConfigError, fetchAppConfig, type NotificationsAppConfig } from '../../../api';
+import { AppConfigError, fetchAppConfig, saveAppConfig, type CertsAppConfig, type NotificationsAppConfig } from '../../../api';
 import { NotificationApiError, sendTestGmailApi } from '../api';
-import {
-  requestOpenNotificationCenter,
-  saveNotificationSettings,
-  useNotificationCenter,
-} from '../../../common/notificationCenter';
+import { saveNotificationSettings } from '../../../common/notificationCenter';
 import { parseIntInRange } from '../../../ui/SettingsCommon';
 import { useLayoutMode } from '../../../utils/responsive';
 import { APP_ID, ICON, SETTINGS_WIN_ID } from '../lib';
@@ -58,13 +56,23 @@ interface NotificationDraft {
   monitorCooldownMinutes: string;
   monitorRecovery: boolean;
   certsEnabled: boolean;
+  warnDays: string;
+  criticalDays: string;
+  intervalMs: string;
   certsCooldownMinutes: string;
   certsRecovery: boolean;
   remindersEnabled: boolean;
+  scheduleEnabled: boolean;
+  shortcutsEnabled: boolean;
   gmailEnabled: boolean;
   gmailAddress: string;
   gmailTo: string;
   gmailMinLevel: GmailMinLevel;
+  gmailMonitor: boolean;
+  gmailCerts: boolean;
+  gmailReminders: boolean;
+  gmailSchedule: boolean;
+  gmailShortcuts: boolean;
 }
 
 type GmailMinLevel = NotificationsAppConfig['gmail']['minLevel'];
@@ -77,6 +85,10 @@ const GMAIL_LEVEL_OPTIONS: Array<{ value: GmailMinLevel; label: string }> = [
 ];
 
 const GMAIL_LEVEL_VALUES = new Set<string>(['info', 'success', 'warning', 'critical']);
+const NC_SWITCH_OPTIONS = [
+  { value: 'off', label: 'Off' },
+  { value: 'on', label: 'On' },
+] as const;
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 const GMAIL_APP_PASSWORD_RE = /^[A-Za-z0-9]{16}$/;
 
@@ -90,12 +102,15 @@ const DEFAULTS = {
   diskPct: 90,
   consecutiveSamples: 3,
   monitorCooldownMinutes: 30,
+  warnDays: 30,
+  criticalDays: 14,
+  intervalMs: 60000,
   certsCooldownMinutes: 360,
 } as const;
 
 const CLOCK_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-function toDraft(c: NotificationsAppConfig): NotificationDraft {
+function toDraft(c: NotificationsAppConfig, certs: CertsAppConfig): NotificationDraft {
   return {
     enabled: c.enabled,
     sound: c.sound,
@@ -115,13 +130,23 @@ function toDraft(c: NotificationsAppConfig): NotificationDraft {
     monitorCooldownMinutes: String(c.sources.monitor.cooldownMinutes),
     monitorRecovery: c.sources.monitor.recovery,
     certsEnabled: c.sources.certs.enabled,
+    warnDays: String(certs.warnDays),
+    criticalDays: String(certs.criticalDays),
+    intervalMs: String(certs.intervalMs),
     certsCooldownMinutes: String(c.sources.certs.cooldownMinutes),
     certsRecovery: c.sources.certs.recovery,
     remindersEnabled: c.sources.reminders.enabled,
+    scheduleEnabled: c.sources.schedule?.enabled ?? true,
+    shortcutsEnabled: c.sources.shortcuts?.enabled ?? true,
     gmailEnabled: c.gmail?.enabled ?? false,
     gmailAddress: c.gmail?.address ?? '',
     gmailTo: c.gmail?.to ?? '',
     gmailMinLevel: c.gmail?.minLevel ?? 'warning',
+    gmailMonitor: c.gmail?.sources?.monitor ?? true,
+    gmailCerts: c.gmail?.sources?.certs ?? true,
+    gmailReminders: c.gmail?.sources?.reminders ?? true,
+    gmailSchedule: c.gmail?.sources?.schedule ?? true,
+    gmailShortcuts: c.gmail?.sources?.shortcuts ?? true,
   };
 }
 
@@ -137,9 +162,8 @@ function errorText(e: unknown): string {
 export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSettingsWindowProps) {
   const layout = useLayoutMode();
   const mobile = layout === 'mobile';
-  const cachedConfig = useNotificationCenter().config;
 
-  const [draft, setDraft] = useState<NotificationDraft | null>(() => (cachedConfig ? toDraft(cachedConfig) : null));
+  const [draft, setDraft] = useState<NotificationDraft | null>(null);
   const [loadError, setLoadError] = useState('');
   const [reloadNonce, setReloadNonce] = useState(0);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -161,10 +185,10 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
 
   useEffect(() => {
     let alive = true;
-    fetchAppConfig('notifications')
-      .then((res) => {
+    Promise.all([fetchAppConfig('notifications'), fetchAppConfig('certs')])
+      .then(([res, certRes]) => {
         if (!alive) return;
-        if (!dirtyRef.current) setDraft(toDraft(res.config));
+        if (!dirtyRef.current) setDraft(toDraft(res.config, certRes.config));
         setGmailHasStoredPassword(res.secrets?.['gmail.appPassword'] === true);
         setLoadError('');
       })
@@ -244,7 +268,7 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
   };
 
   const renderConfigError = (keys: string[]) => {
-    if (activeTab !== 3) return null;
+    if (activeTab !== 2) return null;
     for (const k of keys) {
       if (fieldErrors[k]) {
         return (
@@ -275,27 +299,6 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
         placeholder={opts.placeholder}
         disabled={opts.disabled}
         onChangeFunc={(e) => opts.onChange(e.target.value)}
-      />
-    </div>
-  );
-
-  const renderTimeField = (
-    id: string,
-    label: string,
-    value: string,
-    onChange: (next: string) => void
-  ) => (
-    <div className="pt-ntf-nc-mini-field" key={id}>
-      <label className="pt-ntf-nc-mini-label" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        id={id}
-        type="time"
-        className="pt-ntf-native-input"
-        value={value}
-        disabled={busy}
-        onChange={(e) => onChange(e.target.value)}
       />
     </div>
   );
@@ -332,18 +335,24 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
         <div className="pt-ntf-nc-desc">{opts.desc}</div>
       </div>
       <div className="pt-ntf-nc-config">{opts.config}</div>
-      <div className="pt-ntf-nc-switch">
-        <ClassicyToggleButton
-          id={opts.switchId}
-          margin="sm"
-          padding="sm"
-          pressed={opts.checked}
+      <div className="pt-ntf-nc-switch" id={opts.switchId}>
+        <ClassicyButtonBar
+          className="pt-ntf-nc-switch-bar"
+          label={opts.switchLabel}
+          options={NC_SWITCH_OPTIONS}
+          value={opts.checked ? 'on' : 'off'}
           disabled={busy}
-          aria-label={`${opts.switchLabel}: ${opts.checked ? 'On' : 'Off'}`}
-          onChangeFunc={opts.onToggle}
-        >
-          {opts.checked ? 'On' : 'Off'}
-        </ClassicyToggleButton>
+          bevelWidth="small"
+          onChangeFunc={(value) => {
+            const next = value === 'on';
+            if (next !== opts.checked) opts.onToggle(next);
+          }}
+        />
+        <span
+          className="pt-ntf-nc-lamp"
+          data-state={opts.checked ? 'on' : 'off'}
+          aria-hidden="true"
+        />
       </div>
     </div>
   );
@@ -406,6 +415,16 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
     );
     if (certsCooldownMinutes === null) errors['sources.certs.cooldownMinutes'] = 'Enter a whole number from 1 to 1440.';
 
+    const warnDays = parseNumber(draft.warnDays, 1, 365, DEFAULTS.warnDays);
+    if (warnDays === null) errors.warnDays = 'Enter a whole number from 1 to 365.';
+    const criticalDays = parseNumber(draft.criticalDays, 1, 365, DEFAULTS.criticalDays);
+    if (criticalDays === null) errors.criticalDays = 'Enter a whole number from 1 to 365.';
+    if (warnDays != null && criticalDays != null && criticalDays > warnDays) {
+      errors.criticalDays = 'Must not exceed Warn Days.';
+    }
+    const checkIntervalMs = parseNumber(draft.intervalMs, 30000, 3600000, DEFAULTS.intervalMs);
+    if (checkIntervalMs === null) errors.intervalMs = 'Enter a whole number from 30000 to 3600000.';
+
     const gmailAddress = draft.gmailAddress.trim();
     const gmailTo = draft.gmailTo.trim();
     const gmailPasswordTrim = gmailPassword.replace(/\s+/g, '');
@@ -433,8 +452,13 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
     setFieldErrors(errors);
     setSaveError('');
     const errorKeys = Object.keys(errors);
-    if (errorKeys.length > 0) {
-      jumpToFieldTab(errorKeys[0]);
+    if (
+      errorKeys.length > 0 ||
+      warnDays === null ||
+      criticalDays === null ||
+      checkIntervalMs === null
+    ) {
+      if (errorKeys.length > 0) jumpToFieldTab(errorKeys[0]);
       return;
     }
 
@@ -443,6 +467,13 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
       address: gmailAddress,
       to: gmailTo,
       minLevel: draft.gmailMinLevel,
+      sources: {
+        monitor: draft.gmailMonitor,
+        certs: draft.gmailCerts,
+        reminders: draft.gmailReminders,
+        schedule: draft.gmailSchedule,
+        shortcuts: draft.gmailShortcuts,
+      },
     };
     if (gmailPasswordTrim) gmailPayload.appPassword = gmailPasswordTrim;
     else if (gmailClearPassword) gmailPayload.appPassword = '';
@@ -476,17 +507,25 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
         reminders: {
           enabled: draft.remindersEnabled,
         },
+        schedule: {
+          enabled: draft.scheduleEnabled,
+        },
+        shortcuts: {
+          enabled: draft.shortcutsEnabled,
+        },
       },
       gmail: gmailPayload,
     };
 
     setSaving(true);
-    void saveNotificationSettings(payload)
-      .then(() => {
+    void (async () => {
+      try {
+        // 证书到期提醒天数与检查间隔仍存于 apps.certs（Certificates 应用读取），由通知设置页统一维护
+        await saveAppConfig('certs', { warnDays, criticalDays, intervalMs: checkIntervalMs });
+        await saveNotificationSettings(payload);
         dirtyRef.current = false;
         onClose();
-      })
-      .catch((e: unknown) => {
+      } catch (e) {
         setSaving(false);
         if (e instanceof AppConfigError && e.field) {
           setFieldErrors({ [e.field]: e.message });
@@ -494,7 +533,8 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
           return;
         }
         setSaveError(errorText(e));
-      });
+      }
+    })();
   };
 
   const busy = saving;
@@ -688,135 +728,6 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
                           {note(1, 'dndEnd', 'Leave both start and end empty to turn off scheduled quiet hours.')}
                         </div>
                       </div>
-                      <div className="pt-ntf-set-row">
-                        <label className="pt-ntf-set-label" htmlFor="ntf-set-grace">
-                          Missed Grace (min)
-                        </label>
-                        <div className="pt-ntf-set-field">
-                          <div className="pt-ntf-set-control pt-ntf-set-control-sm">
-                            <ClassicyInput
-                              id="ntf-set-grace"
-                              prefillValue={draft.missedGraceMinutes}
-                              placeholder="10"
-                              disabled={busy}
-                              onChangeFunc={(e) =>
-                                patch({ missedGraceMinutes: e.target.value }, ['missedGraceMinutes'])
-                              }
-                            />
-                          </div>
-                          {note(1, 'missedGraceMinutes', '0–1440 minutes. On next login, reminders missed within this window appear as one summary card.')}
-                        </div>
-                      </div>
-                    </div>
-                  ),
-                },
-                {
-                  title: 'Monitoring',
-                  children: (
-                    <div className="pt-ntf-set-page">
-                      <LabeledCheckbox
-                        id="ntf-set-mon-enabled"
-                        label="Monitor CPU, Memory and Disk"
-                        checked={draft.monitorEnabled}
-                        disabled={busy}
-                        onChange={(checked) => patch({ monitorEnabled: checked }, [])}
-                      />
-                      <div className="pt-ntf-set-row">
-                        <label className="pt-ntf-set-label" htmlFor="ntf-set-cpu">
-                          CPU Threshold (%)
-                        </label>
-                        <div className="pt-ntf-set-field">
-                          <div className="pt-ntf-set-control pt-ntf-set-control-sm">
-                            <ClassicyInput
-                              id="ntf-set-cpu"
-                              prefillValue={draft.cpuPct}
-                              placeholder="90"
-                              disabled={busy || !draft.monitorEnabled}
-                              onChangeFunc={(e) => patch({ cpuPct: e.target.value }, ['sources.monitor.cpuPct'])}
-                            />
-                          </div>
-                          {note(2, 'sources.monitor.cpuPct', '50–100%. Empty = 90.')}
-                        </div>
-                      </div>
-                      <div className="pt-ntf-set-row">
-                        <label className="pt-ntf-set-label" htmlFor="ntf-set-mem">
-                          Memory Threshold (%)
-                        </label>
-                        <div className="pt-ntf-set-field">
-                          <div className="pt-ntf-set-control pt-ntf-set-control-sm">
-                            <ClassicyInput
-                              id="ntf-set-mem"
-                              prefillValue={draft.memPct}
-                              placeholder="90"
-                              disabled={busy || !draft.monitorEnabled}
-                              onChangeFunc={(e) => patch({ memPct: e.target.value }, ['sources.monitor.memPct'])}
-                            />
-                          </div>
-                          {note(2, 'sources.monitor.memPct', '50–100%. Empty = 90.')}
-                        </div>
-                      </div>
-                      <div className="pt-ntf-set-row">
-                        <label className="pt-ntf-set-label" htmlFor="ntf-set-disk">
-                          Disk Threshold (%)
-                        </label>
-                        <div className="pt-ntf-set-field">
-                          <div className="pt-ntf-set-control pt-ntf-set-control-sm">
-                            <ClassicyInput
-                              id="ntf-set-disk"
-                              prefillValue={draft.diskPct}
-                              placeholder="90"
-                              disabled={busy || !draft.monitorEnabled}
-                              onChangeFunc={(e) => patch({ diskPct: e.target.value }, ['sources.monitor.diskPct'])}
-                            />
-                          </div>
-                          {note(2, 'sources.monitor.diskPct', '50–100%. Empty = 90.')}
-                        </div>
-                      </div>
-                      <div className="pt-ntf-set-row">
-                        <label className="pt-ntf-set-label" htmlFor="ntf-set-samples">
-                          Consecutive Samples
-                        </label>
-                        <div className="pt-ntf-set-field">
-                          <div className="pt-ntf-set-control pt-ntf-set-control-sm">
-                            <ClassicyInput
-                              id="ntf-set-samples"
-                              prefillValue={draft.consecutiveSamples}
-                              placeholder="3"
-                              disabled={busy || !draft.monitorEnabled}
-                              onChangeFunc={(e) =>
-                                patch({ consecutiveSamples: e.target.value }, ['sources.monitor.consecutiveSamples'])
-                              }
-                            />
-                          </div>
-                          {note(2, 'sources.monitor.consecutiveSamples', '1–60 samples above threshold before alerting. Empty = 3.')}
-                        </div>
-                      </div>
-                      <div className="pt-ntf-set-row">
-                        <label className="pt-ntf-set-label" htmlFor="ntf-set-mon-cooldown">
-                          Cooldown (min)
-                        </label>
-                        <div className="pt-ntf-set-field">
-                          <div className="pt-ntf-set-control pt-ntf-set-control-sm">
-                            <ClassicyInput
-                              id="ntf-set-mon-cooldown"
-                              prefillValue={draft.monitorCooldownMinutes}
-                              placeholder="30"
-                              disabled={busy || !draft.monitorEnabled}
-                              onChangeFunc={(e) =>
-                                patch({ monitorCooldownMinutes: e.target.value }, ['sources.monitor.cooldownMinutes'])
-                              }
-                            />
-                          </div>
-                          {note(2, 'sources.monitor.cooldownMinutes', '1–1440 minutes between repeated alerts. Empty = 30.')}
-                        </div>
-                      </div>
-                      <LabeledCheckbox
-                        id="ntf-set-mon-recovery"
-                        label="Notify When Metrics Recover"
-                        checked={draft.monitorRecovery}
-                        disabled={busy || !draft.monitorEnabled}
-                        onChange={(checked) => patch({ monitorRecovery: checked }, [])}
-                      />
                     </div>
                   ),
                 },
@@ -824,37 +735,12 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
                   title: 'Notification Center',
                   children: (
                     <div className="pt-ntf-set-page pt-ntf-nc-page">
-                      <div className="pt-ntf-nc-grid" role="group" aria-label="Notification Center Settings">
+                      <div className="pt-ntf-nc-grid" role="group" aria-label="Application Notification Settings">
                         <div className="pt-ntf-nc-head" aria-hidden="true">
                           <div>Title &amp; Description</div>
                           <div>Configuration</div>
                           <div>Switch</div>
                         </div>
-                        {renderNcRow({
-                          key: 'enabled',
-                          title: 'Enable Notifications',
-                          desc: 'Master switch for desktop alerts, sounds and reminder cards. History is still recorded.',
-                          config: (
-                            <div className="pt-ntf-nc-action">
-                              <ClassicyButton
-                                id="ntf-nc-open-center"
-                                buttonType="button"
-                                margin="sm"
-                                padding="sm"
-                                onClickFunc={() => {
-                                  requestOpenNotificationCenter('notifications');
-                                  onClose();
-                                }}
-                              >
-                                Open Notification Center
-                              </ClassicyButton>
-                            </div>
-                          ),
-                          switchId: 'ntf-nc-enabled-toggle',
-                          switchLabel: 'Enable Notifications',
-                          checked: draft.enabled,
-                          onToggle: (next) => patch({ enabled: next }, []),
-                        })}
                         {renderNcRow({
                           key: 'monitor',
                           title: 'System Monitor',
@@ -911,12 +797,20 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
                                 busy || !draft.monitorEnabled,
                                 (checked) => patch({ monitorRecovery: checked }, [])
                               )}
+                              <LabeledCheckbox
+                                id="ntf-nc-gmail-monitor"
+                                label="Gmail Alerts"
+                                checked={draft.gmailMonitor}
+                                disabled={busy || !draft.gmailEnabled}
+                                onChange={(checked) => patch({ gmailMonitor: checked }, ['gmail.sources.monitor'])}
+                              />
                               {renderConfigError([
                                 'sources.monitor.cpuPct',
                                 'sources.monitor.memPct',
                                 'sources.monitor.diskPct',
                                 'sources.monitor.consecutiveSamples',
                                 'sources.monitor.cooldownMinutes',
+                                'gmail.sources.monitor',
                               ])}
                             </div>
                           ),
@@ -931,6 +825,32 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
                           desc: 'Alerts before TLS certificates expire and after a failed check recovers.',
                           config: (
                             <div className="pt-ntf-nc-config-group">
+                              <div className="pt-ntf-nc-mini-grid">
+                                {renderMiniInput({
+                                  id: 'ntf-nc-warn-days',
+                                  label: 'Warn Days',
+                                  value: draft.warnDays,
+                                  placeholder: '30',
+                                  disabled: busy || !draft.certsEnabled,
+                                  onChange: (v) => patch({ warnDays: v }, ['warnDays']),
+                                })}
+                                {renderMiniInput({
+                                  id: 'ntf-nc-critical-days',
+                                  label: 'Critical Days',
+                                  value: draft.criticalDays,
+                                  placeholder: '14',
+                                  disabled: busy || !draft.certsEnabled,
+                                  onChange: (v) => patch({ criticalDays: v }, ['criticalDays']),
+                                })}
+                              </div>
+                              {renderMiniInput({
+                                id: 'ntf-nc-certs-interval',
+                                label: 'Check Interval (ms)',
+                                value: draft.intervalMs,
+                                placeholder: '60000',
+                                disabled: busy || !draft.certsEnabled,
+                                onChange: (v) => patch({ intervalMs: v }, ['intervalMs']),
+                              })}
                               {renderMiniInput({
                                 id: 'ntf-nc-certs-cooldown',
                                 label: 'Cooldown (min)',
@@ -946,7 +866,20 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
                                 busy || !draft.certsEnabled,
                                 (checked) => patch({ certsRecovery: checked }, [])
                               )}
-                              {renderConfigError(['sources.certs.cooldownMinutes'])}
+                              <LabeledCheckbox
+                                id="ntf-nc-gmail-certs"
+                                label="Gmail Alerts"
+                                checked={draft.gmailCerts}
+                                disabled={busy || !draft.gmailEnabled}
+                                onChange={(checked) => patch({ gmailCerts: checked }, ['gmail.sources.certs'])}
+                              />
+                              {renderConfigError([
+                                'warnDays',
+                                'criticalDays',
+                                'intervalMs',
+                                'sources.certs.cooldownMinutes',
+                                'gmail.sources.certs',
+                              ])}
                             </div>
                           ),
                           switchId: 'ntf-nc-certs-toggle',
@@ -968,7 +901,14 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
                                 disabled: busy,
                                 onChange: (v) => patch({ missedGraceMinutes: v }, ['missedGraceMinutes']),
                               })}
-                              {renderConfigError(['missedGraceMinutes'])}
+                              <LabeledCheckbox
+                                id="ntf-nc-gmail-reminders"
+                                label="Gmail Alerts"
+                                checked={draft.gmailReminders}
+                                disabled={busy || !draft.gmailEnabled}
+                                onChange={(checked) => patch({ gmailReminders: checked }, ['gmail.sources.reminders'])}
+                              />
+                              {renderConfigError(['missedGraceMinutes', 'gmail.sources.reminders'])}
                             </div>
                           ),
                           switchId: 'ntf-nc-reminders-toggle',
@@ -977,62 +917,46 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
                           onToggle: (next) => patch({ remindersEnabled: next }, []),
                         })}
                         {renderNcRow({
-                          key: 'sound',
-                          title: 'Play Sound',
-                          desc: 'Play the system alert sound for toasts and reminder alerts.',
-                          config: (
-                            <div className="pt-ntf-hint">
-                              Uses the system alert sound and respects global sound settings.
-                            </div>
-                          ),
-                          switchId: 'ntf-nc-sound-toggle',
-                          switchLabel: 'Play Sound',
-                          checked: draft.sound,
-                          onToggle: (next) => patch({ sound: next }, []),
-                        })}
-                        {renderNcRow({
-                          key: 'toast',
-                          title: 'Desktop Toasts',
-                          desc: 'Show non-modal toast banners for incoming notifications.',
+                          key: 'schedule',
+                          title: 'Schedule Task',
+                          desc: 'Alerts after each managed cron task runs, with exit code, duration and output.',
                           config: (
                             <div className="pt-ntf-nc-config-group">
-                              {renderMiniInput({
-                                id: 'ntf-nc-toast-duration',
-                                label: 'Duration (ms)',
-                                value: draft.toastDurationMs,
-                                placeholder: '7000',
-                                disabled: busy,
-                                onChange: (v) => patch({ toastDurationMs: v }, ['toastDurationMs']),
-                              })}
-                              {renderConfigError(['toastDurationMs'])}
+                              <LabeledCheckbox
+                                id="ntf-nc-gmail-schedule"
+                                label="Gmail Alerts"
+                                checked={draft.gmailSchedule}
+                                disabled={busy || !draft.gmailEnabled}
+                                onChange={(checked) => patch({ gmailSchedule: checked }, ['gmail.sources.schedule'])}
+                              />
+                              {renderConfigError(['gmail.sources.schedule'])}
                             </div>
                           ),
-                          switchId: 'ntf-nc-toast-toggle',
-                          switchLabel: 'Desktop Toasts',
-                          checked: draft.toastEnabled,
-                          onToggle: (next) => patch({ toastEnabled: next }, []),
+                          switchId: 'ntf-nc-schedule-toggle',
+                          switchLabel: 'Schedule Task',
+                          checked: draft.scheduleEnabled,
+                          onToggle: (next) => patch({ scheduleEnabled: next }, []),
                         })}
                         {renderNcRow({
-                          key: 'dnd',
-                          title: 'Do Not Disturb',
-                          desc: 'Silence sounds, toasts and reminder cards during quiet hours (HH:mm).',
+                          key: 'shortcuts',
+                          title: 'Shortcuts',
+                          desc: 'Alerts after each shortcut run finishes, with result, exit code and recent output.',
                           config: (
                             <div className="pt-ntf-nc-config-group">
-                              <div className="pt-ntf-nc-mini-grid">
-                                {renderTimeField('ntf-nc-dnd-start', 'From', draft.dndStart, (v) =>
-                                  patch({ dndStart: v }, ['dndStart', 'dndEnd'])
-                                )}
-                                {renderTimeField('ntf-nc-dnd-end', 'To', draft.dndEnd, (v) =>
-                                  patch({ dndEnd: v }, ['dndStart', 'dndEnd'])
-                                )}
-                              </div>
-                              {renderConfigError(['dndStart', 'dndEnd'])}
+                              <LabeledCheckbox
+                                id="ntf-nc-gmail-shortcuts"
+                                label="Gmail Alerts"
+                                checked={draft.gmailShortcuts}
+                                disabled={busy || !draft.gmailEnabled}
+                                onChange={(checked) => patch({ gmailShortcuts: checked }, ['gmail.sources.shortcuts'])}
+                              />
+                              {renderConfigError(['gmail.sources.shortcuts'])}
                             </div>
                           ),
-                          switchId: 'ntf-nc-dnd-toggle',
-                          switchLabel: 'Do Not Disturb',
-                          checked: draft.dndEnabled,
-                          onToggle: (next) => patch({ dndEnabled: next }, []),
+                          switchId: 'ntf-nc-shortcuts-toggle',
+                          switchLabel: 'Shortcuts',
+                          checked: draft.shortcutsEnabled,
+                          onToggle: (next) => patch({ shortcutsEnabled: next }, []),
                         })}
                       </div>
                     </div>
@@ -1049,9 +973,9 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
                         disabled={busy}
                         onChange={(checked) => patch({ gmailEnabled: checked }, [])}
                         hint={note(
-                          4,
+                          3,
                           'gmail.enabled',
-                          'Server-side email alerts via smtp.gmail.com. Works even when the desktop is closed; test notifications are never emailed.'
+                          'Server-side email alerts via smtp.gmail.com. Works even when the desktop is closed; choose which apps send Gmail with the Gmail Alerts checkboxes on the Notification Center page. Test notifications are never emailed.'
                         )}
                       />
                       <div className="pt-ntf-set-row">
@@ -1069,7 +993,7 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
                               onChangeFunc={(e) => patch({ gmailAddress: e.target.value }, ['gmail.address'])}
                             />
                           </div>
-                          {note(4, 'gmail.address', 'Your personal Gmail address. Used as the sender and SMTP login.')}
+                          {note(3, 'gmail.address', 'Your personal Gmail address. Used as the sender and SMTP login.')}
                         </div>
                       </div>
                       <div className="pt-ntf-set-row">
@@ -1102,7 +1026,7 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
                             />
                           </div>
                           {note(
-                            4,
+                            3,
                             'gmail.appPassword',
                             gmailHasStoredPassword
                               ? 'Stored in config.yaml (0600); leave blank to keep the existing password.'
@@ -1125,7 +1049,7 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
                               onChangeFunc={(e) => patch({ gmailTo: e.target.value }, ['gmail.to'])}
                             />
                           </div>
-                          {note(4, 'gmail.to', 'Optional recipient. Leave blank to email your own Gmail address.')}
+                          {note(3, 'gmail.to', 'Optional recipient. Leave blank to email your own Gmail address.')}
                         </div>
                       </div>
                       <div className="pt-ntf-set-row">
@@ -1148,7 +1072,7 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
                             />
                           </div>
                           {note(
-                            4,
+                            3,
                             'gmail.minLevel',
                             'Only notifications at this level or higher are emailed. Default: Warning and Above.'
                           )}

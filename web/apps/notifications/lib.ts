@@ -27,6 +27,8 @@ export const SOURCE_LABEL: Record<NotificationSource, string> = {
   monitor: 'System Monitor',
   certs: 'Certificates',
   reminder: 'Reminder',
+  schedule: 'Schedule Task',
+  shortcuts: 'Shortcuts',
   system: 'System',
   test: 'Test',
 };

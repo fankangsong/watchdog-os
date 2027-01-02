@@ -21,7 +21,9 @@
 | 到点提醒、一次性延时提醒、Cron 周期提醒（关浏览器也执行） | 后端 `createReminderRecord()` + `kickReminderScheduler()`，或 HTTP `POST /api/reminders` | 否 |
 | 前端用户操作后需要 Snooze / 延时提醒（如「10 分钟后提醒我处理这个文件」） | 前端调用现成的 `snoozeReminderApi()` 或 `createReminderApi()` | 否 |
 | **前端业务完成后希望立刻产生一条普通 Toast 通知**（非提醒卡） | 现无公开 `POST /api/notifications` 创建接口 | **是**（见 §6.1，改动很小） |
-| 把通知额外同步到个人 Gmail 邮箱 | 让用户在通知设置 `Gmail` 页配置 Gmail 地址与 16 位应用专用密码（可选最低级别 / 收件人） | 否（服务端渠道自动生效，见 §2.3） |
+| 把通知额外同步到个人 Gmail 邮箱 | 让用户在通知设置 `Gmail` 页配置 Gmail 地址与 16 位应用专用密码（可选最低级别 / 收件人），并在 Notification Center 各应用行勾选 `Gmail Alerts`（含 Schedule Task / Shortcuts） | 否（服务端渠道自动生效，见 §2.3） |
+| Schedule 定时任务每次执行后发执行记录通知 | 在 Notification Center 设置页开启 `Schedule Task` 来源开关（无需逐任务配置） | 否（服务端 hook + spool 扫描，见 §2.4） |
+| Shortcuts 快捷指令每次运行结束后发结果通知 | 在 Notification Center 设置页开启 `Shortcuts` 来源开关 | 否（服务端扫描运行记录，见 §2.4） |
 | 让自己的应用出现在「点击通知后打开」的白名单里 | 扩展 `NOTIFICATION_ACTION_APP_IDS`（前后端各一处） | **是**（见 §6.2） |
 | 在设置窗 `Notification Center` 页拥有自己的独立开关 | 扩展 `apps.notifications.sources.<yourApp>` | **是**（见 §6.3） |
 | 通知卡片/铃铛清单里显示自定义来源名（而不是 `System`） | 扩展 `NotificationSource` 与标签映射 | **是**（见 §6.4） |
@@ -70,9 +72,16 @@
 
 ### 2.3 Gmail 邮件渠道（可选出站，服务端）
 
-- **配置**：`apps.notifications.gmail`（`enabled` / `address` / `appPassword` / `to` / `minLevel`）。`appPassword` 是 16 位 Google 应用专用密码（需两步验证，保存时忽略展示空格），仅存 `config.yaml`（0600），API 脱敏为 `secrets['gmail.appPassword']`；`to` 留空发给自己。设置在通知设置窗 `Gmail` 页签（含 `Send Test Email` 按钮，调用 `POST /api/notifications/email/test`，使用已保存配置）。
-- **行为**：`server/lib/emailChannel.ts` 订阅服务端新通知事件（不重放历史），仅当全局 `notifications.enabled` 与 `gmail.enabled` 同时为真、`source !== 'test'`、`level >= minLevel` 且地址/密码合法时，经 `smtp.gmail.com:465`（TLS，零第三方依赖）串行发送；不受前端 DND / 提示音 / 页面可见性影响。内存队列上限 50、每分钟最多 10 封，失败只打 `[gmail]` warn 日志，绝不反向创建通知。
+- **配置**：`apps.notifications.gmail`（`enabled` / `address` / `appPassword` / `to` / `minLevel` / `sources.{monitor,certs,reminders,schedule,shortcuts}`）。`appPassword` 是 16 位 Google 应用专用密码（需两步验证，保存时忽略展示空格），仅存 `config.yaml`（0600），API 脱敏为 `secrets['gmail.appPassword']`；`to` 留空发给自己；`sources` 控制各应用来源是否发邮件（默认全部开启，UI 复选框位于 Notification Center 页对应来源行）。全局设置在通知设置窗 `Gmail` 页签（含 `Send Test Email` 按钮，调用 `POST /api/notifications/email/test`，使用已保存配置）。
+- **行为**：`server/lib/emailChannel.ts` 订阅服务端新通知事件（不重放历史），仅当全局 `notifications.enabled` 与 `gmail.enabled` 同时为真、`source !== 'test'`、对应 `gmail.sources.<source>` 未关闭、`level >= minLevel` 且地址/密码合法时，经 `smtp.gmail.com:465`（TLS，零第三方依赖）串行发送；不受前端 DND / 提示音 / 页面可见性影响。内存队列上限 50、每分钟最多 10 封，失败只打 `[gmail]` warn 日志，绝不反向创建通知。
 - **生产方无需改动**：沿用 `createNotification()`、提醒调度器或规则引擎产生的通知会自动按上述策略进入 Gmail 渠道；**不要**在业务代码里自行发邮件或绕开 store。
+
+### 2.4 任务执行通知（Schedule / Shortcuts，`source: 'schedule'` / `'shortcuts'`）
+
+- **统一开关**：两类通知不再在应用内逐项配置，开关位于通知设置 `Notification Center` 页的 `Schedule Task` / `Shortcuts` 行（`apps.notifications.sources.schedule.enabled` / `sources.shortcuts.enabled`，默认 `true`，各自带 `Gmail Alerts` 勾选 `gmail.sources.{schedule,shortcuts}`）。应用表单中无 checkbox，存储中无 notify 字段。
+- **Schedule**：所有托管 crontab 任务统一由 `<WATCHDOG_HOME>/schedule-hook.sh` 包装执行，输出与退出码写入 `<WATCHDOG_HOME>/schedule-runs`，`server/lib/scheduleNotify.ts` 每 2s 扫描；仅当全局通知与 `sources.schedule.enabled` 同时开启时生成 `source: 'schedule'` 通知（成功 `success` / 失败 `warning`，正文含退出码、耗时、输出尾部），关闭时仍消费 spool 文件但不落通知。任务原始 `command` 保存在托管块元数据中，UI 与 API 仍读写原始命令。服务启动时会把旧版未包装的托管任务迁移为 hook 包装；非 Linux 不支持 Schedule。
+- **Shortcuts**：`server/lib/shortcutNotify.ts` 每 2s 扫描所有快捷指令的运行记录，仅当全局通知与 `sources.shortcuts.enabled` 同时开启时在运行结束后生成 `source: 'shortcuts'` 通知（成功 `success` / 其它状态 `warning`，正文含结果、退出码、耗时与日志尾部）；启动时已有终态运行只建基线不补发历史，来源关闭期间完成的运行记为已见，重新开启不补发历史。
+- 两类通知都会进入通知中心与 SSE，并像其它来源一样按级别与 `gmail.sources` 参与 Gmail 渠道（默认 `minLevel=warning` 时只外发失败结果，`Success and Above` 才包含成功结果）。
 
 ---
 
@@ -345,7 +354,7 @@ const { item: testNotification } = await testReminderApi(reminder.id);
 5. **`web/apps/notifications/components/NotificationSettingsWindow.tsx`**：
    - `NotificationDraft` 增加 `<key>Enabled: boolean`（如有参数再加对应字符串字段）；
    - `DEFAULTS`、`toDraft()`、`handleSubmit()` 本地校验与 `payload.sources` 同步加上；
-   - 第 4 个页签 `Notification Center` 的 `renderNcRow({...})` 列表加一行（`switchId` 用唯一的 `ntf-nc-<key>-toggle`，输入框 `id` 用 `ntf-nc-*`，不要与其他页签的 `ntf-set-*` 重名）。
+   - `Notification Center` 页签（仅应用通知来源配置）的 `renderNcRow({...})` 列表加一行（`switchId` 用唯一值 `ntf-nc-<key>-toggle` 作为开关列容器 id，开关由 `renderNcRow` 内的 `ClassicyButtonBar` 统一渲染为 `Off` / `On` 单选按钮组，输入框 `id` 用 `ntf-nc-*`，不要与其他页签的 `ntf-set-*` 重名）；全局投递行为放 `General` / `Do Not Disturb` 页，不要塞进 `Notification Center` 页。
 6. **`web/apps/notifications/settingsTabs.ts`**：把新规范字段名加进 `TAB_FIELDS.notificationCenter` 集合，如有 `sources.<key>.*` dotted 写法同步加到 `CANONICAL_FIELD`，保证保存报错时 `tabShowsField` 就地提示不跳错页。
 7. **生产方读取开关**：在你发通知前检查 `getNotificationPolicy().sources.<key>.enabled`，规则引擎里同步处理关闭时清理基线/冷却状态。
 8. **测试与文档同步**：
@@ -355,7 +364,7 @@ const { item: testNotification } = await testReminderApi(reminder.id);
 
 ### 6.4 新增 `NotificationSource` 枚举值与专属来源标签
 
-默认 `source: 'system'` 在 Toast 上显示 `System`。如果希望 `source` 直接是你的应用名（例如 `'printer'`、`'shortcuts'`）：
+默认 `source: 'system'` 在 Toast 上显示 `System`。如果希望 `source` 直接是你的应用名（例如 `'printer'`）：
 
 1. `server/lib/notificationTypes.ts` 与 `web/apps/notifications/types.ts`：`NotificationSource` 联合类型加 `'<key>'`（两处保持一致）。
 2. `server/lib/notificationStore.ts`：顶部 `const SOURCES: readonly NotificationSource[] = [...]` 数组加 `'<key>'`（**不加会被 `isSource()` 静默改写成 `'system'`**）。
@@ -381,6 +390,7 @@ node --no-warnings test/test-notification-settings-tabs.mjs
 node --no-warnings test/test-notification-menu-model.mjs
 node --no-warnings test/test-notification-delivery.mjs
 node --import tsx --no-warnings test/test-gmail-email.mjs
+node --import tsx --no-warnings test/test-schedule-notify.mjs
 
 # 4. 调度、规则、存储与 API 集成测试（内部用 tsx / 自起临时服务）
 node --import tsx --no-warnings test/test-notification-rules.mjs

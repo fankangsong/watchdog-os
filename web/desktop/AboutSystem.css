@@ -1,9 +1,10 @@
-/* About This System 窗口内容区：居中排版，颜色字号只取 Classicy 主题 token */
+/* About This System 窗口内容区：grid 排版，颜色字号只取 Classicy 主题 token */
 
 .pt-about {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
   height: 100%;
   box-sizing: border-box;
   padding: var(--window-padding-size);
@@ -14,34 +15,45 @@
   line-height: 1.45;
 }
 
+.pt-about-header {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+}
+
+.pt-about-logo {
+  display: block;
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+
 .pt-about-title {
   margin: 0;
   font-family: var(--header-font);
   font-size: var(--ui-font-size-large);
-  text-align: center;
+  overflow-wrap: anywhere;
 }
 
-.pt-about-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.pt-about-info {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 12px;
+  row-gap: 4px;
   min-width: 0;
-}
-
-.pt-about-row {
-  display: flex;
-  gap: 8px;
-  min-width: 0;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-system-04);
 }
 
 .pt-about-key {
-  flex: none;
-  width: 84px;
   color: var(--color-system-05);
 }
 
 .pt-about-value {
-  flex: 1 1 auto;
+  margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;

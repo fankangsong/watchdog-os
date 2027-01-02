@@ -11,6 +11,7 @@ import { startTerminal } from './api/terminal';
 import { startDrafts } from './api/drafts';
 import { recoverRuns } from './lib/shortcutsRunner';
 import { startNotificationServices } from './lib/notificationServices';
+import { migrateScheduleTaskHooks } from './api/schedule';
 
 function errField(x: unknown, field: 'message' | 'stack'): unknown {
   const o = x as { message?: unknown; stack?: unknown } | null | undefined;
@@ -33,6 +34,10 @@ export function startBackgroundServices(): void {
   } catch (e) {
     console.warn('[warn] 通知与提醒后台服务启动异常:', errField(e, 'message'));
   }
+  // 旧版 Schedule 托管任务没有执行 hook：启动时迁移一次（仅 Linux 且存在托管任务时写 crontab；失败只 warn）
+  migrateScheduleTaskHooks().catch((e: unknown) => {
+    console.warn('[warn] Schedule 任务执行 hook 迁移失败:', errField(e, 'message'));
+  });
   // SSL 证书采集：本机证书解析 + TLS 探活 + 日志解析（失败只影响自身接口）
   try {
     startCertsTimer();

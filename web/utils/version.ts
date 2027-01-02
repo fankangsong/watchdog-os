@@ -5,9 +5,13 @@
  */
 declare const __WD_VERSION__: string;
 declare const __WD_COMMIT__: string;
+declare const __WD_BUILD_TIME__: string;
 
 /** 应用版本号（package.json 的 version） */
 export const APP_VERSION: string = __WD_VERSION__;
 
 /** 构建时最后一次 commit 的短 id（非 git 环境构建为空串） */
 export const GIT_COMMIT: string = __WD_COMMIT__;
+
+/** 前端构建时间（ISO 8601，构建配置求值时刻；dev 下为 Vite 启动时刻） */
+export const BUILD_TIME: string = __WD_BUILD_TIME__;

@@ -26,9 +26,10 @@ export function CertsHelpWindow({ onClose }: { onClose: () => void }) {
             The sidebar lists monitored domains with a status dot and remaining days; select one to view its details.
           </li>
           <li>
-            The <b>Runway</b> bar shows remaining validity on a fixed 0–90 day scale. The fill edge sits at the
-            current remaining days and touches the amber <b>Warn</b> line or red <b>Critical</b> line from Settings
-            when those thresholds are reached.
+            The <b>Runway</b> bar shows remaining validity on a fixed 0–90 day scale as one block per day.
+            Hover a block to see its date; the remaining days light up from the right and touch the amber
+            <b>Warn</b> line or red <b>Critical</b> line from Settings when those thresholds are reached (hover a
+            line for its date and remaining days).
           </li>
           <li>
             The <b>Pipeline</b> panel tracks each stage — Local acme.sh, NPM Sync, DSM (Manual) and Live TLS — and

@@ -10,7 +10,7 @@ const crontabUrl = pathToFileURL(path.join(ROOT, 'server', 'lib', 'scheduleCront
 const code = `
 const mod = await import(${JSON.stringify(crontabUrl)});
 const {
-  parseCrontab, appendTask, updateTask, deleteTask, importUnmanaged, crontabRevision,
+  parseCrontab, appendTask, updateTask, deleteTask, importUnmanaged, crontabRevision, renderTasksWithHooks,
   posixQuote, buildScriptCommand, validateTaskName, validateTaskCommand,
   validateTaskExpression, validateScriptArgs, TASK_ID_RE, MAX_TASKS,
 } = mod;
@@ -139,6 +139,35 @@ ok('script args ok', validateScriptArgs(' --full ').value === '--full');
 ok('script args newline fails', validateScriptArgs('a\\nb').ok === false);
 ok('id regex', TASK_ID_RE.test('cron_abc-123') && !TASK_ID_RE.test('../x'));
 ok('max tasks constant', MAX_TASKS === 200);
+
+// 执行 hook：传入 opts 时所有托管任务都被包装，原始 command 存于元数据并解析还原；不传 opts 保持原始格式（旧测试）
+const hookOpts = { hookPath: '/opt/watchdog/schedule-hook.sh', spoolDir: '/opt/watchdog/schedule-runs' };
+const hookTask = { id: 'cron_n', name: 'Hook Task', expression: '*/5 * * * *', command: 'echo 100% ok', enabled: true };
+const tn = appendTask('', hookTask, hookOpts);
+ok('hook metadata stores original command', tn.includes('"command":"echo 100% ok"') && !tn.includes('"notify"'));
+ok('hook wrapper line', tn.includes("'/opt/watchdog/schedule-hook.sh' '/opt/watchdog/schedule-runs' 'cron_n' 'Hook Task' 'echo 100\\\\% ok'"), JSON.stringify(tn));
+const pn = parseCrontab(tn);
+ok('hook parse restores original command', pn.tasks.length === 1 && pn.tasks[0].command === 'echo 100% ok' && pn.tasks[0].expression === '*/5 * * * *' && pn.warnings.length === 0, JSON.stringify(pn));
+const hookUpdated = updateTask(tn, 'cron_n', { name: 'Hook Task 2', expression: '0 3 * * *', command: '/opt/job.sh --flag', enabled: true }, hookOpts);
+ok('hook update keeps wrapper', hookUpdated.ok && hookUpdated.text.includes('"name":"Hook Task 2"') && hookUpdated.text.includes("'/opt/watchdog/schedule-hook.sh'"));
+const pHookUpdated = parseCrontab(hookUpdated.ok ? hookUpdated.text : '');
+ok('hook update parses', pHookUpdated.tasks[0].name === 'Hook Task 2' && pHookUpdated.tasks[0].command === '/opt/job.sh --flag');
+const hookWithNormal = appendTask(hookUpdated.ok ? hookUpdated.text : '', taskA, hookOpts);
+ok('normal task also wrapped when opts supplied', hookWithNormal.includes('"command":"/home/me/scripts/backup.sh"') && !hookWithNormal.includes('0 2 * * * /home/me/scripts/backup.sh'));
+const hookDel = deleteTask(hookWithNormal, 'cron_a', hookOpts);
+ok('delete keeps wrapper for remaining tasks', hookDel.ok && hookDel.text.includes("'/opt/watchdog/schedule-hook.sh'") && !hookDel.text.includes('cron_a'));
+ok('hook metadata invalid command warning', parseCrontab('# >>> watchdog-os:task {"v":1,"id":"bad_c","name":"X","command":123}\\n0 1 * * * /bin/true\\n# <<< watchdog-os:task bad_c\\n').warnings.some((w) => w.code === 'invalid-metadata'));
+ok('legacy metadata notify+command parses', (() => {
+  const legacy = '# >>> watchdog-os:task {"v":1,"id":"old_n","name":"Old","notify":true,"command":"/opt/old.sh --flag"}\\n0 2 * * * /bin/true\\n# <<< watchdog-os:task old_n\\n';
+  const p = parseCrontab(legacy);
+  return p.warnings.length === 0 && p.tasks.length === 1 && p.tasks[0].command === '/opt/old.sh --flag';
+})());
+const legacyRaw = '# >>> watchdog-os:task {"v":1,"id":"legacy_a","name":"Legacy"}\\n0 2 * * * /home/me/scripts/backup.sh\\n# <<< watchdog-os:task legacy_a\\n';
+const migratedRaw = renderTasksWithHooks(legacyRaw, hookOpts);
+const pMigrated = parseCrontab(migratedRaw);
+ok('renderTasksWithHooks migrates legacy raw task', migratedRaw !== legacyRaw && migratedRaw.includes("'/opt/watchdog/schedule-hook.sh'") && pMigrated.tasks.length === 1 && pMigrated.tasks[0].command === '/home/me/scripts/backup.sh' && pMigrated.warnings.length === 0, JSON.stringify(migratedRaw));
+ok('renderTasksWithHooks idempotent', renderTasksWithHooks(migratedRaw, hookOpts) === migratedRaw);
+ok('renderTasksWithHooks leaves no-task text unchanged', renderTasksWithHooks('# comment\\n', hookOpts) === '# comment\\n');
 
 console.log(JSON.stringify({ passed, failed }));
 if (failed > 0) process.exit(1);

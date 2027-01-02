@@ -1,6 +1,6 @@
 /** 桌面通知与提醒前端类型（与 server/lib/notificationTypes.ts 保持镜像） */
 
-export type NotificationSource = 'monitor' | 'certs' | 'reminder' | 'system' | 'test';
+export type NotificationSource = 'monitor' | 'certs' | 'reminder' | 'schedule' | 'shortcuts' | 'system' | 'test';
 export type NotificationLevel = 'info' | 'success' | 'warning' | 'critical';
 
 export const NOTIFICATION_ACTION_APP_IDS = [

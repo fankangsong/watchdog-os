@@ -4,7 +4,7 @@
  */
 'use strict';
 
-export type NotificationSource = 'monitor' | 'certs' | 'reminder' | 'system' | 'test';
+export type NotificationSource = 'monitor' | 'certs' | 'reminder' | 'schedule' | 'shortcuts' | 'system' | 'test';
 export type NotificationLevel = 'info' | 'success' | 'warning' | 'critical';
 
 /** 允许前端编程打开的 Classicy 应用白名单（后端写入 action 时也按此收敛） */

@@ -5,12 +5,13 @@
 // SystemMenuExtras 的「About This System」菜单项经 window 事件请求打开——
 // 菜单在壳外注册（classicy 持久化 systemMenu 会使函数丢失，见 Desktop.tsx 注释），
 // 事件桥比共享状态更简单且两壳通用。
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import './AboutSystem.css';
 import { ClassicyWindow } from '@classicy/classicy';
 import { fetchVersion } from '../api';
 import type { VersionInfo } from '../api';
-import { APP_VERSION, GIT_COMMIT } from '../utils/version';
+import { APP_VERSION, BUILD_TIME, GIT_COMMIT } from '../utils/version';
+import logo from '../../pwa/icons/icon-192.png';
 
 const OPEN_EVENT = 'wd-about-system-open';
 
@@ -26,6 +27,15 @@ function fmtUptime(s: number): string {
   const h = Math.floor(m / 60);
   if (h < 24) return `${h}h ${m % 60}m`;
   return `${Math.floor(h / 24)}d ${h % 24}h ${m % 60}m`;
+}
+
+/** ISO 时间 → 本地 YYYY-MM-DD HH:mm:ss（无效或空串回退 Unknown） */
+function fmtBuildTime(iso: string): string {
+  if (!iso) return 'Unknown';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Unknown';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
 export function AboutSystemWindow() {
@@ -62,6 +72,7 @@ export function AboutSystemWindow() {
   const rows: Array<[string, string]> = [
     ['Version', APP_VERSION || 'Unknown'],
     ['Build', GIT_COMMIT || 'Unknown'],
+    ['Build Time', fmtBuildTime(BUILD_TIME)],
   ];
   if (server) {
     if (server.version) rows.push(['Server Version', server.version]);
@@ -73,29 +84,33 @@ export function AboutSystemWindow() {
   return (
     <ClassicyWindow
       id="pt-about-system-win"
-      /* classicy 的窗口必须挂在已注册应用名下（ClassicyWindowOpen 对未知 app 直接忽略），
-         借用两壳都常驻挂载的 Files；窗口聚焦期间菜单栏显示 Files 为前台应用，可接受 */
-      appId="srv-finder.app"
+      /* classicy 的窗口必须挂在已注册且处于激活状态的应用名下：
+         用始终在线的系统 Finder.app（与内置 About This Computer 一致），
+         避免借用可能未打开的 srv-finder.app 时窗口保持 inactive（关闭盒不可见且无法激活） */
+      appId="Finder.app"
       title="About This System"
       closable
       zoomable={false}
       collapsable={false}
       resizable={false}
       scrollable={false}
-      initialSize={[360, 0]}
+      initialSize={[400, 0]}
       initialPosition={['center', 'center']}
       onCloseFunc={() => setOpen(false)}
     >
       <div className="pt-about">
-        <h1 className="pt-about-title">WatchDog OS</h1>
-        <div className="pt-about-rows">
+        <header className="pt-about-header">
+          <img className="pt-about-logo" src={logo} alt="" width={64} height={64} />
+          <h1 className="pt-about-title">WatchDog OS</h1>
+        </header>
+        <dl className="pt-about-info">
           {rows.map(([k, v]) => (
-            <div className="pt-about-row" key={k}>
-              <span className="pt-about-key">{k}</span>
-              <span className="pt-about-value">{v}</span>
-            </div>
+            <Fragment key={k}>
+              <dt className="pt-about-key">{k}</dt>
+              <dd className="pt-about-value">{v}</dd>
+            </Fragment>
           ))}
-        </div>
+        </dl>
         {serverError && (
           <p className="pt-about-note">Server Information Unavailable</p>
         )}

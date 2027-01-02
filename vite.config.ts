@@ -151,6 +151,7 @@ export default defineConfig(() => {
     define: {
       __WD_VERSION__: JSON.stringify(version),
       __WD_COMMIT__: JSON.stringify(commit),
+      __WD_BUILD_TIME__: JSON.stringify(new Date().toISOString()),
     },
     // Classicy 3.x+ 的资源用 new URL(..., import.meta.url) 引用，Vite 预打包会破坏路径
     optimizeDeps: {

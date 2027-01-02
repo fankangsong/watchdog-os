@@ -49,7 +49,7 @@ interface NotificationState {
 export const NOTIFICATION_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 export const STREAM_BUFFER_SIZE = 500;
 
-const SOURCES: readonly NotificationSource[] = ['monitor', 'certs', 'reminder', 'system', 'test'];
+const SOURCES: readonly NotificationSource[] = ['monitor', 'certs', 'reminder', 'schedule', 'shortcuts', 'system', 'test'];
 const LEVELS: readonly NotificationLevel[] = ['info', 'success', 'warning', 'critical'];
 
 let stateCache: NotificationState | null = null;

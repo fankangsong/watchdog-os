@@ -5,7 +5,6 @@
 export const SETTINGS_SUBTABS = [
   { id: 'general', title: 'General' },
   { id: 'dnd', title: 'Do Not Disturb' },
-  { id: 'monitoring', title: 'Monitoring' },
   { id: 'notificationCenter', title: 'Notification Center' },
   { id: 'gmail', title: 'Gmail' },
 ] as const;
@@ -15,9 +14,8 @@ export type SettingsSubTabId = (typeof SETTINGS_SUBTABS)[number]['id'];
 export const SETTINGS_SUBTAB_INDEX: Record<SettingsSubTabId, number> = {
   general: 0,
   dnd: 1,
-  monitoring: 2,
-  notificationCenter: 3,
-  gmail: 4,
+  notificationCenter: 2,
+  gmail: 3,
 };
 
 /** 服务端 sources.<group>.<field> 或本地 camelCase 字段 → 统一规范 key */
@@ -33,11 +31,18 @@ const CANONICAL_FIELD: Record<string, string> = {
   'certs.cooldownMinutes': 'certsCooldownMinutes',
   'certs.recovery': 'certsRecovery',
   'reminders.enabled': 'remindersEnabled',
+  'schedule.enabled': 'scheduleEnabled',
+  'shortcuts.enabled': 'shortcutsEnabled',
   'gmail.enabled': 'gmailEnabled',
   'gmail.address': 'gmailAddress',
   'gmail.appPassword': 'gmailAppPassword',
   'gmail.to': 'gmailTo',
   'gmail.minLevel': 'gmailMinLevel',
+  'gmail.sources.monitor': 'gmailMonitor',
+  'gmail.sources.certs': 'gmailCerts',
+  'gmail.sources.reminders': 'gmailReminders',
+  'gmail.sources.schedule': 'gmailSchedule',
+  'gmail.sources.shortcuts': 'gmailShortcuts',
 };
 
 function canonicalField(field: string): string {
@@ -48,18 +53,8 @@ function canonicalField(field: string): string {
 /** 各页签直接展示的规范字段集合（保存报错时当前页已展示该字段则就地提示，不跳页） */
 const TAB_FIELDS: Record<SettingsSubTabId, ReadonlySet<string>> = {
   general: new Set(['enabled', 'sound', 'toastEnabled', 'toastDurationMs', 'retentionDays', 'historyLimit']),
-  dnd: new Set(['dndEnabled', 'dndStart', 'dndEnd', 'missedGraceMinutes']),
-  monitoring: new Set([
-    'monitorEnabled',
-    'cpuPct',
-    'memPct',
-    'diskPct',
-    'consecutiveSamples',
-    'monitorCooldownMinutes',
-    'monitorRecovery',
-  ]),
+  dnd: new Set(['dndEnabled', 'dndStart', 'dndEnd']),
   notificationCenter: new Set([
-    'enabled',
     'monitorEnabled',
     'cpuPct',
     'memPct',
@@ -72,12 +67,16 @@ const TAB_FIELDS: Record<SettingsSubTabId, ReadonlySet<string>> = {
     'certsRecovery',
     'remindersEnabled',
     'missedGraceMinutes',
-    'sound',
-    'toastEnabled',
-    'toastDurationMs',
-    'dndEnabled',
-    'dndStart',
-    'dndEnd',
+    'warnDays',
+    'criticalDays',
+    'intervalMs',
+    'scheduleEnabled',
+    'shortcutsEnabled',
+    'gmailMonitor',
+    'gmailCerts',
+    'gmailReminders',
+    'gmailSchedule',
+    'gmailShortcuts',
   ]),
   gmail: new Set([
     'gmailEnabled',
@@ -98,7 +97,7 @@ export function tabShowsField(tabIndex: number, field: string): boolean {
 /** 默认兜底跳转页签（当前页未展示该字段时才用） */
 export function settingsSubTabOfField(field: string): number {
   const key = canonicalField(field);
-  const order: SettingsSubTabId[] = ['general', 'dnd', 'monitoring', 'notificationCenter', 'gmail'];
+  const order: SettingsSubTabId[] = ['general', 'dnd', 'notificationCenter', 'gmail'];
   for (const id of order) {
     if (TAB_FIELDS[id].has(key)) return SETTINGS_SUBTAB_INDEX[id];
   }

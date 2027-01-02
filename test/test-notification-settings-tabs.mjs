@@ -19,17 +19,16 @@ function check(name, fn) {
   console.log(`PASS ${name}`);
 }
 
-check('二级页签顺序固定为 General / Do Not Disturb / Monitoring / Notification Center / Gmail', () => {
+check('二级页签顺序固定为 General / Do Not Disturb / Notification Center / Gmail', () => {
   assert.deepEqual(
     SETTINGS_SUBTABS.map((t) => t.title),
-    ['General', 'Do Not Disturb', 'Monitoring', 'Notification Center', 'Gmail']
+    ['General', 'Do Not Disturb', 'Notification Center', 'Gmail']
   );
   assert.deepEqual(SETTINGS_SUBTAB_INDEX, {
     general: 0,
     dnd: 1,
-    monitoring: 2,
-    notificationCenter: 3,
-    gmail: 4,
+    notificationCenter: 2,
+    gmail: 3,
   });
 });
 
@@ -39,13 +38,13 @@ check('General 字段映射到 General 页签', () => {
   }
 });
 
-check('免打扰与宽限期字段映射到 Do Not Disturb 页签', () => {
-  for (const key of ['dndEnabled', 'dndStart', 'dndEnd', 'missedGraceMinutes']) {
+check('免打扰字段映射到 Do Not Disturb 页签', () => {
+  for (const key of ['dndEnabled', 'dndStart', 'dndEnd']) {
     assert.equal(settingsSubTabOfField(key), SETTINGS_SUBTAB_INDEX.dnd, key);
   }
 });
 
-check('监控阈值字段（本地与服务端两种写法）都映射到 Monitoring 页签', () => {
+check('监控阈值字段（本地与服务端两种写法）都映射到 Notification Center 页签', () => {
   for (const key of [
     'monitorEnabled',
     'monitorRecovery',
@@ -58,7 +57,7 @@ check('监控阈值字段（本地与服务端两种写法）都映射到 Monito
     'sources.monitor.cpuPct',
     'sources.monitor.cooldownMinutes',
   ]) {
-    assert.equal(settingsSubTabOfField(key), SETTINGS_SUBTAB_INDEX.monitoring, key);
+    assert.equal(settingsSubTabOfField(key), SETTINGS_SUBTAB_INDEX.notificationCenter, key);
   }
 });
 
@@ -68,9 +67,17 @@ check('证书与提醒来源字段（本地与服务端两种写法）都映射�
     'certsCooldownMinutes',
     'certsRecovery',
     'remindersEnabled',
+    'missedGraceMinutes',
+    'scheduleEnabled',
+    'shortcutsEnabled',
+    'warnDays',
+    'criticalDays',
+    'intervalMs',
     'sources.certs.enabled',
     'sources.certs.cooldownMinutes',
     'sources.reminders.enabled',
+    'sources.schedule.enabled',
+    'sources.shortcuts.enabled',
   ]) {
     assert.equal(settingsSubTabOfField(key), SETTINGS_SUBTAB_INDEX.notificationCenter, key);
   }
@@ -79,7 +86,6 @@ check('证书与提醒来源字段（本地与服务端两种写法）都映射�
 check('tabShowsField 识别各页实际展示的字段（含服务端 sources.* 字段），当前页已展示则不跳页', () => {
   const nc = SETTINGS_SUBTAB_INDEX.notificationCenter;
   for (const key of [
-    'enabled',
     'monitorEnabled',
     'sources.monitor.cpuPct',
     'sources.monitor.consecutiveSamples',
@@ -89,17 +95,36 @@ check('tabShowsField 识别各页实际展示的字段（含服务端 sources.* 
     'sources.certs.cooldownMinutes',
     'remindersEnabled',
     'missedGraceMinutes',
-    'toastDurationMs',
-    'dndEnabled',
-    'dndStart',
+    'scheduleEnabled',
+    'shortcutsEnabled',
+    'warnDays',
+    'criticalDays',
+    'intervalMs',
   ]) {
     assert.equal(tabShowsField(nc, key), true, key);
   }
-  assert.equal(tabShowsField(nc, 'retentionDays'), false);
-  assert.equal(tabShowsField(nc, 'historyLimit'), false);
+  // Notification Center 只保留应用通知来源开关与来源参数，不再展示全局投递/免打扰配置
+  for (const key of [
+    'enabled',
+    'sound',
+    'toastEnabled',
+    'toastDurationMs',
+    'retentionDays',
+    'historyLimit',
+    'dndEnabled',
+    'dndStart',
+    'dndEnd',
+    'gmailAddress',
+  ]) {
+    assert.equal(tabShowsField(nc, key), false, key);
+  }
   assert.equal(tabShowsField(SETTINGS_SUBTAB_INDEX.general, 'toastDurationMs'), true);
-  assert.equal(tabShowsField(SETTINGS_SUBTAB_INDEX.monitoring, 'sources.monitor.cpuPct'), true);
-  assert.equal(tabShowsField(SETTINGS_SUBTAB_INDEX.monitoring, 'certsCooldownMinutes'), false);
+  assert.equal(tabShowsField(SETTINGS_SUBTAB_INDEX.general, 'cpuPct'), false);
+  const dnd = SETTINGS_SUBTAB_INDEX.dnd;
+  for (const key of ['dndEnabled', 'dndStart', 'dndEnd']) {
+    assert.equal(tabShowsField(dnd, key), true, key);
+  }
+  assert.equal(tabShowsField(dnd, 'missedGraceMinutes'), false);
 });
 
 check('Gmail 字段（本地 key 与服务端 gmail.* dotted 写法）都映射到 Gmail 页签', () => {
@@ -123,6 +148,27 @@ check('Gmail 字段（本地 key 与服务端 gmail.* dotted 写法）都映射�
   }
   assert.equal(tabShowsField(SETTINGS_SUBTAB_INDEX.notificationCenter, 'gmailEnabled'), false);
   assert.equal(tabShowsField(SETTINGS_SUBTAB_INDEX.general, 'gmailAddress'), false);
+});
+
+check('Gmail 按应用开关位于 Notification Center 页签并映射到对应字段', () => {
+  const nc = SETTINGS_SUBTAB_INDEX.notificationCenter;
+  for (const key of [
+    'gmailMonitor',
+    'gmailCerts',
+    'gmailReminders',
+    'gmailSchedule',
+    'gmailShortcuts',
+    'gmail.sources.monitor',
+    'gmail.sources.certs',
+    'gmail.sources.reminders',
+    'gmail.sources.schedule',
+    'gmail.sources.shortcuts',
+  ]) {
+    assert.equal(settingsSubTabOfField(key), nc, key);
+    assert.equal(tabShowsField(nc, key), true, key);
+  }
+  assert.equal(tabShowsField(SETTINGS_SUBTAB_INDEX.gmail, 'gmailMonitor'), false);
+  assert.equal(tabShowsField(SETTINGS_SUBTAB_INDEX.gmail, 'gmail.sources.monitor'), false);
 });
 
 console.log(`\nnotification settings tabs tests: ${passed} passed`);

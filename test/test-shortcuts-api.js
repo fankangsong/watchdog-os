@@ -121,6 +121,17 @@ async function waitForRunStatus(id, runId, statuses, headers = {}, timeoutMs = 8
   }
 }
 
+async function waitForNotification(predicate, headers, timeoutMs = 8000) {
+  const started = Date.now();
+  for (;;) {
+    const r = await json('/api/notifications?limit=50', { headers });
+    const hit = (r.body.items || []).find(predicate);
+    if (hit) return hit;
+    if (Date.now() - started > timeoutMs) return null;
+    await sleep(200);
+  }
+}
+
 (async () => {
   fs.mkdirSync(TMP, { recursive: true });
   fs.mkdirSync(SCRIPT_ROOT, { recursive: true });
@@ -194,6 +205,20 @@ async function waitForRunStatus(id, runId, statuses, headers = {}, timeoutMs = 8
     ok('log has content', log1.status === 200 && log1.body.text.includes('hello shortcuts'), `bytes=${log1.body.size}`);
     const log2 = await json(`/api/shortcuts/runs/${runId}/log?offset=${log1.body.nextOffset}`, { headers: H });
     ok('log offset can be advanced', log2.status === 200 && log2.body.text.length >= 0, `nextOffset=${log2.body.nextOffset}`);
+
+    /* 运行完成通知：快捷指令运行结束后生成 source=shortcuts 通知（含执行记录与日志尾部） */
+    const helloNote = await waitForNotification(
+      (n) => n.source === 'shortcuts' && n.title === 'Shortcut Succeeded: Hello',
+      H
+    );
+    ok(
+      'shortcut run notification delivered',
+      !!helloNote && helloNote.level === 'success' &&
+        helloNote.body.includes('Result: Succeeded') &&
+        helloNote.body.includes('Exit Code: 0') &&
+        helloNote.body.includes('hello shortcuts'),
+      JSON.stringify(helloNote).slice(0, 300)
+    );
 
     /* 失败脚本 */
     const failScript = makeScript('fail.js', "console.error('boom');\nprocess.exit(1);\n");

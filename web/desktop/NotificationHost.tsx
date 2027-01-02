@@ -422,9 +422,13 @@ export function NotificationHost() {
                       ? 'Certificates'
                       : item.source === 'reminder'
                         ? 'Reminder'
-                        : item.source === 'test'
-                          ? 'Test Reminder'
-                          : 'System'}{' '}
+                        : item.source === 'schedule'
+                          ? 'Schedule Task'
+                          : item.source === 'shortcuts'
+                            ? 'Shortcuts'
+                            : item.source === 'test'
+                              ? 'Test Reminder'
+                              : 'System'}{' '}
                   · {formatTime(item.createdAt)}
                 </div>
                 <div className="pt-ntf-toast-actions">

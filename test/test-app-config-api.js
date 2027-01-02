@@ -193,7 +193,8 @@ async function putJson(url, body, headers = {}) {
     ok(
       'notifications defaults',
       r.status === 200 && r.json.config.enabled === true && r.json.config.toastDurationMs === 7000 &&
-        r.json.config.dndEnabled === false && r.json.config.sources.monitor.cpuPct === 90,
+        r.json.config.dndEnabled === false && r.json.config.sources.monitor.cpuPct === 90 &&
+        r.json.config.sources.schedule.enabled === true && r.json.config.sources.shortcuts.enabled === true,
       JSON.stringify(r.json.config)
     );
     r = await putJson(BASE + '/api/config/apps/notifications', { dndEnabled: true, dndStart: '22:00', dndEnd: '07:00', sources: { monitor: { cpuPct: 85 } } }, H);
@@ -211,6 +212,18 @@ async function putJson(url, body, headers = {}) {
     ok('notifications threshold out of range 400 with field', r.status === 400 && r.json.field === 'sources.monitor.cpuPct', JSON.stringify(r.json));
     r = await putJson(BASE + '/api/config/apps/notifications', { unknownField: true }, H);
     ok('notifications unknown field 400', r.status === 400 && r.json.field === 'unknownField', JSON.stringify(r.json));
+    r = await putJson(BASE + '/api/config/apps/notifications', { sources: { schedule: { enabled: false } } }, H);
+    ok(
+      'notifications schedule/shortcuts source merge',
+      r.status === 200 && r.json.config.sources.schedule.enabled === false && r.json.config.sources.shortcuts.enabled === true,
+      JSON.stringify(r.json.config.sources)
+    );
+    r = await putJson(BASE + '/api/config/apps/notifications', { sources: { shortcuts: { enabled: 'no' } } }, H);
+    ok(
+      'notifications invalid shortcuts source 400 with field',
+      r.status === 400 && r.json.field === 'sources.shortcuts.enabled',
+      JSON.stringify(r.json)
+    );
 
     // notifications gmail 配置（个人 Gmail 应用专用密码，局部合并 + 严格校验 + 密码脱敏/保持/清空）
     r = await getJson(BASE + '/api/config/apps/notifications', H);
@@ -219,6 +232,9 @@ async function putJson(url, body, headers = {}) {
       r.status === 200 && r.json.config.gmail && r.json.config.gmail.enabled === false &&
         r.json.config.gmail.address === '' && r.json.config.gmail.to === '' &&
         r.json.config.gmail.minLevel === 'warning' && r.json.config.gmail.appPassword === undefined &&
+        r.json.config.gmail.sources.monitor === true && r.json.config.gmail.sources.certs === true &&
+        r.json.config.gmail.sources.reminders === true && r.json.config.gmail.sources.schedule === true &&
+        r.json.config.gmail.sources.shortcuts === true &&
         r.json.secrets['gmail.appPassword'] === false,
       JSON.stringify(r.json)
     );
@@ -248,11 +264,35 @@ async function putJson(url, body, headers = {}) {
     ok('notifications gmail invalid to 400 with field', r.status === 400 && r.json.field === 'gmail.to', JSON.stringify(r.json));
     r = await putJson(BASE + '/api/config/apps/notifications', { gmail: { minLevel: 'debug' } }, H);
     ok('notifications gmail invalid minLevel 400 with field', r.status === 400 && r.json.field === 'gmail.minLevel', JSON.stringify(r.json));
+    r = await putJson(BASE + '/api/config/apps/notifications', { gmail: { sources: { monitor: false } } }, H);
+    ok(
+      'notifications gmail per-source switch partial merge',
+      r.status === 200 && r.json.config.gmail.sources.monitor === false &&
+        r.json.config.gmail.sources.certs === true && r.json.config.gmail.sources.reminders === true &&
+        r.json.config.gmail.sources.schedule === true && r.json.config.gmail.sources.shortcuts === true &&
+        r.json.secrets['gmail.appPassword'] === true,
+      JSON.stringify(r.json)
+    );
+    r = await putJson(BASE + '/api/config/apps/notifications', { gmail: { sources: { schedule: false } } }, H);
+    ok(
+      'notifications gmail schedule source switch merge',
+      r.status === 200 && r.json.config.gmail.sources.monitor === false && r.json.config.gmail.sources.schedule === false &&
+        r.json.config.gmail.sources.shortcuts === true,
+      JSON.stringify(r.json)
+    );
+    r = await putJson(BASE + '/api/config/apps/notifications', { gmail: { sources: { certs: 'yes' } } }, H);
+    ok(
+      'notifications gmail invalid source switch 400 with field',
+      r.status === 400 && r.json.field === 'gmail.sources.certs',
+      JSON.stringify(r.json)
+    );
     r = await putJson(BASE + '/api/config/apps/notifications', { gmail: { to: '' } }, H);
     ok(
       'notifications gmail partial update keeps stored app password',
       r.status === 200 && r.json.config.gmail.to === '' && r.json.config.gmail.address === 'tester@gmail.com' &&
-        r.json.config.gmail.minLevel === 'critical' && r.json.secrets['gmail.appPassword'] === true,
+        r.json.config.gmail.minLevel === 'critical' && r.json.config.gmail.sources.monitor === false &&
+        r.json.config.gmail.sources.schedule === false &&
+        r.json.secrets['gmail.appPassword'] === true,
       JSON.stringify(r.json)
     );
     r = await putJson(BASE + '/api/config/apps/notifications', { gmail: { appPassword: '' } }, H);

@@ -253,6 +253,13 @@ apps:
       to: ""
       # 触发邮件的最低通知级别：info / success / warning / critical
       minLevel: warning
+      # 按通知来源（应用）控制是否发邮件；test 测试通知永不发邮件
+      sources:
+        monitor: true
+        certs: true
+        reminders: true
+        schedule: true
+        shortcuts: true
     sources:
       # 系统监控告警（读取现有采集结果，不重复跑采集；首次采样只建基线，连续超阈值才告警）
       monitor:
@@ -269,4 +276,10 @@ apps:
         cooldownMinutes: 360
         recovery: true
       reminders:
+        enabled: true
+      # Schedule 托管任务每次执行后的执行记录通知
+      schedule:
+        enabled: true
+      # Shortcuts 每次运行结束后的结果通知
+      shortcuts:
         enabled: true

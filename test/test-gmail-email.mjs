@@ -46,6 +46,7 @@ function gmailCfg(overrides = {}) {
     appPassword: APP_PASSWORD_TRIMMED,
     to: '',
     minLevel: 'warning',
+    sources: { monitor: true, certs: true, reminders: true, schedule: true, shortcuts: true },
     ...overrides,
   };
 }
@@ -72,7 +73,10 @@ check('config: gmail 默认值与归一化（去空格、trim、非法值回落�
     appPassword: '',
     to: '',
     minLevel: 'warning',
+    sources: { monitor: true, certs: true, reminders: true, schedule: true, shortcuts: true },
   });
+  assert.deepEqual(def.apps.notifications.sources.schedule, { enabled: true });
+  assert.deepEqual(def.apps.notifications.sources.shortcuts, { enabled: true });
 
   const normalized = normalizeRawConfig({
     apps: {
@@ -83,6 +87,7 @@ check('config: gmail 默认值与归一化（去空格、trim、非法值回落�
           appPassword: APP_PASSWORD,
           to: ' alert@example.com ',
           minLevel: 'critical',
+          sources: { monitor: false },
         },
       },
     },
@@ -93,6 +98,7 @@ check('config: gmail 默认值与归一化（去空格、trim、非法值回落�
     appPassword: APP_PASSWORD_TRIMMED,
     to: 'alert@example.com',
     minLevel: 'critical',
+    sources: { monitor: false, certs: true, reminders: true, schedule: true, shortcuts: true },
   });
 
   const bad = normalizeRawConfig({
@@ -104,6 +110,7 @@ check('config: gmail 默认值与归一化（去空格、trim、非法值回落�
           appPassword: 'too-short',
           to: 'bad@@example',
           minLevel: 'verbose',
+          sources: { monitor: 'yes', reminders: false, schedule: false },
         },
       },
     },
@@ -114,6 +121,7 @@ check('config: gmail 默认值与归一化（去空格、trim、非法值回落�
     appPassword: '',
     to: '',
     minLevel: 'warning',
+    sources: { monitor: true, certs: true, reminders: false, schedule: false, shortcuts: true },
   });
 });
 
@@ -162,6 +170,24 @@ check('gating: 级别阈值、来源过滤与未配置凭据', () => {
   assert.equal(channel.shouldEmailNotification(item(), gmailCfg({ address: '' })), false);
   assert.equal(channel.shouldEmailNotification(item(), gmailCfg({ appPassword: 'bad' })), false);
   assert.equal(channel.shouldEmailNotification(item(), gmailCfg({ to: 'bad' })), false);
+  // 按通知来源（应用）勾选：关闭某一个来源不影响其它来源
+  const allOn = { monitor: true, certs: true, reminders: true, schedule: true, shortcuts: true };
+  const monitorOff = gmailCfg({ sources: { ...allOn, monitor: false } });
+  assert.equal(channel.shouldEmailNotification(item({ source: 'monitor' }), monitorOff), false);
+  assert.equal(channel.shouldEmailNotification(item({ source: 'certs' }), monitorOff), true);
+  const certsOff = gmailCfg({ sources: { ...allOn, certs: false } });
+  assert.equal(channel.shouldEmailNotification(item({ source: 'certs' }), certsOff), false);
+  assert.equal(channel.shouldEmailNotification(item({ source: 'monitor' }), certsOff), true);
+  const remindersOff = gmailCfg({ sources: { ...allOn, reminders: false }, minLevel: 'info' });
+  assert.equal(channel.shouldEmailNotification(item({ source: 'reminder', level: 'info' }), remindersOff), false);
+  const remindersOn = gmailCfg({ sources: allOn, minLevel: 'info' });
+  assert.equal(channel.shouldEmailNotification(item({ source: 'reminder', level: 'info' }), remindersOn), true);
+  const scheduleOff = gmailCfg({ sources: { ...allOn, schedule: false } });
+  assert.equal(channel.shouldEmailNotification(item({ source: 'schedule' }), scheduleOff), false);
+  assert.equal(channel.shouldEmailNotification(item({ source: 'shortcuts' }), scheduleOff), true);
+  const shortcutsOff = gmailCfg({ sources: { ...allOn, shortcuts: false } });
+  assert.equal(channel.shouldEmailNotification(item({ source: 'shortcuts' }), shortcutsOff), false);
+  assert.equal(channel.shouldEmailNotification(item({ source: 'schedule' }), shortcutsOff), true);
 });
 
 check('mime: UTF-8 subject 编码、头注入清理、正文 base64 折行与 CRLF', () => {

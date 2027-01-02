@@ -1,8 +1,23 @@
 import type { CertDomainSnapshot, CertsThresholds } from '../../../api';
-import { fmtDate, fmtDateTime, fmtDays, runwayClass, runwayPct, STATUS_CLASS, STATUS_TEXT } from '../lib';
+import { Tooltip } from '../../../ui/Tooltip';
+import {
+  fmtDate,
+  fmtDateTime,
+  fmtDays,
+  fmtYmdOffset,
+  runwayClass,
+  todayBaseMs,
+  STATUS_CLASS,
+  STATUS_TEXT,
+} from '../lib';
+
+/** 跑道刻度总天数（左 90d / 右 0d） */
+const RUNWAY_DAYS = 90;
+/** 每格代表 1 天：从左到右为 90d … 0d，共 91 格 */
+const RUNWAY_CELL_DAYS = Array.from({ length: RUNWAY_DAYS + 1 }, (_, i) => RUNWAY_DAYS - i);
 
 /**
- * 右侧主面板：Overview（证书事实 + 剩余天数刻度条）。
+ * 右侧主面板：Overview（证书事实 + 剩余天数方块刻度条）。
  * runDays 取本机与在役证书中较短者；无本机证书时显示 External 说明。
  */
 export function DomainPanel({ domain, thresholds }: { domain: CertDomainSnapshot; thresholds: CertsThresholds }) {
@@ -11,6 +26,9 @@ export function DomainPanel({ domain, thresholds }: { domain: CertDomainSnapshot
     domain.probe.daysRemaining != null && (local == null || domain.probe.daysRemaining < local.daysRemaining)
       ? domain.probe.daysRemaining
       : local?.daysRemaining ?? domain.probe.daysRemaining;
+  const baseMs = todayBaseMs();
+  const fillClass = runwayClass(runDays, thresholds.warnDays, thresholds.criticalDays);
+  const markDate = (days: number) => fmtYmdOffset(baseMs, days);
 
   return (
     <div className="ptc-panel">
@@ -48,13 +66,30 @@ export function DomainPanel({ domain, thresholds }: { domain: CertDomainSnapshot
       )}
 
       <div className="ptc-sect">Runway (0–90 Days)</div>
-      <div className="ptc-bar">
-        <div
-          className={`ptc-bar-fill ${runwayClass(runDays, thresholds.warnDays, thresholds.criticalDays)}`}
-          style={{ width: `${runwayPct(runDays)}%` }}
-        />
-        <span className="ptc-bar-mark warn-mark" style={{ left: `${markPct(thresholds.warnDays)}%` }} title={`Warn < ${thresholds.warnDays}d`} />
-        <span className="ptc-bar-mark crit-mark" style={{ left: `${markPct(thresholds.criticalDays)}%` }} title={`Critical < ${thresholds.criticalDays}d`} />
+      <div className="ptc-runway">
+        <div className="ptc-runway-ticks" role="img" aria-label={`Thresholds: Warn ${fmtDays(thresholds.warnDays)}, Critical ${fmtDays(thresholds.criticalDays)}`}>
+          <Tooltip
+            className="ptc-tick warn-tick"
+            style={{ left: `${markPct(thresholds.warnDays)}%` }}
+            content={`Warn Threshold · ${fmtDays(thresholds.warnDays)} · ${markDate(thresholds.warnDays)}`}
+          />
+          <Tooltip
+            className="ptc-tick crit-tick"
+            style={{ left: `${markPct(thresholds.criticalDays)}%` }}
+            content={`Critical Threshold · ${fmtDays(thresholds.criticalDays)} · ${markDate(thresholds.criticalDays)}`}
+          />
+        </div>
+        <div className="ptc-bar" role="img" aria-label={`Runway: ${fmtDays(runDays)}`}>
+          <div className="ptc-bar-cells">
+            {RUNWAY_CELL_DAYS.map((days) => (
+              <Tooltip
+                key={days}
+                className={`ptc-bar-cell${runDays != null && days <= runDays ? ` ${fillClass}` : ''}`}
+                content={fmtYmdOffset(baseMs, days)}
+              />
+            ))}
+          </div>
+        </div>
       </div>
       <div className="ptc-bar-scale">
         <span>90d</span>
@@ -69,7 +104,7 @@ export function DomainPanel({ domain, thresholds }: { domain: CertDomainSnapshot
   );
 }
 
-/** 阈值刻度在 0–90 天条上的位置（warn=30d → 66.7%，critical=14d → 84.4%） */
+/** 阈值刻度在第 days 天格右缘的位置（91 格逐日方块：90d → 0d） */
 function markPct(days: number): number {
-  return Math.min(100, Math.max(0, ((90 - days) / 90) * 100));
+  return Math.min(100, Math.max(0, ((RUNWAY_DAYS + 1 - days) / (RUNWAY_DAYS + 1)) * 100));
 }

@@ -9,6 +9,8 @@
   --pt-ntf-paper: var(--color-system-01);
   --pt-ntf-accent: var(--color-theme-04);
   --pt-ntf-focus: var(--color-outline);
+  --pt-ntf-lamp-on: var(--color-theme-06);
+  --pt-ntf-lamp-off: var(--color-error);
   font-family: var(--ui-font);
   font-size: var(--ui-font-size);
   color: var(--pt-ntf-ink);
@@ -685,26 +687,33 @@ html[data-wd-layout="mobile"] .pt-ntf-quick-row {
   box-sizing: border-box;
 }
 
-.pt-ntf-nc-action {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.pt-ntf-nc-action > button,
-.pt-ntf-nc-switch > button {
-  margin: 0;
-}
-
-.pt-ntf-nc-action > button {
-  align-self: flex-start;
-}
-
 .pt-ntf-nc-switch {
   display: flex;
   justify-content: flex-end;
-  align-items: flex-start;
-  min-width: 64px;
+  align-items: center;
+  gap: 8px;
+  min-width: 96px;
+}
+
+.pt-ntf-nc-switch-bar {
+  flex-wrap: nowrap;
+}
+
+/* Notification Center 来源开关状态灯：开启绿色 / 关闭红色，圆形像素灯（不覆盖 .classicy*） */
+.pt-ntf-nc-lamp {
+  flex: none;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--color-black);
+  border-radius: 50%;
+  background: var(--pt-ntf-lamp-off);
+}
+
+.pt-ntf-nc-lamp[data-state="on"] {
+  background: var(--pt-ntf-lamp-on);
+  /* Platinum 主题的 --color-theme-06 实际是深蓝（#000088），用色相旋转 + 提亮映射为亮绿色（约 #00ff00），保持零颜色字面量 */
+  filter: hue-rotate(-120deg) brightness(2);
 }
 
 html[data-wd-layout="mobile"] .pt-ntf-nc-page {
