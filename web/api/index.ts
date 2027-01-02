@@ -2639,6 +2639,13 @@ export interface NotificationsAppConfig {
   missedGraceMinutes: number;
   retentionDays: number;
   historyLimit: number;
+  /** appPassword 仅 PUT 写入；GET 响应脱敏，通过 secrets['gmail.appPassword'] 判断是否已保存 */
+  gmail: {
+    enabled: boolean;
+    address: string;
+    to: string;
+    minLevel: 'info' | 'success' | 'warning' | 'critical';
+  };
   sources: {
     monitor: {
       enabled: boolean;

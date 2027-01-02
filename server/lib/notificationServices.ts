@@ -7,8 +7,9 @@
 
 import { startReminderScheduler, stopReminderScheduler } from './notificationScheduler';
 import { startNotificationRules, stopNotificationRules } from './notificationRules';
+import { startEmailChannel, stopEmailChannel } from './emailChannel';
 
-/** 启动提醒调度器与监控/证书规则引擎（两者内部均幂等） */
+/** 启动提醒调度器、监控/证书规则引擎与 Gmail 邮件渠道（内部均幂等） */
 export function startNotificationServices(): void {
   try {
     startReminderScheduler();
@@ -20,9 +21,14 @@ export function startNotificationServices(): void {
   } catch (e) {
     console.warn('[notifications] 通知规则引擎启动失败:', (e as Error).message);
   }
+  try {
+    startEmailChannel();
+  } catch (e) {
+    console.warn('[notifications] Gmail 邮件渠道启动失败:', (e as Error).message);
+  }
 }
 
-/** 停止提醒调度器与规则引擎并清理定时器 */
+/** 停止提醒调度器、规则引擎与 Gmail 渠道并清理定时器 */
 export function stopNotificationServices(): void {
   try {
     stopReminderScheduler();
@@ -31,6 +37,11 @@ export function stopNotificationServices(): void {
   }
   try {
     stopNotificationRules();
+  } catch {
+    /* 停机清理忽略异常 */
+  }
+  try {
+    stopEmailChannel();
   } catch {
     /* 停机清理忽略异常 */
   }

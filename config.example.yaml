@@ -242,6 +242,17 @@ apps:
     # 已读/已关闭历史保留天数（1 ~ 365）与历史总条数上限（50 ~ 2000）
     retentionDays: 30
     historyLimit: 500
+    # Gmail 邮件通知（个人 Gmail + 应用专用密码，服务端经 smtp.gmail.com:465 TLS 直发，零第三方依赖）
+    gmail:
+      enabled: false
+      # 发件与 SMTP 登录地址（个人 Gmail，如 you@gmail.com）
+      address: ""
+      # Google 应用专用密码（16 位字母数字，需先开启两步验证；config.yaml 0600 保存、API 脱敏、不写日志）
+      appPassword: ""
+      # 收件地址（留空 = 发给自己）
+      to: ""
+      # 触发邮件的最低通知级别：info / success / warning / critical
+      minLevel: warning
     sources:
       # 系统监控告警（读取现有采集结果，不重复跑采集；首次采样只建基线，连续超阈值才告警）
       monitor:

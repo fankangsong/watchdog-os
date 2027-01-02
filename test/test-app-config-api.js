@@ -212,6 +212,63 @@ async function putJson(url, body, headers = {}) {
     r = await putJson(BASE + '/api/config/apps/notifications', { unknownField: true }, H);
     ok('notifications unknown field 400', r.status === 400 && r.json.field === 'unknownField', JSON.stringify(r.json));
 
+    // notifications gmail 配置（个人 Gmail 应用专用密码，局部合并 + 严格校验 + 密码脱敏/保持/清空）
+    r = await getJson(BASE + '/api/config/apps/notifications', H);
+    ok(
+      'notifications gmail defaults and secret masked',
+      r.status === 200 && r.json.config.gmail && r.json.config.gmail.enabled === false &&
+        r.json.config.gmail.address === '' && r.json.config.gmail.to === '' &&
+        r.json.config.gmail.minLevel === 'warning' && r.json.config.gmail.appPassword === undefined &&
+        r.json.secrets['gmail.appPassword'] === false,
+      JSON.stringify(r.json)
+    );
+    r = await putJson(BASE + '/api/config/apps/notifications', {
+      gmail: {
+        enabled: true,
+        address: 'tester@gmail.com',
+        appPassword: 'abcd efgh ijkl mnop',
+        to: 'alerts@example.com',
+        minLevel: 'critical',
+      },
+    }, H);
+    ok(
+      'notifications gmail valid save strips spaces and masks app password',
+      r.status === 200 && r.json.restartRequired === false &&
+        r.json.config.gmail.enabled === true && r.json.config.gmail.address === 'tester@gmail.com' &&
+        r.json.config.gmail.to === 'alerts@example.com' && r.json.config.gmail.minLevel === 'critical' &&
+        r.json.config.gmail.appPassword === undefined && r.json.secrets['gmail.appPassword'] === true &&
+        !r.text.includes('abcdefghijklmnop') && !r.text.includes('abcd efgh'),
+      r.text.slice(0, 400)
+    );
+    r = await putJson(BASE + '/api/config/apps/notifications', { gmail: { address: 'not-an-email' } }, H);
+    ok('notifications gmail invalid address 400 with field', r.status === 400 && r.json.field === 'gmail.address', JSON.stringify(r.json));
+    r = await putJson(BASE + '/api/config/apps/notifications', { gmail: { appPassword: 'short' } }, H);
+    ok('notifications gmail invalid app password 400 with field', r.status === 400 && r.json.field === 'gmail.appPassword', JSON.stringify(r.json));
+    r = await putJson(BASE + '/api/config/apps/notifications', { gmail: { to: 'bad@@example' } }, H);
+    ok('notifications gmail invalid to 400 with field', r.status === 400 && r.json.field === 'gmail.to', JSON.stringify(r.json));
+    r = await putJson(BASE + '/api/config/apps/notifications', { gmail: { minLevel: 'debug' } }, H);
+    ok('notifications gmail invalid minLevel 400 with field', r.status === 400 && r.json.field === 'gmail.minLevel', JSON.stringify(r.json));
+    r = await putJson(BASE + '/api/config/apps/notifications', { gmail: { to: '' } }, H);
+    ok(
+      'notifications gmail partial update keeps stored app password',
+      r.status === 200 && r.json.config.gmail.to === '' && r.json.config.gmail.address === 'tester@gmail.com' &&
+        r.json.config.gmail.minLevel === 'critical' && r.json.secrets['gmail.appPassword'] === true,
+      JSON.stringify(r.json)
+    );
+    r = await putJson(BASE + '/api/config/apps/notifications', { gmail: { appPassword: '' } }, H);
+    ok(
+      'notifications gmail clear app password',
+      r.status === 200 && r.json.secrets['gmail.appPassword'] === false && r.json.config.gmail.appPassword === undefined,
+      JSON.stringify(r.json)
+    );
+    const gmailTestNoPw = await fetch(BASE + '/api/notifications/email/test', { method: 'POST', headers: H });
+    const gmailTestNoPwJson = await gmailTestNoPw.json().catch(() => null);
+    ok(
+      'notifications gmail test endpoint rejects missing credentials 400 with field',
+      gmailTestNoPw.status === 400 && gmailTestNoPwJson && gmailTestNoPwJson.field === 'gmail.appPassword',
+      JSON.stringify(gmailTestNoPwJson)
+    );
+
     // 重启字段与即时字段标记
     r = await putJson(BASE + '/api/config/apps/editor', { drafts: { maxEntries: 60 } }, H);
     ok('editor non-restart field live', r.status === 200 && r.json.restartRequired === false && r.json.restartFields.length === 0);

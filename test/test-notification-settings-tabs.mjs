@@ -19,16 +19,17 @@ function check(name, fn) {
   console.log(`PASS ${name}`);
 }
 
-check('二级页签顺序固定为 General / Do Not Disturb / Monitoring / Notification Center', () => {
+check('二级页签顺序固定为 General / Do Not Disturb / Monitoring / Notification Center / Gmail', () => {
   assert.deepEqual(
     SETTINGS_SUBTABS.map((t) => t.title),
-    ['General', 'Do Not Disturb', 'Monitoring', 'Notification Center']
+    ['General', 'Do Not Disturb', 'Monitoring', 'Notification Center', 'Gmail']
   );
   assert.deepEqual(SETTINGS_SUBTAB_INDEX, {
     general: 0,
     dnd: 1,
     monitoring: 2,
     notificationCenter: 3,
+    gmail: 4,
   });
 });
 
@@ -99,6 +100,29 @@ check('tabShowsField 识别各页实际展示的字段（含服务端 sources.* 
   assert.equal(tabShowsField(SETTINGS_SUBTAB_INDEX.general, 'toastDurationMs'), true);
   assert.equal(tabShowsField(SETTINGS_SUBTAB_INDEX.monitoring, 'sources.monitor.cpuPct'), true);
   assert.equal(tabShowsField(SETTINGS_SUBTAB_INDEX.monitoring, 'certsCooldownMinutes'), false);
+});
+
+check('Gmail 字段（本地 key 与服务端 gmail.* dotted 写法）都映射到 Gmail 页签', () => {
+  const gmail = SETTINGS_SUBTAB_INDEX.gmail;
+  for (const key of [
+    'gmailEnabled',
+    'gmailAddress',
+    'gmailAppPassword',
+    'gmailTo',
+    'gmailMinLevel',
+    'gmail.enabled',
+    'gmail.address',
+    'gmail.appPassword',
+    'gmail.to',
+    'gmail.minLevel',
+  ]) {
+    assert.equal(settingsSubTabOfField(key), gmail, key);
+  }
+  for (const key of ['gmailEnabled', 'gmail.address', 'gmail.appPassword', 'gmail.to', 'gmail.minLevel']) {
+    assert.equal(tabShowsField(gmail, key), true, key);
+  }
+  assert.equal(tabShowsField(SETTINGS_SUBTAB_INDEX.notificationCenter, 'gmailEnabled'), false);
+  assert.equal(tabShowsField(SETTINGS_SUBTAB_INDEX.general, 'gmailAddress'), false);
 });
 
 console.log(`\nnotification settings tabs tests: ${passed} passed`);

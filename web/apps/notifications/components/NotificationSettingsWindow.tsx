@@ -2,9 +2,10 @@
  * 通知设置独立窗口（应用菜单 Settings… / 主窗口工具栏 Settings… / 铃铛下拉 Settings… 打开，条件渲染挂载）：
  * - 遵守 docs/design-guide.md §9 控制面板范式：独立 ClassicyWindow、不可缩放/折叠/调整大小、
  *   initialSize={[680, 0]} 高度随当前页签贴合、scrollable="whenCapped"、传入 appMenu；
- * - 内部用 ClassicyTabs（medium 档）分 General / Do Not Disturb / Monitoring / Notification Center 四页，
+ * - 内部用 ClassicyTabs（medium 档）分 General / Do Not Disturb / Monitoring / Notification Center / Gmail 五页，
  *   前三页排「左标签列 + 控件列」（.pt-ntf-set-page）；Notification Center 页用三列 Grid
- *   （标题和描述｜配置项目｜开关），集中呈现来源与投递开关并共享同一 draft；
+ *   （标题和描述｜配置项目｜开关），集中呈现来源与投递开关并共享同一 draft；Gmail 页配置个人 Gmail
+ *   应用专用密码邮件通知（凭据仅存 config.yaml、API 脱敏，提供测试邮件按钮）；
  * - 草稿 state 放在 ClassicyTabs 外层父组件，切页签或程序化重挂载均不丢草稿；
  *   本地校验或 AppConfigError.field 出错时，当前页已展示该字段则就地提示，否则跳转到含错误的页签。
  */
@@ -13,6 +14,7 @@ import {
   ClassicyButton,
   ClassicyForm,
   ClassicyInput,
+  ClassicyPopUpMenu,
   ClassicyTabs,
   ClassicyToggleButton,
   ClassicyWindow,
@@ -20,6 +22,7 @@ import {
   type ClassicyMenuItem,
 } from '@classicy/classicy';
 import { AppConfigError, fetchAppConfig, type NotificationsAppConfig } from '../../../api';
+import { NotificationApiError, sendTestGmailApi } from '../api';
 import {
   requestOpenNotificationCenter,
   saveNotificationSettings,
@@ -58,7 +61,24 @@ interface NotificationDraft {
   certsCooldownMinutes: string;
   certsRecovery: boolean;
   remindersEnabled: boolean;
+  gmailEnabled: boolean;
+  gmailAddress: string;
+  gmailTo: string;
+  gmailMinLevel: GmailMinLevel;
 }
+
+type GmailMinLevel = NotificationsAppConfig['gmail']['minLevel'];
+
+const GMAIL_LEVEL_OPTIONS: Array<{ value: GmailMinLevel; label: string }> = [
+  { value: 'info', label: 'Info (All)' },
+  { value: 'success', label: 'Success and Above' },
+  { value: 'warning', label: 'Warning and Above' },
+  { value: 'critical', label: 'Critical Only' },
+];
+
+const GMAIL_LEVEL_VALUES = new Set<string>(['info', 'success', 'warning', 'critical']);
+const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
+const GMAIL_APP_PASSWORD_RE = /^[A-Za-z0-9]{16}$/;
 
 const DEFAULTS = {
   toastDurationMs: 7000,
@@ -98,6 +118,10 @@ function toDraft(c: NotificationsAppConfig): NotificationDraft {
     certsCooldownMinutes: String(c.sources.certs.cooldownMinutes),
     certsRecovery: c.sources.certs.recovery,
     remindersEnabled: c.sources.reminders.enabled,
+    gmailEnabled: c.gmail?.enabled ?? false,
+    gmailAddress: c.gmail?.address ?? '',
+    gmailTo: c.gmail?.to ?? '',
+    gmailMinLevel: c.gmail?.minLevel ?? 'warning',
   };
 }
 
@@ -123,6 +147,11 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
   const [tabNonce, setTabNonce] = useState(0);
+  const [gmailPassword, setGmailPassword] = useState('');
+  const [gmailHasStoredPassword, setGmailHasStoredPassword] = useState(false);
+  const [gmailClearPassword, setGmailClearPassword] = useState(false);
+  const [testingEmail, setTestingEmail] = useState(false);
+  const [testEmailResult, setTestEmailResult] = useState<{ ok: boolean; text: string } | null>(null);
   const dirtyRef = useRef(false);
 
   // 组件挂载后（ClassicyWindow 已用完整 initialSize/initialPosition 注册窗口记录）再聚焦，不预创建默认坐标记录
@@ -136,6 +165,7 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
       .then((res) => {
         if (!alive) return;
         if (!dirtyRef.current) setDraft(toDraft(res.config));
+        setGmailHasStoredPassword(res.secrets?.['gmail.appPassword'] === true);
         setLoadError('');
       })
       .catch((e: unknown) => {
@@ -161,6 +191,35 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
     dirtyRef.current = true;
     setDraft((prev) => (prev ? { ...prev, ...p } : prev));
     clearErrorsFor(errorKeys);
+    setTestEmailResult(null);
+  };
+
+  const setGmailClear = (checked: boolean) => {
+    setGmailClearPassword(checked);
+    if (checked) setGmailPassword('');
+    clearErrorsFor(['gmail.appPassword']);
+    setTestEmailResult(null);
+  };
+
+  const handleTestEmail = () => {
+    if (saving || testingEmail) return;
+    setTestingEmail(true);
+    setTestEmailResult(null);
+    clearErrorsFor(['gmail.address', 'gmail.appPassword', 'gmail.to']);
+    void sendTestGmailApi()
+      .then(() => {
+        setTestEmailResult({ ok: true, text: 'Test email sent. Check your inbox and spam folder.' });
+      })
+      .catch((e: unknown) => {
+        if (e instanceof NotificationApiError && e.field) {
+          setFieldErrors({ [e.field]: e.message });
+          jumpToFieldTab(e.field);
+        }
+        setTestEmailResult({ ok: false, text: errorText(e) });
+      })
+      .finally(() => {
+        setTestingEmail(false);
+      });
   };
 
   const jumpToFieldTab = (field: string) => {
@@ -347,6 +406,30 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
     );
     if (certsCooldownMinutes === null) errors['sources.certs.cooldownMinutes'] = 'Enter a whole number from 1 to 1440.';
 
+    const gmailAddress = draft.gmailAddress.trim();
+    const gmailTo = draft.gmailTo.trim();
+    const gmailPasswordTrim = gmailPassword.replace(/\s+/g, '');
+    if (!GMAIL_LEVEL_VALUES.has(draft.gmailMinLevel)) {
+      errors['gmail.minLevel'] = 'Choose a valid minimum notification level.';
+    }
+    if (draft.gmailEnabled && !gmailAddress) {
+      errors['gmail.address'] = 'Gmail address is required.';
+    } else if (gmailAddress && !EMAIL_RE.test(gmailAddress)) {
+      errors['gmail.address'] = 'Enter a valid email address.';
+    }
+    if (gmailTo && !EMAIL_RE.test(gmailTo)) {
+      errors['gmail.to'] = 'Enter a valid email address, or leave blank to send to yourself.';
+    }
+    if (gmailPasswordTrim && !GMAIL_APP_PASSWORD_RE.test(gmailPasswordTrim)) {
+      errors['gmail.appPassword'] = 'App Password must be 16 letters or digits (spaces are ignored).';
+    } else if (draft.gmailEnabled) {
+      if (gmailClearPassword && !gmailPasswordTrim) {
+        errors['gmail.appPassword'] = 'Enter a new App Password or turn off Gmail alerts.';
+      } else if (!gmailPasswordTrim && !gmailHasStoredPassword) {
+        errors['gmail.appPassword'] = 'Enter the 16-character Google App Password.';
+      }
+    }
+
     setFieldErrors(errors);
     setSaveError('');
     const errorKeys = Object.keys(errors);
@@ -354,6 +437,15 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
       jumpToFieldTab(errorKeys[0]);
       return;
     }
+
+    const gmailPayload: Record<string, unknown> = {
+      enabled: draft.gmailEnabled,
+      address: gmailAddress,
+      to: gmailTo,
+      minLevel: draft.gmailMinLevel,
+    };
+    if (gmailPasswordTrim) gmailPayload.appPassword = gmailPasswordTrim;
+    else if (gmailClearPassword) gmailPayload.appPassword = '';
 
     const payload: Record<string, unknown> = {
       enabled: draft.enabled,
@@ -385,6 +477,7 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
           enabled: draft.remindersEnabled,
         },
       },
+      gmail: gmailPayload,
     };
 
     setSaving(true);
@@ -941,6 +1034,152 @@ export function NotificationSettingsWindow({ onClose, appMenu }: NotificationSet
                           checked: draft.dndEnabled,
                           onToggle: (next) => patch({ dndEnabled: next }, []),
                         })}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  title: 'Gmail',
+                  children: (
+                    <div className="pt-ntf-set-page">
+                      <LabeledCheckbox
+                        id="ntf-set-gmail-enabled"
+                        label="Send Notifications by Gmail"
+                        checked={draft.gmailEnabled}
+                        disabled={busy}
+                        onChange={(checked) => patch({ gmailEnabled: checked }, [])}
+                        hint={note(
+                          4,
+                          'gmail.enabled',
+                          'Server-side email alerts via smtp.gmail.com. Works even when the desktop is closed; test notifications are never emailed.'
+                        )}
+                      />
+                      <div className="pt-ntf-set-row">
+                        <label className="pt-ntf-set-label" htmlFor="ntf-set-gmail-address">
+                          Gmail Address
+                        </label>
+                        <div className="pt-ntf-set-field">
+                          <div className="pt-ntf-set-control-md">
+                            <ClassicyInput
+                              id="ntf-set-gmail-address"
+                              type="email"
+                              prefillValue={draft.gmailAddress}
+                              placeholder="you@gmail.com"
+                              disabled={busy || !draft.gmailEnabled}
+                              onChangeFunc={(e) => patch({ gmailAddress: e.target.value }, ['gmail.address'])}
+                            />
+                          </div>
+                          {note(4, 'gmail.address', 'Your personal Gmail address. Used as the sender and SMTP login.')}
+                        </div>
+                      </div>
+                      <div className="pt-ntf-set-row">
+                        <label className="pt-ntf-set-label" htmlFor="ntf-set-gmail-password">
+                          App Password
+                        </label>
+                        <div className="pt-ntf-set-field">
+                          <div className="pt-ntf-set-control-md">
+                            <ClassicyInput
+                              id="ntf-set-gmail-password"
+                              type="password"
+                              analyticsPrivate
+                              prefillValue={gmailPassword}
+                              placeholder={gmailHasStoredPassword ? 'Stored — leave blank to keep' : '16-character App Password'}
+                              disabled={busy || !draft.gmailEnabled || gmailClearPassword}
+                              onChangeFunc={(e) => {
+                                setGmailPassword(e.target.value);
+                                clearErrorsFor(['gmail.appPassword']);
+                                setTestEmailResult(null);
+                              }}
+                            />
+                          </div>
+                          <div className="pt-ntf-set-check">
+                            <LabeledCheckbox
+                              id="ntf-set-gmail-password-clear"
+                              label="Clear Stored App Password"
+                              checked={gmailClearPassword}
+                              disabled={busy || !gmailHasStoredPassword}
+                              onChange={setGmailClear}
+                            />
+                          </div>
+                          {note(
+                            4,
+                            'gmail.appPassword',
+                            gmailHasStoredPassword
+                              ? 'Stored in config.yaml (0600); leave blank to keep the existing password.'
+                              : 'Use a 16-character Google App Password (requires 2-Step Verification). Stored in config.yaml (0600), never returned by the API.'
+                          )}
+                        </div>
+                      </div>
+                      <div className="pt-ntf-set-row">
+                        <label className="pt-ntf-set-label" htmlFor="ntf-set-gmail-to">
+                          Send To
+                        </label>
+                        <div className="pt-ntf-set-field">
+                          <div className="pt-ntf-set-control-md">
+                            <ClassicyInput
+                              id="ntf-set-gmail-to"
+                              type="email"
+                              prefillValue={draft.gmailTo}
+                              placeholder="Leave blank to send to yourself"
+                              disabled={busy || !draft.gmailEnabled}
+                              onChangeFunc={(e) => patch({ gmailTo: e.target.value }, ['gmail.to'])}
+                            />
+                          </div>
+                          {note(4, 'gmail.to', 'Optional recipient. Leave blank to email your own Gmail address.')}
+                        </div>
+                      </div>
+                      <div className="pt-ntf-set-row">
+                        <label className="pt-ntf-set-label" htmlFor="ntf-set-gmail-min-level">
+                          Minimum Level
+                        </label>
+                        <div className="pt-ntf-set-field">
+                          <div className="pt-ntf-set-control-md">
+                            <ClassicyPopUpMenu
+                              id="ntf-set-gmail-min-level"
+                              options={GMAIL_LEVEL_OPTIONS}
+                              selected={draft.gmailMinLevel}
+                              disabled={busy || !draft.gmailEnabled}
+                              onChangeFunc={(e) => {
+                                const value = e.target.value;
+                                if (GMAIL_LEVEL_VALUES.has(value)) {
+                                  patch({ gmailMinLevel: value as GmailMinLevel }, ['gmail.minLevel']);
+                                }
+                              }}
+                            />
+                          </div>
+                          {note(
+                            4,
+                            'gmail.minLevel',
+                            'Only notifications at this level or higher are emailed. Default: Warning and Above.'
+                          )}
+                        </div>
+                      </div>
+                      <div className="pt-ntf-set-row">
+                        <span className="pt-ntf-set-label">Test Email</span>
+                        <div className="pt-ntf-set-field">
+                          <div className="pt-ntf-set-test-row">
+                            <ClassicyButton
+                              id="ntf-set-gmail-test"
+                              buttonType="button"
+                              margin="sm"
+                              padding="sm"
+                              disabled={busy || testingEmail}
+                              onClickFunc={handleTestEmail}
+                            >
+                              {testingEmail ? 'Sending…' : 'Send Test Email'}
+                            </ClassicyButton>
+                          </div>
+                          {testEmailResult ? (
+                            <div
+                              className={testEmailResult.ok ? 'pt-ntf-hint' : 'pt-ntf-error'}
+                              role={testEmailResult.ok ? 'status' : 'alert'}
+                            >
+                              {testEmailResult.text}
+                            </div>
+                          ) : (
+                            <div className="pt-ntf-hint">Uses saved settings. Save your changes before testing.</div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   ),

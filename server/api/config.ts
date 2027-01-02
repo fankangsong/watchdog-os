@@ -27,8 +27,12 @@ interface SchemaLeaf {
   /** stringList 专用：允许 null（用于 printers: null 表示管理全部） */
   nullable?: boolean;
   values?: string[];
-  /** string 专用：正则字符串，不匹配则返回 400 */
+  /** string / secret 专用：正则字符串，不匹配则返回 400 */
   pattern?: string;
+  /** pattern 不匹配时的自定义错误文案（缺省沿用 HH:mm 提示） */
+  patternMessage?: string;
+  /** secret 专用：校验/保存前去掉空白字符（用于 Google 应用专用密码展示空格） */
+  stripWhitespace?: boolean;
 }
 
 interface FieldError {
@@ -180,6 +184,31 @@ const SCHEMAS: Record<AppConfigKey, SchemaMap> = {
     missedGraceMinutes: { kind: 'int', min: 0, max: 1440 },
     retentionDays: { kind: 'int', min: 1, max: 365 },
     historyLimit: { kind: 'int', min: 50, max: 2000 },
+    gmail: {
+      enabled: { kind: 'bool' },
+      address: {
+        kind: 'string',
+        allowEmpty: true,
+        max: 254,
+        pattern: '^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+$',
+        patternMessage: 'address must be a valid email address',
+      },
+      appPassword: {
+        kind: 'secret',
+        max: 64,
+        pattern: '^[A-Za-z0-9]{16}$',
+        patternMessage: 'appPassword must be a 16-character Google App Password (letters and digits)',
+        stripWhitespace: true,
+      },
+      to: {
+        kind: 'string',
+        allowEmpty: true,
+        max: 254,
+        pattern: '^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+$',
+        patternMessage: 'to must be a valid email address or empty',
+      },
+      minLevel: { kind: 'enum', values: ['info', 'success', 'warning', 'critical'] },
+    },
     sources: {
       monitor: {
         enabled: { kind: 'bool' },
@@ -222,6 +251,7 @@ const SECRET_PATHS: Partial<Record<AppConfigKey, string[]>> = {
   chat: ['hermes.apiKey', 'hermes.apiServerKey'],
   printer: ['cupsPassword'],
   certs: ['npm.password'],
+  notifications: ['gmail.appPassword'],
 };
 
 function getAt(obj: unknown, dotted: string): unknown {
@@ -269,9 +299,13 @@ function validateLeaf(leaf: SchemaLeaf, value: unknown, field: string): unknown 
   }
   if (leaf.kind === 'secret') {
     if (typeof value !== 'string') return { error: `${field} must be a string`, field };
-    if (value === '') return '';
-    if (Buffer.byteLength(value, 'utf8') > (leaf.max ?? 4096)) return { error: `${field} is too long`, field };
-    return value;
+    const s = leaf.stripWhitespace ? value.replace(/\s+/g, '') : value;
+    if (s === '') return '';
+    if (Buffer.byteLength(s, 'utf8') > (leaf.max ?? 4096)) return { error: `${field} is too long`, field };
+    if (leaf.pattern && !new RegExp(leaf.pattern).test(s)) {
+      return { error: leaf.patternMessage || `${field} has an invalid format`, field };
+    }
+    return s;
   }
   if (leaf.kind === 'token') {
     if (typeof value !== 'string') return { error: `${field} must be a string`, field };
@@ -325,7 +359,7 @@ function validateLeaf(leaf: SchemaLeaf, value: unknown, field: string): unknown 
   if (!s && !leaf.allowEmpty) return { error: `${field} is required`, field };
   if (leaf.max && s.length > leaf.max) return { error: `${field} is too long`, field };
   if (leaf.pattern && s !== '' && !new RegExp(leaf.pattern).test(s)) {
-    return { error: `${field} must match HH:mm (24-hour)`, field };
+    return { error: leaf.patternMessage || `${field} must match HH:mm (24-hour)`, field };
   }
   return s;
 }

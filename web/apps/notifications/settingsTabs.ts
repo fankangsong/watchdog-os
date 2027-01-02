@@ -7,6 +7,7 @@ export const SETTINGS_SUBTABS = [
   { id: 'dnd', title: 'Do Not Disturb' },
   { id: 'monitoring', title: 'Monitoring' },
   { id: 'notificationCenter', title: 'Notification Center' },
+  { id: 'gmail', title: 'Gmail' },
 ] as const;
 
 export type SettingsSubTabId = (typeof SETTINGS_SUBTABS)[number]['id'];
@@ -16,6 +17,7 @@ export const SETTINGS_SUBTAB_INDEX: Record<SettingsSubTabId, number> = {
   dnd: 1,
   monitoring: 2,
   notificationCenter: 3,
+  gmail: 4,
 };
 
 /** 服务端 sources.<group>.<field> 或本地 camelCase 字段 → 统一规范 key */
@@ -31,6 +33,11 @@ const CANONICAL_FIELD: Record<string, string> = {
   'certs.cooldownMinutes': 'certsCooldownMinutes',
   'certs.recovery': 'certsRecovery',
   'reminders.enabled': 'remindersEnabled',
+  'gmail.enabled': 'gmailEnabled',
+  'gmail.address': 'gmailAddress',
+  'gmail.appPassword': 'gmailAppPassword',
+  'gmail.to': 'gmailTo',
+  'gmail.minLevel': 'gmailMinLevel',
 };
 
 function canonicalField(field: string): string {
@@ -72,6 +79,13 @@ const TAB_FIELDS: Record<SettingsSubTabId, ReadonlySet<string>> = {
     'dndStart',
     'dndEnd',
   ]),
+  gmail: new Set([
+    'gmailEnabled',
+    'gmailAddress',
+    'gmailAppPassword',
+    'gmailTo',
+    'gmailMinLevel',
+  ]),
 };
 
 /** 判断指定页签下标是否直接展示该字段（本地 key 或服务端 sources.* dotted field 均可） */
@@ -84,7 +98,7 @@ export function tabShowsField(tabIndex: number, field: string): boolean {
 /** 默认兜底跳转页签（当前页未展示该字段时才用） */
 export function settingsSubTabOfField(field: string): number {
   const key = canonicalField(field);
-  const order: SettingsSubTabId[] = ['general', 'dnd', 'monitoring', 'notificationCenter'];
+  const order: SettingsSubTabId[] = ['general', 'dnd', 'monitoring', 'notificationCenter', 'gmail'];
   for (const id of order) {
     if (TAB_FIELDS[id].has(key)) return SETTINGS_SUBTAB_INDEX[id];
   }

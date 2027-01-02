@@ -351,6 +351,21 @@ export interface RawNotificationsSourceCerts {
   recovery: boolean;
 }
 
+export const GMAIL_MIN_LEVELS = ['info', 'success', 'warning', 'critical'] as const;
+export type GmailMinLevel = (typeof GMAIL_MIN_LEVELS)[number];
+
+export interface NotificationsGmailConfig {
+  enabled: boolean;
+  /** 发件与 SMTP 登录地址（个人 Gmail） */
+  address: string;
+  /** Google 应用专用密码（16 位字母数字，config.yaml 持久化、API 脱敏） */
+  appPassword: string;
+  /** 收件地址；留空 = 发给自己 */
+  to: string;
+  /** 触发邮件的最低通知级别 */
+  minLevel: GmailMinLevel;
+}
+
 export interface NotificationsConfig {
   enabled: boolean;
   sound: boolean;
@@ -362,6 +377,7 @@ export interface NotificationsConfig {
   missedGraceMinutes: number;
   retentionDays: number;
   historyLimit: number;
+  gmail: NotificationsGmailConfig;
   sources: {
     monitor: RawNotificationsSourceMonitor;
     certs: RawNotificationsSourceCerts;
@@ -566,6 +582,13 @@ export function defaultRawConfig(): RawConfig {
         missedGraceMinutes: 10,
         retentionDays: 30,
         historyLimit: 500,
+        gmail: {
+          enabled: false,
+          address: '',
+          appPassword: '',
+          to: '',
+          minLevel: 'warning',
+        },
         sources: {
           monitor: {
             enabled: true,
@@ -706,6 +729,42 @@ function normalizeOriginList(v: unknown, field: string): string[] {
     }
   }
   return [...new Set(out)];
+}
+
+/** 邮箱格式校验（与前端 Gmail 表单、API strict schema 保持同一规则；拒绝尖括号/引号/空白/控制字符） */
+export const EMAIL_ADDRESS_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
+/** Google 应用专用密码：忽略展示空格后为 16 位字母或数字 */
+export const GMAIL_APP_PASSWORD_RE = /^[A-Za-z0-9]{16}$/;
+
+/** 归一 Google 应用专用密码：去掉复制时带上的空格；空串表示未设置 */
+export function normalizeGmailAppPassword(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  return v.replace(/\s+/g, '');
+}
+
+function asEmailAddress(v: unknown, def: string, field: string): string {
+  const s = asString(v, def, field, { max: 254 });
+  if (s === '') return '';
+  if (!EMAIL_ADDRESS_RE.test(s)) {
+    warnField(field, '邮箱格式非法，回退为空');
+    return '';
+  }
+  return s;
+}
+
+function asGmailAppPassword(v: unknown, def: string, field: string): string {
+  if (v === undefined || v === null) return def;
+  if (typeof v !== 'string') {
+    warnField(field, '类型非法，回退默认值');
+    return def;
+  }
+  const s = normalizeGmailAppPassword(v);
+  if (!s) return '';
+  if (!GMAIL_APP_PASSWORD_RE.test(s)) {
+    warnField(field, '应为 16 位字母数字的 Google 应用专用密码，已忽略');
+    return '';
+  }
+  return s;
 }
 
 function asClockTime(v: unknown, def: string, field: string): string {
@@ -1019,7 +1078,7 @@ export function normalizeRawConfig(input: unknown): RawConfig {
       const n = apps.notifications;
       warnUnknown(
         n,
-        ['enabled', 'sound', 'toastEnabled', 'toastDurationMs', 'dndEnabled', 'dndStart', 'dndEnd', 'missedGraceMinutes', 'retentionDays', 'historyLimit', 'sources'],
+        ['enabled', 'sound', 'toastEnabled', 'toastDurationMs', 'dndEnabled', 'dndStart', 'dndEnd', 'missedGraceMinutes', 'retentionDays', 'historyLimit', 'gmail', 'sources'],
         'apps.notifications.'
       );
       const d = def.apps.notifications;
@@ -1033,6 +1092,16 @@ export function normalizeRawConfig(input: unknown): RawConfig {
       d.missedGraceMinutes = asInt(n.missedGraceMinutes, d.missedGraceMinutes, 0, 1440, 'apps.notifications.missedGraceMinutes');
       d.retentionDays = asInt(n.retentionDays, d.retentionDays, 1, 365, 'apps.notifications.retentionDays');
       d.historyLimit = asInt(n.historyLimit, d.historyLimit, 50, 2000, 'apps.notifications.historyLimit');
+      if (isPlainObject(n.gmail)) {
+        const g = n.gmail;
+        warnUnknown(g, ['enabled', 'address', 'appPassword', 'to', 'minLevel'], 'apps.notifications.gmail.');
+        const dg = d.gmail;
+        dg.enabled = asBool(g.enabled, dg.enabled, 'apps.notifications.gmail.enabled');
+        dg.address = asEmailAddress(g.address, dg.address, 'apps.notifications.gmail.address');
+        dg.appPassword = asGmailAppPassword(g.appPassword, dg.appPassword, 'apps.notifications.gmail.appPassword');
+        dg.to = asEmailAddress(g.to, dg.to, 'apps.notifications.gmail.to');
+        dg.minLevel = asEnum(g.minLevel, GMAIL_MIN_LEVELS, dg.minLevel, 'apps.notifications.gmail.minLevel');
+      }
       if (isPlainObject(n.sources)) {
         const src = n.sources;
         warnUnknown(src, ['monitor', 'certs', 'reminders'], 'apps.notifications.sources.');
@@ -1276,6 +1345,7 @@ function buildCfg(raw: RawConfig): AppConfig {
     },
     notifications: {
       ...raw.apps.notifications,
+      gmail: { ...raw.apps.notifications.gmail },
       sources: {
         monitor: { ...raw.apps.notifications.sources.monitor },
         certs: { ...raw.apps.notifications.sources.certs },

@@ -21,6 +21,7 @@
 | 到点提醒、一次性延时提醒、Cron 周期提醒（关浏览器也执行） | 后端 `createReminderRecord()` + `kickReminderScheduler()`，或 HTTP `POST /api/reminders` | 否 |
 | 前端用户操作后需要 Snooze / 延时提醒（如「10 分钟后提醒我处理这个文件」） | 前端调用现成的 `snoozeReminderApi()` 或 `createReminderApi()` | 否 |
 | **前端业务完成后希望立刻产生一条普通 Toast 通知**（非提醒卡） | 现无公开 `POST /api/notifications` 创建接口 | **是**（见 §6.1，改动很小） |
+| 把通知额外同步到个人 Gmail 邮箱 | 让用户在通知设置 `Gmail` 页配置 Gmail 地址与 16 位应用专用密码（可选最低级别 / 收件人） | 否（服务端渠道自动生效，见 §2.3） |
 | 让自己的应用出现在「点击通知后打开」的白名单里 | 扩展 `NOTIFICATION_ACTION_APP_IDS`（前后端各一处） | **是**（见 §6.2） |
 | 在设置窗 `Notification Center` 页拥有自己的独立开关 | 扩展 `apps.notifications.sources.<yourApp>` | **是**（见 §6.3） |
 | 通知卡片/铃铛清单里显示自定义来源名（而不是 `System`） | 扩展 `NotificationSource` 与标签映射 | **是**（见 §6.4） |
@@ -64,6 +65,14 @@
 | DND 期间（手动开关或 `dndStart`–`dndEnd` 时段） | 普通级别暂存到 DND 结束合并补呈；**`critical` 仍然弹 Toast、仍按 `canSound` 播放提示音且不自动消失**（以 `notificationDelivery.ts` 代码为准；若希望 DND 下连 critical 都静音，调用方设 `silent: true`） | `critical` 弹提醒卡并按 `canSound` 响铃，普通级别 DND 结束后补呈 |
 | 首次进入桌面 / 刷新页面（`baseline`） | **绝不重播历史 Toast 和提示音**，只恢复未读角标 | 仅 `missed === true` 且距 `createdAt` 在 `missedGraceMinutes` 内的未读项合并成一张补触发汇总卡 |
 | 断线重连追赶（`catchup`） | 合并为一张后台汇总卡（不逐条刷屏） | 同左 |
+
+---
+
+### 2.3 Gmail 邮件渠道（可选出站，服务端）
+
+- **配置**：`apps.notifications.gmail`（`enabled` / `address` / `appPassword` / `to` / `minLevel`）。`appPassword` 是 16 位 Google 应用专用密码（需两步验证，保存时忽略展示空格），仅存 `config.yaml`（0600），API 脱敏为 `secrets['gmail.appPassword']`；`to` 留空发给自己。设置在通知设置窗 `Gmail` 页签（含 `Send Test Email` 按钮，调用 `POST /api/notifications/email/test`，使用已保存配置）。
+- **行为**：`server/lib/emailChannel.ts` 订阅服务端新通知事件（不重放历史），仅当全局 `notifications.enabled` 与 `gmail.enabled` 同时为真、`source !== 'test'`、`level >= minLevel` 且地址/密码合法时，经 `smtp.gmail.com:465`（TLS，零第三方依赖）串行发送；不受前端 DND / 提示音 / 页面可见性影响。内存队列上限 50、每分钟最多 10 封，失败只打 `[gmail]` warn 日志，绝不反向创建通知。
+- **生产方无需改动**：沿用 `createNotification()`、提醒调度器或规则引擎产生的通知会自动按上述策略进入 Gmail 渠道；**不要**在业务代码里自行发邮件或绕开 store。
 
 ---
 
@@ -178,6 +187,7 @@ kickReminderScheduler(); // 立即唤醒调度器重排，不必等 ≤5s 周期
 | `POST` | `/api/notifications/read` | `{ ids: string[] }`（≤1000 个） | `200 { ok, unreadCount }` | 批量标已读 |
 | `POST` | `/api/notifications/:id/read` | 无 | `200 { ok }` | 单条标已读（幂等） |
 | `POST` | `/api/notifications/:id/dismiss` | 无 | `200 { ok, unreadCount }` | 单条关闭（`dismissedAt` 置位，从列表与未读中排除，幂等） |
+| `POST` | `/api/notifications/email/test` | 无 | `200 { ok: true }` / `400 { error, field }` / `502 { error }` | 用已保存的 Gmail 配置发送测试邮件（不要求 `gmail.enabled=true`，但地址/应用专用密码必须齐全合法） |
 | `GET` | `/api/reminders` | — | `200 { items }` | 提醒列表 |
 | `POST` | `/api/reminders` | `{ kind, title, note?, dueAt?, cron?, timeZone?, enabled?, sound? }` | `201 { item }` | 新建提醒（`title` 1–200 字符，`note` ≤4000 字符） |
 | `POST` | `/api/reminders/preview` | `{ cron, timeZone?, count? }`（`count` 1–10，默认 3） | `200 { runs: string[], timestamps: number[] }` | 预览 cron 未来 N 次触发时间，不落盘 |
@@ -370,6 +380,7 @@ pnpm check:style
 node --no-warnings test/test-notification-settings-tabs.mjs
 node --no-warnings test/test-notification-menu-model.mjs
 node --no-warnings test/test-notification-delivery.mjs
+node --import tsx --no-warnings test/test-gmail-email.mjs
 
 # 4. 调度、规则、存储与 API 集成测试（内部用 tsx / 自起临时服务）
 node --import tsx --no-warnings test/test-notification-rules.mjs

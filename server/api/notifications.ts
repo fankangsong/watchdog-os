@@ -7,6 +7,7 @@
  *   POST   /api/notifications/read                  批量标已读 { ids }
  *   POST   /api/notifications/:id/read               单条标已读（幂等）
  *   POST   /api/notifications/:id/dismiss            单条关闭（幂等）
+ *   POST   /api/notifications/email/test             用已保存的 Gmail 配置发送测试邮件
  *   GET    /api/reminders                           提醒列表
  *   POST   /api/reminders                           新建提醒（once / cron）
  *   POST   /api/reminders/preview                    预览 cron 接下来 N 次触发时间
@@ -38,6 +39,7 @@ import {
   type ReminderPatchInput,
 } from '../lib/notificationStore';
 import { fireReminderTestNow, kickReminderScheduler } from '../lib/notificationScheduler';
+import { EmailConfigError, EmailSendError, sendGmailTestEmail } from '../lib/emailChannel';
 import {
   NotificationFieldError,
   type StoredStreamEvent,
@@ -278,6 +280,13 @@ export async function notificationsRoute(req: Req, res: Res, p: string, url: URL
       return await handleNotificationStream(req, res, url);
     }
 
+    if (p === '/api/notifications/email/test') {
+      if (method !== 'POST') return send(res, 404, { error: 'not found' });
+      assertJsonContentType(req, false);
+      await sendGmailTestEmail();
+      return send(res, 200, { ok: true });
+    }
+
     if (p === '/api/notifications/read-all') {
       if (method !== 'POST') return send(res, 404, { error: 'not found' });
       assertJsonContentType(req, false);
@@ -427,6 +436,12 @@ export async function notificationsRoute(req: Req, res: Res, p: string, url: URL
     }
     if (e instanceof NotificationFieldError) {
       return send(res, 400, { error: e.message, field: e.field });
+    }
+    if (e instanceof EmailConfigError) {
+      return send(res, 400, { error: e.message, field: e.field });
+    }
+    if (e instanceof EmailSendError) {
+      return send(res, 502, { error: e.message });
     }
     if (err instanceof SyntaxError) {
       return send(res, 400, { error: 'Invalid JSON body' });

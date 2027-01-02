@@ -122,6 +122,10 @@ export function snoozeReminderApi(body: { title: string; note?: string; delayMin
   }).then((r) => r.item);
 }
 
+export function sendTestGmailApi() {
+  return ntfRequest<{ ok: true }>('./api/notifications/email/test', { method: 'POST' });
+}
+
 export function previewCronApi(cron: string, timeZone: string) {
   return ntfRequest<{ runs: string[] }>('./api/reminders/preview', {
     method: 'POST',

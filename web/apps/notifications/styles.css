@@ -477,6 +477,22 @@
   width: 100%;
 }
 
+.pt-ntf-set-control-md {
+  width: 100%;
+  max-width: 340px;
+}
+
+.pt-ntf-set-test-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pt-ntf-set-test-row > button {
+  margin: 0;
+}
+
 .pt-ntf-set-actions {
   display: flex;
   justify-content: flex-end;
@@ -530,8 +546,10 @@ html[data-wd-layout="mobile"] .pt-ntf-set-row {
 
 html[data-wd-layout="mobile"] .pt-ntf-set-field,
 html[data-wd-layout="mobile"] .pt-ntf-set-control,
-html[data-wd-layout="mobile"] .pt-ntf-set-control-sm {
+html[data-wd-layout="mobile"] .pt-ntf-set-control-sm,
+html[data-wd-layout="mobile"] .pt-ntf-set-control-md {
   width: 100%;
+  max-width: none;
 }
 
 .pt-ntf-mobile-check-row {
