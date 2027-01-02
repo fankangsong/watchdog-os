@@ -989,6 +989,8 @@ export interface CertProbeResult {
   status: 'ok' | 'expired' | 'invalid' | 'error';
   host: string;
   port: number;
+  /** 在役证书有效期起始（notBefore）；探活失败为 null */
+  servedNotBefore: number | null;
   servedNotAfter: number | null;
   servedFingerprint: string | null;
   matchesLocal: boolean | null;

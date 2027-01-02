@@ -80,21 +80,7 @@ export function fmtYmd(ms: number): string {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
-/** 本地今天中午的时间戳（作为日期偏移基准，避免夏令时切换导致跨日偏差） */
-export function todayBaseMs(): number {
-  const d = new Date();
-  d.setHours(12, 0, 0, 0);
-  return d.getTime();
-}
-
-/** 基准日 + days 天的日期（YYYY-MM-DD） */
-export function fmtYmdOffset(baseMs: number, days: number): string {
-  const d = new Date(baseMs);
-  d.setDate(d.getDate() + days);
-  return fmtYmd(d.getTime());
-}
-
-/** 倒计时条颜色档（与阈值对齐：绿 > warn、琥珀 [critical, warn)、红 < critical） */
+/** 跑道条颜色档（与阈值对齐：绿 >= warn、琥珀 [critical, warn)、红 < critical 或 <= 0） */
 export function runwayClass(days: number | null | undefined, warnDays: number, criticalDays: number): 'ok' | 'warn' | 'bad' {
   if (days == null || days <= 0 || days < criticalDays) return 'bad';
   if (days < warnDays) return 'warn';

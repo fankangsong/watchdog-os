@@ -48,7 +48,11 @@ export function CertificatesApp({ onLogout }: { onLogout?: () => void }) {
   const refresh = useCallback(() => {
     setRefreshing(true);
     refreshCerts()
-      .then(() => setFeedback({ ok: true, text: 'Refreshed' }))
+      .then(() => {
+        // refreshCerts 只负责触发服务端强采；界面数据源是 certsPoll，必须同步重拉才会立即更新跑道/快照
+        certsPoll.reload();
+        setFeedback({ ok: true, text: 'Refreshed' });
+      })
       .catch((e: unknown) => {
         if (e instanceof Unauthorized) onLogout?.();
         else setFeedback({ ok: false, text: e instanceof Error ? e.message : String(e) });

@@ -41,6 +41,8 @@ export interface CertProbeResult {
   status: 'ok' | 'expired' | 'invalid' | 'error';
   host: string;
   port: number;
+  /** 在役证书有效期起始（notBefore）；探活失败为 null */
+  servedNotBefore: number | null;
   servedNotAfter: number | null;
   servedFingerprint: string | null;
   /** 在役证书指纹是否与本机 acme 证书一致；无本机证书时为 null */
@@ -228,7 +230,7 @@ function readLocalCert(domain: string, now: number): CertLocalInfo | null {
 async function probeCert(host: string, port: number, timeoutMs: number): Promise<CertProbeResult> {
   const started = Date.now();
   const base: CertProbeResult = {
-    status: 'error', host, port, servedNotAfter: null, servedFingerprint: null,
+    status: 'error', host, port, servedNotBefore: null, servedNotAfter: null, servedFingerprint: null,
     matchesLocal: null, daysRemaining: null, authorized: null, error: '', durationMs: 0,
   };
   return await new Promise<CertProbeResult>((resolvePromise) => {
@@ -270,9 +272,11 @@ async function probeCert(host: string, port: number, timeoutMs: number): Promise
           finish(base);
           return;
         }
+        const notBefore = new Date(cert.valid_from).getTime();
         const notAfter = new Date(cert.valid_to).getTime();
         const raw = cert.raw ? createHash('sha256').update(cert.raw).digest('hex') : null;
         const authorized = socket!.authorized === true;
+        base.servedNotBefore = Number.isFinite(notBefore) ? notBefore : null;
         base.servedNotAfter = notAfter;
         base.servedFingerprint = raw;
         base.authorized = authorized;

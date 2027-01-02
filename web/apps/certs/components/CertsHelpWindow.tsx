@@ -26,10 +26,10 @@ export function CertsHelpWindow({ onClose }: { onClose: () => void }) {
             The sidebar lists monitored domains with a status dot and remaining days; select one to view its details.
           </li>
           <li>
-            The <b>Runway</b> bar shows remaining validity on a fixed 0–90 day scale as one block per day.
-            Hover a block to see its date; the remaining days light up from the right and touch the amber
-            <b>Warn</b> line or red <b>Critical</b> line from Settings when those thresholds are reached (hover a
-            line for its date and remaining days).
+            The <b>Runway</b> bar spans the certificate's validity from Issued (left) to Expires (right). Blocks
+            light up on the right for the remaining validity between today and the expiry date, and shrink toward
+            the right edge as expiry approaches (empty once expired). Hover a block for its date, or the amber
+            {' '}<b>Warn</b> / red <b>Critical</b> lines (configured in Notification Center settings) for their dates.
           </li>
           <li>
             The <b>Pipeline</b> panel tracks each stage — Local acme.sh, NPM Sync, DSM (Manual) and Live TLS — and

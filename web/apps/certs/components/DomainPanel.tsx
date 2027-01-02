@@ -4,31 +4,38 @@ import {
   fmtDate,
   fmtDateTime,
   fmtDays,
-  fmtYmdOffset,
   runwayClass,
-  todayBaseMs,
   STATUS_CLASS,
   STATUS_TEXT,
 } from '../lib';
 
-/** 跑道刻度总天数（左 90d / 右 0d） */
-const RUNWAY_DAYS = 90;
-/** 每格代表 1 天：从左到右为 90d … 0d，共 91 格 */
-const RUNWAY_CELL_DAYS = Array.from({ length: RUNWAY_DAYS + 1 }, (_, i) => RUNWAY_DAYS - i);
+/** 跑道格数：整条轴固定为 [签发时间 → 到期时间]，共 91 格 */
+const RUNWAY_CELLS = 91;
+const RUNWAY_CELL_INDEX = Array.from({ length: RUNWAY_CELLS }, (_, i) => i);
 
 /**
- * 右侧主面板：Overview（证书事实 + 剩余天数方块刻度条）。
- * runDays 取本机与在役证书中较短者；无本机证书时显示 External 说明。
+ * 右侧主面板：Overview（证书事实 + 剩余寿命跑道条）。
+ * 跑道左端 = 签发时间（本机 notBefore；无本机证书的外部证书用探活 servedNotBefore），
+ * 右端 = 到期时间（本机 notAfter 或探活 servedNotAfter，与上方 Expires / Days Left 同源）；
+ * 点亮右侧格子表示 [今天 → 到期] 的剩余区间，右端始终贴住到期线，越接近到期亮区越短。
  */
 export function DomainPanel({ domain, thresholds }: { domain: CertDomainSnapshot; thresholds: CertsThresholds }) {
   const local = domain.local;
-  const runDays =
-    domain.probe.daysRemaining != null && (local == null || domain.probe.daysRemaining < local.daysRemaining)
-      ? domain.probe.daysRemaining
-      : local?.daysRemaining ?? domain.probe.daysRemaining;
-  const baseMs = todayBaseMs();
-  const fillClass = runwayClass(runDays, thresholds.warnDays, thresholds.criticalDays);
-  const markDate = (days: number) => fmtYmdOffset(baseMs, days);
+  const probe = domain.probe;
+  const startAt = local ? local.notBefore : probe.servedNotBefore;
+  const expiresAt = local ? local.notAfter : probe.servedNotAfter;
+  const daysLeft = local ? local.daysRemaining : probe.daysRemaining;
+  const nowMs = Date.now();
+  const validSpan = expiresAt != null && startAt != null && expiresAt > startAt;
+  const fillClass = runwayClass(daysLeft, thresholds.warnDays, thresholds.criticalDays);
+  const expired = expiresAt != null && nowMs >= expiresAt;
+
+  /** 时间戳在 [startAt, expiresAt] 区间内对应的格子位置（0–91，91 = 右端到期线） */
+  const posCells = (ms: number) =>
+    validSpan ? Math.min(RUNWAY_CELLS, Math.max(0, ((ms - startAt) / (expiresAt - startAt)) * RUNWAY_CELLS)) : 0;
+  const markPct = (ms: number) => (posCells(ms) / RUNWAY_CELLS) * 100;
+  const warnAt = validSpan ? expiresAt! - thresholds.warnDays * 86_400_000 : null;
+  const critAt = validSpan ? expiresAt! - thresholds.criticalDays * 86_400_000 : null;
 
   return (
     <div className="ptc-panel">
@@ -65,35 +72,51 @@ export function DomainPanel({ domain, thresholds }: { domain: CertDomainSnapshot
         </div>
       )}
 
-      <div className="ptc-sect">Runway (0–90 Days)</div>
+      <div className="ptc-sect">Runway</div>
       <div className="ptc-runway">
-        <div className="ptc-runway-ticks" role="img" aria-label={`Thresholds: Warn ${fmtDays(thresholds.warnDays)}, Critical ${fmtDays(thresholds.criticalDays)}`}>
-          <Tooltip
-            className="ptc-tick warn-tick"
-            style={{ left: `${markPct(thresholds.warnDays)}%` }}
-            content={`Warn Threshold · ${fmtDays(thresholds.warnDays)} · ${markDate(thresholds.warnDays)}`}
-          />
-          <Tooltip
-            className="ptc-tick crit-tick"
-            style={{ left: `${markPct(thresholds.criticalDays)}%` }}
-            content={`Critical Threshold · ${fmtDays(thresholds.criticalDays)} · ${markDate(thresholds.criticalDays)}`}
-          />
-        </div>
-        <div className="ptc-bar" role="img" aria-label={`Runway: ${fmtDays(runDays)}`}>
-          <div className="ptc-bar-cells">
-            {RUNWAY_CELL_DAYS.map((days) => (
+        {validSpan && warnAt != null && critAt != null && (
+          <div className="ptc-runway-ticks" role="img" aria-label={`Thresholds: Warn ${fmtDays(thresholds.warnDays)}, Critical ${fmtDays(thresholds.criticalDays)}`}>
+            {warnAt > startAt! && warnAt < expiresAt && (
               <Tooltip
-                key={days}
-                className={`ptc-bar-cell${runDays != null && days <= runDays ? ` ${fillClass}` : ''}`}
-                content={fmtYmdOffset(baseMs, days)}
+                className="ptc-tick warn-tick"
+                style={{ left: `${markPct(warnAt)}%` }}
+                content={`Warn Threshold · ${fmtDays(thresholds.warnDays)} Left · ${fmtDate(warnAt)}`}
               />
-            ))}
+            )}
+            {critAt > startAt! && critAt < expiresAt && (
+              <Tooltip
+                className="ptc-tick crit-tick"
+                style={{ left: `${markPct(critAt)}%` }}
+                content={`Critical Threshold · ${fmtDays(thresholds.criticalDays)} Left · ${fmtDate(critAt)}`}
+              />
+            )}
+          </div>
+        )}
+        <div className="ptc-bar" role="img" aria-label={`Runway: ${fmtDays(daysLeft)}`}>
+          <div className="ptc-bar-cells">
+            {RUNWAY_CELL_INDEX.map((i) => {
+              if (!validSpan) {
+                return <Tooltip key={i} className="ptc-bar-cell" content="Certificate dates unavailable" />;
+              }
+              // 第 i 格覆盖 [cellT0, cellT1]：与剩余寿命区间 [nowMs, expiresAt] 相交即点亮（右端钉死在到期线）
+              const cellT0 = startAt! + ((expiresAt - startAt!) * i) / RUNWAY_CELLS;
+              const cellT1 = startAt! + ((expiresAt - startAt!) * (i + 1)) / RUNWAY_CELLS;
+              const lit = !expired && cellT1 > nowMs;
+              const tipDate = cellT0 < nowMs && cellT1 > nowMs ? `Today · ${fmtDate(nowMs)}` : fmtDate(cellT0);
+              return (
+                <Tooltip
+                  key={i}
+                  className={`ptc-bar-cell${lit ? ` ${fillClass}` : ''}`}
+                  content={tipDate}
+                />
+              );
+            })}
           </div>
         </div>
       </div>
       <div className="ptc-bar-scale">
-        <span>90d</span>
-        <span>0d</span>
+        <span>{startAt != null ? `Issued ${fmtDate(startAt)}` : 'Issued —'}</span>
+        <span>{expiresAt != null ? `Expires ${fmtDate(expiresAt)}` : 'Expires —'}</span>
       </div>
       {local?.renewalDue ? (
         <div className="ptc-due" role="alert">
@@ -102,9 +125,4 @@ export function DomainPanel({ domain, thresholds }: { domain: CertDomainSnapshot
       ) : null}
     </div>
   );
-}
-
-/** 阈值刻度在第 days 天格右缘的位置（91 格逐日方块：90d → 0d） */
-function markPct(days: number): number {
-  return Math.min(100, Math.max(0, ((RUNWAY_DAYS + 1 - days) / (RUNWAY_DAYS + 1)) * 100));
 }
