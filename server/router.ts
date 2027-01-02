@@ -36,6 +36,7 @@ import { notesRoute } from './api/notes';
 import { getVersionInfo } from './api/version';
 import { shortcutsRoute } from './api/shortcuts';
 import { scheduleRoute } from './api/schedule';
+import { notificationsRoute } from './api/notifications';
 import type { Req, Res, JwtPayload } from './types';
 import type { PrintRequest, PrinterOpError, PrinterOpSuccess } from './api/printer';
 
@@ -532,6 +533,13 @@ async function route(req: Req, res: Res, url: URL): Promise<void> {
   if (p === '/api/schedule' || p.startsWith('/api/schedule/')) {
     if (!checkAuth(req)) return unauthorized(req, res);
     return scheduleRoute(req, res, p, url);
+  }
+
+  /* ---- 桌面通知与提醒 API（落盘 notifications.json + SSE 实时推送，统一 JWT 鉴权）---- */
+  if (p === '/api/notifications' || p.startsWith('/api/notifications/') ||
+      p === '/api/reminders' || p.startsWith('/api/reminders/')) {
+    if (!checkAuth(req)) return unauthorized(req, res);
+    return notificationsRoute(req, res, p, url);
   }
 
   /* ---- 静态页面 ---- */

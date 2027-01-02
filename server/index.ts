@@ -29,6 +29,7 @@ import { stopTerminal, cleanupSync as terminalCleanupSync } from './api/terminal
 import { stopCameraSync } from './api/camera';
 import { stopArchiveJob, cleanupSync as archiveCleanupSync } from './api/archive';
 import { stopForegroundShortcutsSync } from './lib/shortcutsRunner';
+import { stopNotificationServices } from './lib/notificationServices';
 import { startBackgroundServices } from './runtime';
 import { route, handleUpgrade } from './router';
 import type { Req, Res } from './types';
@@ -107,6 +108,9 @@ let shuttingDown = false;
 function shutdown(): void {
   if (shuttingDown) return;
   shuttingDown = true;
+  try {
+    stopNotificationServices();
+  } catch { /* 后台通知未启动时忽略 */ }
   stopTerminal();
   stopCameraSync();
   if (stopArchiveJob()) { /* 归档任务已终止 */ }

@@ -185,6 +185,7 @@ export interface AppConfig {
   shortcuts: ShortcutsConfig;
   schedule: ScheduleConfig;
   certs: CertsConfig;
+  notifications: NotificationsConfig;
 }
 
 /* ---------- YAML 原始配置形状（system / apps） ---------- */
@@ -334,6 +335,42 @@ export interface RawChatConfig {
   };
 }
 
+export interface RawNotificationsSourceMonitor {
+  enabled: boolean;
+  cpuPct: number;
+  memPct: number;
+  diskPct: number;
+  consecutiveSamples: number;
+  cooldownMinutes: number;
+  recovery: boolean;
+}
+
+export interface RawNotificationsSourceCerts {
+  enabled: boolean;
+  cooldownMinutes: number;
+  recovery: boolean;
+}
+
+export interface NotificationsConfig {
+  enabled: boolean;
+  sound: boolean;
+  toastEnabled: boolean;
+  toastDurationMs: number;
+  dndEnabled: boolean;
+  dndStart: string;
+  dndEnd: string;
+  missedGraceMinutes: number;
+  retentionDays: number;
+  historyLimit: number;
+  sources: {
+    monitor: RawNotificationsSourceMonitor;
+    certs: RawNotificationsSourceCerts;
+    reminders: { enabled: boolean };
+  };
+}
+
+export interface RawNotificationsConfig extends NotificationsConfig {}
+
 export interface RawAppsConfig {
   monitor: RawMonitorConfig;
   files: RawFilesConfig;
@@ -347,6 +384,7 @@ export interface RawAppsConfig {
   schedule: RawScheduleConfig;
   certs: RawCertsConfig;
   chat: RawChatConfig;
+  notifications: RawNotificationsConfig;
 }
 
 export interface RawConfig {
@@ -363,7 +401,7 @@ export const CURRENT_SCHEMA_VERSION = 2;
 
 export type AppConfigKey = keyof RawAppsConfig;
 export const APP_CONFIG_KEYS: AppConfigKey[] = [
-  'monitor', 'files', 'editor', 'converter', 'camera', 'printer', 'ledger', 'terminal', 'shortcuts', 'schedule', 'certs', 'chat',
+  'monitor', 'files', 'editor', 'converter', 'camera', 'printer', 'ledger', 'terminal', 'shortcuts', 'schedule', 'certs', 'chat', 'notifications',
 ];
 
 /* ---------- 路径与项目根 ---------- */
@@ -517,6 +555,37 @@ export function defaultRawConfig(): RawConfig {
           skillsSnapshot: '~/.hermes/.skills_prompt_snapshot.json',
         },
       },
+      notifications: {
+        enabled: true,
+        sound: true,
+        toastEnabled: true,
+        toastDurationMs: 7000,
+        dndEnabled: false,
+        dndStart: '',
+        dndEnd: '',
+        missedGraceMinutes: 10,
+        retentionDays: 30,
+        historyLimit: 500,
+        sources: {
+          monitor: {
+            enabled: true,
+            cpuPct: 90,
+            memPct: 90,
+            diskPct: 90,
+            consecutiveSamples: 3,
+            cooldownMinutes: 30,
+            recovery: true,
+          },
+          certs: {
+            enabled: true,
+            cooldownMinutes: 360,
+            recovery: true,
+          },
+          reminders: {
+            enabled: true,
+          },
+        },
+      },
     },
   };
 }
@@ -639,6 +708,16 @@ function normalizeOriginList(v: unknown, field: string): string[] {
   return [...new Set(out)];
 }
 
+function asClockTime(v: unknown, def: string, field: string): string {
+  const s = asString(v, def, field);
+  if (s === '') return '';
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s)) {
+    warnField(field, `格式非法（应为 HH:mm 或留空），回退默认 "${def}"`);
+    return def;
+  }
+  return s;
+}
+
 export function normalizeBasePath(raw: unknown): string {
   let s = String(raw ?? '').trim();
   if (!s) s = '/';
@@ -703,7 +782,7 @@ export function normalizeRawConfig(input: unknown): RawConfig {
   if (isPlainObject(input.apps)) {
     warnUnknown(
       input.apps,
-      ['monitor', 'files', 'editor', 'converter', 'camera', 'printer', 'ledger', 'terminal', 'shortcuts', 'schedule', 'certs', 'chat'],
+      ['monitor', 'files', 'editor', 'converter', 'camera', 'printer', 'ledger', 'terminal', 'shortcuts', 'schedule', 'certs', 'chat', 'notifications'],
       'apps.'
     );
     const apps = input.apps;
@@ -936,6 +1015,53 @@ export function normalizeRawConfig(input: unknown): RawConfig {
         );
       }
     }
+    if (isPlainObject(apps.notifications)) {
+      const n = apps.notifications;
+      warnUnknown(
+        n,
+        ['enabled', 'sound', 'toastEnabled', 'toastDurationMs', 'dndEnabled', 'dndStart', 'dndEnd', 'missedGraceMinutes', 'retentionDays', 'historyLimit', 'sources'],
+        'apps.notifications.'
+      );
+      const d = def.apps.notifications;
+      d.enabled = asBool(n.enabled, d.enabled, 'apps.notifications.enabled');
+      d.sound = asBool(n.sound, d.sound, 'apps.notifications.sound');
+      d.toastEnabled = asBool(n.toastEnabled, d.toastEnabled, 'apps.notifications.toastEnabled');
+      d.toastDurationMs = asInt(n.toastDurationMs, d.toastDurationMs, 3000, 60000, 'apps.notifications.toastDurationMs');
+      d.dndEnabled = asBool(n.dndEnabled, d.dndEnabled, 'apps.notifications.dndEnabled');
+      d.dndStart = asClockTime(n.dndStart, d.dndStart, 'apps.notifications.dndStart');
+      d.dndEnd = asClockTime(n.dndEnd, d.dndEnd, 'apps.notifications.dndEnd');
+      d.missedGraceMinutes = asInt(n.missedGraceMinutes, d.missedGraceMinutes, 0, 1440, 'apps.notifications.missedGraceMinutes');
+      d.retentionDays = asInt(n.retentionDays, d.retentionDays, 1, 365, 'apps.notifications.retentionDays');
+      d.historyLimit = asInt(n.historyLimit, d.historyLimit, 50, 2000, 'apps.notifications.historyLimit');
+      if (isPlainObject(n.sources)) {
+        const src = n.sources;
+        warnUnknown(src, ['monitor', 'certs', 'reminders'], 'apps.notifications.sources.');
+        if (isPlainObject(src.monitor)) {
+          const m = src.monitor;
+          warnUnknown(m, ['enabled', 'cpuPct', 'memPct', 'diskPct', 'consecutiveSamples', 'cooldownMinutes', 'recovery'], 'apps.notifications.sources.monitor.');
+          const dm = d.sources.monitor;
+          dm.enabled = asBool(m.enabled, dm.enabled, 'apps.notifications.sources.monitor.enabled');
+          dm.cpuPct = asInt(m.cpuPct, dm.cpuPct, 50, 100, 'apps.notifications.sources.monitor.cpuPct');
+          dm.memPct = asInt(m.memPct, dm.memPct, 50, 100, 'apps.notifications.sources.monitor.memPct');
+          dm.diskPct = asInt(m.diskPct, dm.diskPct, 50, 100, 'apps.notifications.sources.monitor.diskPct');
+          dm.consecutiveSamples = asInt(m.consecutiveSamples, dm.consecutiveSamples, 1, 60, 'apps.notifications.sources.monitor.consecutiveSamples');
+          dm.cooldownMinutes = asInt(m.cooldownMinutes, dm.cooldownMinutes, 1, 1440, 'apps.notifications.sources.monitor.cooldownMinutes');
+          dm.recovery = asBool(m.recovery, dm.recovery, 'apps.notifications.sources.monitor.recovery');
+        }
+        if (isPlainObject(src.certs)) {
+          const c = src.certs;
+          warnUnknown(c, ['enabled', 'cooldownMinutes', 'recovery'], 'apps.notifications.sources.certs.');
+          const dc = d.sources.certs;
+          dc.enabled = asBool(c.enabled, dc.enabled, 'apps.notifications.sources.certs.enabled');
+          dc.cooldownMinutes = asInt(c.cooldownMinutes, dc.cooldownMinutes, 1, 1440, 'apps.notifications.sources.certs.cooldownMinutes');
+          dc.recovery = asBool(c.recovery, dc.recovery, 'apps.notifications.sources.certs.recovery');
+        }
+        if (isPlainObject(src.reminders)) {
+          warnUnknown(src.reminders, ['enabled'], 'apps.notifications.sources.reminders.');
+          d.sources.reminders.enabled = asBool(src.reminders.enabled, d.sources.reminders.enabled, 'apps.notifications.sources.reminders.enabled');
+        }
+      }
+    }
   } else if (input.apps !== undefined) {
     console.warn('[warn] 配置 apps 不是映射，使用默认值');
   }
@@ -1147,6 +1273,14 @@ function buildCfg(raw: RawConfig): AppConfig {
       historyLimit: raw.apps.certs.historyLimit,
       renewTimeoutMs: raw.apps.certs.renewTimeoutMs,
       npm: { ...raw.apps.certs.npm },
+    },
+    notifications: {
+      ...raw.apps.notifications,
+      sources: {
+        monitor: { ...raw.apps.notifications.sources.monitor },
+        certs: { ...raw.apps.notifications.sources.certs },
+        reminders: { ...raw.apps.notifications.sources.reminders },
+      },
     },
   };
 }

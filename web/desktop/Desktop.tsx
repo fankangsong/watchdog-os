@@ -30,6 +30,8 @@ import { IconsApp } from '../apps/icons';
 import { StickiesApp } from '../apps/stickies';
 import { StickiesDesktopIcon } from '../apps/stickies/components/StickiesDesktopIcon';
 import { APP_ID as STICKIES_APP_ID } from '../apps/stickies/lib';
+import { NotificationsApp } from '../apps/notifications';
+import { NotificationHost } from './NotificationHost';
 
 const APPLE_MENU_LOGOUT_ID = 'sp-menu-logout';
 const APPLE_MENU_ABOUT_ID = 'sp-menu-about';
@@ -200,6 +202,8 @@ export function Desktop({ onLogout }: { onLogout: () => void }) {
         <IconsApp />
         <StickiesApp onLogout={onLogout} />
         <StickiesDesktopIcon />
+        <NotificationHost />
+        <NotificationsApp onLogout={onLogout} />
         {DevLayoutApp && (
           <Suspense fallback={null}>
             <DevLayoutApp />

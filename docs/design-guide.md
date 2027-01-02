@@ -273,6 +273,12 @@ Quit           ⌥Q      ← 必有
 8. camera / converter：`cam-app` / `cv-app` → `-menu`。
 9. `web/utils/quitMenuItem.ts` 改为经 `requestClassicyAppQuit` 的守卫版
    （editor 已注册 quit guard，直接复用共享助手）。
+10. notifications（srv-notifications.app）：主窗口只保留 `Notifications` / `Reminders`
+    两个视图（不内嵌 Settings 视图）；设置用独立 `ClassicyWindow`（内部 `ClassicyTabs` 分
+    General / Do Not Disturb / Monitoring / Notification Center 四页签，
+    仅可关闭、`taskbarButton={false}`），菜单入口归位首菜单 `About / Settings… ⌘, / Quit`（§8.1、§8.2），
+    `View` 只放 Notifications / Reminders 切换与 Refresh，主窗口工具栏右侧 `Settings…` 打开同一个独立设置窗；
+    菜单栏铃铛与底部 Control Strip 铃铛点击弹出同一份原生 `menuItems` 下拉通知清单（不再直接打开主窗口）。
 
 ## 9. 设置窗口（控制面板范式）
 
@@ -298,6 +304,12 @@ Quit           ⌥Q      ← 必有
 - **多页签设置窗**：配置天然分为若干独立模块时用 `ClassicyTabs`（默认 `medium` 档，保持 12px 字号；
   禁用 `small` 档）替代分组框堆叠。页签标题即分组语义，页签内不再套同名 groove 分组框与压线标题，
   直接排 §14 的「左标签列 + 控件列」行。
+  - 窄屏标签兜底：Classicy 基础样式在 `@media (max-width: 480px)` 下隐藏所有 `ClassicyControlLabelHolder`
+    （`ClassicyCheckbox` 的 `label`、`ClassicyInput` 的 `labelTitle`、`ClassicyPopUpMenu` 的 `label` 均被隐藏）。
+    在自有容器内用 `useViewport().width <= 480`（统一取自 `web/utils/responsive.ts`）判定，把组件内建
+    `label`/`labelTitle` 置空并改由自有 `<label className="pt-*-label" htmlFor={id}>` 承载文字
+    （范式：`ChatOnboardingWindow` 的 `pt-chat-mobile-label`）。禁止用 CSS 覆盖 `.classicyControlLabelHolder`
+    或改 `.classicyTabs*` 内部视觉；窄屏 `ClassicyTabs` 保持原生横向滚动与左右步进箭头。
   - 白底对话框型：`ClassicyWindow` 默认白底（或显式 `backgroundColor="var(--color-window-document)"`）+
     `ClassicyForm layout="dialog"`；因 `ClassicyTabs` 面板自带 `system-02` 底色且禁止 `.classicy*` 覆盖，
     每个页签 `children` 内包一层自有 `pt-*` 白底容器（`background: var(--color-window-document)` +
@@ -541,3 +553,35 @@ Quit           ⌥Q      ← 必有
   刷新后不自动打开（`resetRestoredDesktopApps()` 语义），且无控制台报错。
 - 按改动范围运行 `test/` 下对应脚本；提交前 `node scripts/check-commit-env.mjs`。
 - 注释与提交信息用中文。
+
+## 17. 桌面非模态通知 Toast、菜单栏铃铛与提醒弹窗
+
+桌面通知分为三条互不混用的通道（不使用 `Notification.requestPermission` / Web Push）：
+
+1. **日常通知 Toast（非模态、非窗口）**
+   - 位置：portal 到 `#classicyDesktop`，`.pt-ntf-toast-layer` 绝对定位在菜单栏下方右侧
+     （`top: calc(var(--menu-bar-height, 20px) + 8px)`，`right: 8px`），宽 `320px`
+     （mobile 档 `min(320px, calc(100% - 16px))`，断点只取 `useLayoutMode()`，不监听 resize）。
+   - 层级：`z-index: 340`（高于普通文档窗 300，低于固定模态遮罩 360），最多同时叠 3 条；
+     超出部分合并为一条计数卡（"N More Notifications"）。
+   - 形态：自有 `pt-ntf-toast` 容器，**不用 `ClassicyWindow`**（避免卸载时写 `closed:true`
+     到窗口持久化）；外框 1px `border` 用 `var(--color-black)`，底色 `var(--color-system-01)`，
+     文字 `var(--color-black)`，字体 `var(--ui-font)` / `var(--ui-font-size)`；
+     严重级别用左侧 4px 状态条区分（`warning` → `var(--color-alert)`，`critical` → `var(--color-error)`，
+     `success` → `var(--color-theme-06)`，`info` → `var(--color-theme-05)`），不新增颜色字面量。
+   - 按钮：优先 `ClassicyButton`（`margin="sm" padding="sm"`）或自有 `pt-ntf-mini-btn`
+     （高 20px、1px border、`font-size: var(--ui-font-size)`，`:active` 反色、
+     `:focus-visible` 2px `var(--color-outline)`、无 `:hover`）。
+   - 无障碍与生命周期：`role="status"` + `aria-live="polite"`（`critical` 用 `role="alert"`）；
+     普通级别按 `toastDurationMs`（默认 7000ms）自动消失，`critical` 不自动消失；
+     鼠标/键盘交互不抢焦点（`onPointerDown` 不主动 focus、容器不设 `autoFocus`）。
+2. **菜单栏铃铛角标（`ClassicyMenuBarExtension`）**
+   - 放在 `extension` 宿主 `ClassicyApp` 内；只传 `onClick`（点开通知中心），**不传 `menuItems`**。
+   - `children` 内用 `PixelArtIcon`（12px，`currentColor`，AGENTS.md 允许 20px 菜单槽位用 12px）；
+     未读数 > 0 时在铃铛右侧画数字角标（`var(--color-black)` 底、`var(--color-white)` 字、
+     `var(--ui-font-size)`、最小宽 14px、左右各 2px 留白，不写小于 12px 的字号）。
+3. **到点提醒弹窗（`ClassicyAlert` 串行队列）**
+   - 放在常驻 `extension` 宿主内条件渲染 `<ClassicyAlert appId="<host>" playSound={false}>`：
+     一次只弹一个，DND / 后台 / 宽限外历史不弹；提示音由 `useClassicyAlertSound()` 统一控制。
+   - 按钮：`Snooze 10 Minutes`（normal）、`Open`（normal）、
+     `Dismiss`（`role: 'cancel'`）；`defaultButtonId` 指向 `Dismiss`，防止误触回车打开窗口。

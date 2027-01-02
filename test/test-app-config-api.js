@@ -188,6 +188,30 @@ async function putJson(url, body, headers = {}) {
     r = await putJson(BASE + '/api/config/apps/schedule', { crontabPath: 123 }, H);
     ok('schedule wrong crontabPath 400', r.status === 400 && r.json.field === 'crontabPath', JSON.stringify(r.json));
 
+    // notifications 配置（通知/提醒策略，局部合并 + HH:mm 校验 + 范围校验，全部热更新无需重启）
+    r = await getJson(BASE + '/api/config/apps/notifications', H);
+    ok(
+      'notifications defaults',
+      r.status === 200 && r.json.config.enabled === true && r.json.config.toastDurationMs === 7000 &&
+        r.json.config.dndEnabled === false && r.json.config.sources.monitor.cpuPct === 90,
+      JSON.stringify(r.json.config)
+    );
+    r = await putJson(BASE + '/api/config/apps/notifications', { dndEnabled: true, dndStart: '22:00', dndEnd: '07:00', sources: { monitor: { cpuPct: 85 } } }, H);
+    ok(
+      'notifications partial merge live',
+      r.status === 200 && r.json.restartRequired === false && r.json.restartFields.length === 0 &&
+        r.json.config.dndEnabled === true && r.json.config.dndStart === '22:00' &&
+        r.json.config.sources.monitor.cpuPct === 85 && r.json.config.sources.monitor.memPct === 90 &&
+        r.json.config.toastDurationMs === 7000,
+      JSON.stringify(r.json.config)
+    );
+    r = await putJson(BASE + '/api/config/apps/notifications', { dndStart: '25:10' }, H);
+    ok('notifications invalid HH:mm 400 with field', r.status === 400 && r.json.field === 'dndStart', JSON.stringify(r.json));
+    r = await putJson(BASE + '/api/config/apps/notifications', { sources: { monitor: { cpuPct: 120 } } }, H);
+    ok('notifications threshold out of range 400 with field', r.status === 400 && r.json.field === 'sources.monitor.cpuPct', JSON.stringify(r.json));
+    r = await putJson(BASE + '/api/config/apps/notifications', { unknownField: true }, H);
+    ok('notifications unknown field 400', r.status === 400 && r.json.field === 'unknownField', JSON.stringify(r.json));
+
     // 重启字段与即时字段标记
     r = await putJson(BASE + '/api/config/apps/editor', { drafts: { maxEntries: 60 } }, H);
     ok('editor non-restart field live', r.status === 200 && r.json.restartRequired === false && r.json.restartFields.length === 0);

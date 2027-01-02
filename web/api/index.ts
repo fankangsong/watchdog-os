@@ -2492,7 +2492,8 @@ export type ConfigAppKey =
   | 'shortcuts'
   | 'schedule'
   | 'certs'
-  | 'chat';
+  | 'chat'
+  | 'notifications';
 
 export type DeepPartial<T> = {
   [K in keyof T]?: T[K] extends Array<infer U> ? U[] : T[K] extends object ? DeepPartial<T[K]> : T[K];
@@ -2627,6 +2628,38 @@ export interface ChatAppConfig {
   };
 }
 
+export interface NotificationsAppConfig {
+  enabled: boolean;
+  sound: boolean;
+  toastEnabled: boolean;
+  toastDurationMs: number;
+  dndEnabled: boolean;
+  dndStart: string;
+  dndEnd: string;
+  missedGraceMinutes: number;
+  retentionDays: number;
+  historyLimit: number;
+  sources: {
+    monitor: {
+      enabled: boolean;
+      cpuPct: number;
+      memPct: number;
+      diskPct: number;
+      consecutiveSamples: number;
+      cooldownMinutes: number;
+      recovery: boolean;
+    };
+    certs: {
+      enabled: boolean;
+      cooldownMinutes: number;
+      recovery: boolean;
+    };
+    reminders: {
+      enabled: boolean;
+    };
+  };
+}
+
 export interface AppConfigMap {
   monitor: MonitorAppConfig;
   files: FilesAppConfig;
@@ -2640,6 +2673,7 @@ export interface AppConfigMap {
   schedule: ScheduleAppConfig;
   certs: CertsAppConfig;
   chat: ChatAppConfig;
+  notifications: NotificationsAppConfig;
 }
 
 export interface AppConfigResponse<T = Record<string, unknown>> {

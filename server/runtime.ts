@@ -10,6 +10,7 @@ import { startCertsTimer } from './api/certs';
 import { startTerminal } from './api/terminal';
 import { startDrafts } from './api/drafts';
 import { recoverRuns } from './lib/shortcutsRunner';
+import { startNotificationServices } from './lib/notificationServices';
 
 function errField(x: unknown, field: 'message' | 'stack'): unknown {
   const o = x as { message?: unknown; stack?: unknown } | null | undefined;
@@ -26,6 +27,12 @@ export function startBackgroundServices(): void {
   startCollectTimers();
   startPrinterTimer(state);
   startPrinterHistoryTimer();
+  // 桌面通知与提醒：服务端 7×24 提醒调度 + 监控/证书规则引擎（失败只影响自身，不拖垮监听）
+  try {
+    startNotificationServices();
+  } catch (e) {
+    console.warn('[warn] 通知与提醒后台服务启动异常:', errField(e, 'message'));
+  }
   // SSL 证书采集：本机证书解析 + TLS 探活 + 日志解析（失败只影响自身接口）
   try {
     startCertsTimer();

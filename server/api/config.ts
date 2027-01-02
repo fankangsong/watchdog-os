@@ -27,6 +27,8 @@ interface SchemaLeaf {
   /** stringList 专用：允许 null（用于 printers: null 表示管理全部） */
   nullable?: boolean;
   values?: string[];
+  /** string 专用：正则字符串，不匹配则返回 400 */
+  pattern?: string;
 }
 
 interface FieldError {
@@ -167,6 +169,37 @@ const SCHEMAS: Record<AppConfigKey, SchemaMap> = {
       skillsSnapshot: { kind: 'string', allowEmpty: true, max: 1024 },
     },
   },
+  notifications: {
+    enabled: { kind: 'bool' },
+    sound: { kind: 'bool' },
+    toastEnabled: { kind: 'bool' },
+    toastDurationMs: { kind: 'int', min: 3000, max: 60000 },
+    dndEnabled: { kind: 'bool' },
+    dndStart: { kind: 'string', allowEmpty: true, max: 5, pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' },
+    dndEnd: { kind: 'string', allowEmpty: true, max: 5, pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' },
+    missedGraceMinutes: { kind: 'int', min: 0, max: 1440 },
+    retentionDays: { kind: 'int', min: 1, max: 365 },
+    historyLimit: { kind: 'int', min: 50, max: 2000 },
+    sources: {
+      monitor: {
+        enabled: { kind: 'bool' },
+        cpuPct: { kind: 'int', min: 50, max: 100 },
+        memPct: { kind: 'int', min: 50, max: 100 },
+        diskPct: { kind: 'int', min: 50, max: 100 },
+        consecutiveSamples: { kind: 'int', min: 1, max: 60 },
+        cooldownMinutes: { kind: 'int', min: 1, max: 1440 },
+        recovery: { kind: 'bool' },
+      },
+      certs: {
+        enabled: { kind: 'bool' },
+        cooldownMinutes: { kind: 'int', min: 1, max: 1440 },
+        recovery: { kind: 'bool' },
+      },
+      reminders: {
+        enabled: { kind: 'bool' },
+      },
+    },
+  },
 };
 
 export const RESTART_FIELDS: Record<AppConfigKey, string[]> = {
@@ -182,6 +215,7 @@ export const RESTART_FIELDS: Record<AppConfigKey, string[]> = {
   schedule: [],
   certs: [],
   chat: [],
+  notifications: [],
 };
 
 const SECRET_PATHS: Partial<Record<AppConfigKey, string[]>> = {
@@ -290,6 +324,9 @@ function validateLeaf(leaf: SchemaLeaf, value: unknown, field: string): unknown 
   const s = leaf.trim === false ? value : value.trim();
   if (!s && !leaf.allowEmpty) return { error: `${field} is required`, field };
   if (leaf.max && s.length > leaf.max) return { error: `${field} is too long`, field };
+  if (leaf.pattern && s !== '' && !new RegExp(leaf.pattern).test(s)) {
+    return { error: `${field} must match HH:mm (24-hour)`, field };
+  }
   return s;
 }
 

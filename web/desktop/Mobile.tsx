@@ -19,6 +19,9 @@ import { APP_ID as FINDER_ID, APP_NAME as FINDER_NAME, ICON as FINDER_ICON } fro
 import { EDITOR_APP_ID, EDITOR_APP_NAME, EDITOR_ICON } from '../common/bridges/editorBridge';
 import { APP_ID as SHORTCUTS_ID, APP_NAME as SHORTCUTS_NAME, ICON as SHORTCUTS_ICON } from '../apps/shortcuts/lib';
 import { APP_ID as CHAT_ID, APP_NAME as CHAT_NAME, ICON as CHAT_ICON } from '../apps/chat/lib';
+import { NotificationsApp } from '../apps/notifications';
+import { APP_ID as NOTIFICATIONS_ID, APP_NAME as NOTIFICATIONS_NAME, ICON as NOTIFICATIONS_ICON } from '../apps/notifications/lib';
+import { NotificationHost } from './NotificationHost';
 import './mobile.css';
 
 /**
@@ -34,6 +37,7 @@ const MOBILE_APPS = [
   { id: EDITOR_APP_ID, name: EDITOR_APP_NAME, icon: EDITOR_ICON },
   { id: SHORTCUTS_ID, name: SHORTCUTS_NAME, icon: SHORTCUTS_ICON },
   { id: CHAT_ID, name: CHAT_NAME, icon: CHAT_ICON },
+  { id: NOTIFICATIONS_ID, name: NOTIFICATIONS_NAME, icon: NOTIFICATIONS_ICON },
 ] as const;
 
 const MOBILE_APP_IDS = new Set<string>(MOBILE_APPS.map((a) => a.id));
@@ -112,6 +116,8 @@ export function Mobile({ onLogout }: { onLogout: () => void }) {
         <EditorApp onLogout={onLogout} />
         <ShortcutsApp onLogout={onLogout} />
         <ChatApp onLogout={onLogout} />
+        <NotificationHost />
+        <NotificationsApp onLogout={onLogout} />
       </ClassicyDesktop>
       <SystemMenuExtras onLogout={onLogout} />
     </ClassicyAppManagerProvider>

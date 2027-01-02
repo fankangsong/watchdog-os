@@ -221,3 +221,41 @@ apps:
       timeoutMs: 300000
       # Chat 输入框 / 命令源：Hermes skills 快照路径（只读）
       skillsSnapshot: "~/.hermes/.skills_prompt_snapshot.json"
+
+  # 桌面通知与提醒（策略配置；历史与提醒列表存于 ~/.watchdog-os/notifications.json）
+  # 不接 Web Push / Notification.requestPermission：关闭浏览器时服务端仍到点触发并落盘未读，
+  # 下次登录首拉不重播历史 Toast，只对 missedGraceMinutes 内的错过提醒合并补一张汇总卡。
+  notifications:
+    enabled: true
+    # 提示音（仅在页面可见、非免打扰且浏览器已解锁音频时播放）
+    sound: true
+    toastEnabled: true
+    # 普通 Toast 自动消失毫秒数（3000 ~ 60000；critical 级别不自动消失）
+    toastDurationMs: 7000
+    # 免打扰手动开关（开启期间不响铃、不弹普通 Toast 与提醒卡，只累计未读；critical 仍提示）
+    dndEnabled: false
+    # 免打扰时段（浏览器本地时间，格式 HH:mm；留空或只填一个则不启用，支持跨夜如 22:00 ~ 07:00）
+    dndStart: ""
+    dndEnd: ""
+    # 错过提醒补呈现的宽限期（分钟，0 ~ 1440）
+    missedGraceMinutes: 10
+    # 已读/已关闭历史保留天数（1 ~ 365）与历史总条数上限（50 ~ 2000）
+    retentionDays: 30
+    historyLimit: 500
+    sources:
+      # 系统监控告警（读取现有采集结果，不重复跑采集；首次采样只建基线，连续超阈值才告警）
+      monitor:
+        enabled: true
+        cpuPct: 90
+        memPct: 90
+        diskPct: 90
+        consecutiveSamples: 3
+        cooldownMinutes: 30
+        recovery: true
+      # SSL 证书到期/异常告警（读取 Certificates 快照）
+      certs:
+        enabled: true
+        cooldownMinutes: 360
+        recovery: true
+      reminders:
+        enabled: true

@@ -1,0 +1,156 @@
+/* 桌面通知宿主样式（菜单栏铃铛角标 + 非模态 Toast + 提醒 Alert 内容区），遵守 design-guide §17。 */
+
+.pt-ntf-bell-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  line-height: 1;
+  color: var(--color-black);
+}
+
+.pt-ntf-bell-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 2px;
+  box-sizing: border-box;
+  background: var(--color-black);
+  color: var(--color-white);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 12px;
+}
+
+.pt-ntf-toast-layer {
+  position: absolute;
+  top: calc(var(--menu-bar-height, 20px) + 8px);
+  right: 8px;
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 340;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+html[data-wd-layout="mobile"] .pt-ntf-toast-layer {
+  width: min(320px, calc(100% - 16px));
+}
+
+.pt-ntf-toast {
+  pointer-events: auto;
+  position: relative;
+  box-sizing: border-box;
+  background: var(--color-system-01);
+  color: var(--color-black);
+  border: 1px solid var(--color-black);
+  box-shadow: inset 1px 1px 0 var(--color-white), inset -1px -1px 0 var(--color-system-04);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: normal;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: opacity 120ms linear;
+  cursor: default;
+}
+
+.pt-ntf-toast-warning { border-left: 4px solid var(--color-alert); }
+.pt-ntf-toast-critical { border-left: 4px solid var(--color-error); }
+.pt-ntf-toast-success { border-left: 4px solid var(--color-theme-06); }
+.pt-ntf-toast-info { border-left: 4px solid var(--color-theme-05); }
+
+.pt-ntf-toast-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pt-ntf-toast-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.pt-ntf-toast-close {
+  flex: none;
+  height: 20px;
+  min-width: 20px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-black);
+  background: var(--color-system-01);
+  color: var(--color-black);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 18px;
+  cursor: default;
+}
+
+.pt-ntf-toast-close:active {
+  background: var(--color-black);
+  color: var(--color-white);
+}
+
+.pt-ntf-toast-close:focus-visible {
+  outline: 2px solid var(--color-outline);
+  outline-offset: 1px;
+}
+
+.pt-ntf-toast-body {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  line-height: 1.35;
+}
+
+.pt-ntf-toast-meta {
+  color: var(--color-system-05);
+  font-size: var(--ui-font-size);
+}
+
+.pt-ntf-toast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.pt-ntf-toast-actions > button {
+  margin: 0;
+}
+
+.pt-ntf-alert-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+}
+
+.pt-ntf-alert-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pt-ntf-alert-list {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.pt-ntf-alert-item {
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-ntf-toast {
+    transition: none !important;
+    animation: none !important;
+  }
+}

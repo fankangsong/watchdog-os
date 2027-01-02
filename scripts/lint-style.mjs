@@ -22,6 +22,7 @@
  *   web/apps/terminal/styles.css   终端屏幕配色（xterm 画面内容，非 UI chrome）
  *   web/apps/monitor/styles.css    LCD / 仪表 canvas 固定画面色（Pictures keep the day）
  *   web/framework/SetupApp.css     登录前引导页，桌面外拿不到 Classicy 主题变量
+ *   web/framework/LoginApp.css     登录前页面，桌面外拿不到 Classicy 主题变量
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -36,6 +37,7 @@ const COLOR_ALLOWLIST = new Set([
   'web/apps/terminal/styles.css',
   'web/apps/monitor/styles.css',
   'web/framework/SetupApp.css',
+  'web/framework/LoginApp.css',
   // Finder 系窗口（浏览 + 预览）自带的 90s 像素值配色（--wd-fm-* 局部变量）：
   // 与 FinderBrowser/styles.css 共用同一套硬编码像素值，刻意不接 Classicy 主题 token
   'web/apps/finder/components/PreviewWindow.css',

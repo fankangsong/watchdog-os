@@ -10,37 +10,221 @@
     <link rel="icon" type="image/png" href="./favicon.png" />
     <title>WATCHDOG OS</title>
     <!-- 启动闪屏：盖住 JS 下载解析与 App 探测（checking 渲染 null）期间的 body 白屏。
-         资产 base64 内联（零请求）；图案与底色和登录页同一张图同一色，闪屏→登录无缝。
-         登录前拿不到 Classicy 主题变量，字面量与 SetupApp.css 同属「登录前例外」，
-         命名空间 pt-boot-*；收起逻辑见 web/framework/bootSplash.ts。 -->
+         复古 Mac 开机画面：沿用登录页同款 #ccf 底图 + 大号像素 Happy Mac + 1-bit 条纹进度条，
+         进度条从 0 逐格递增，状态行与底部扩展图标依次点亮，慢网时条纹 / 省略号 / 状态灯循环。
+         全部样式、图标与纹理内联（零请求）；登录前拿不到 Classicy 主题变量，
+         字面量与 SetupApp.css 同属「登录前例外」，命名空间 pt-boot-*；
+         收起逻辑见 web/framework/bootSplash.ts。 -->
     <style id="pt-boot-style">
       html, body { background: #ccf; }
-      /* 钉满视口的启动层：内容用 grid 居中；四边 longhand 定位，兼容性优于 inset 简写；
+      /* 钉满视口的启动层：四边 longhand 定位，兼容性优于 inset 简写；
       闪屏遮盖 JS 加载与探测阶段，由 bootSplash.ts 在壳绘制后收起 */
-
-      .pt-boot-splash { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9999;
-        display: grid; place-items: center;
-        background: #ccf; }
-      /* 图案 base64 内联（零请求），与登录页同一张底图；单独成条便于按需精简，
-      丢弃纹理不影响几何与居中 */
+      .pt-boot-splash {
+        --pt-boot-ink: #000;
+        --pt-boot-paper: #fff;
+        --pt-boot-beige: #e6d8a8;
+        --pt-boot-blue: #333399;
+        --pt-boot-green: #1f9e33;
+        --pt-boot-red: #cc3333;
+        --pt-boot-ui: "Chicago", "Geneva", "MS Sans Serif", "Tahoma", Verdana, sans-serif;
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        overflow: hidden;
+        color: var(--pt-boot-ink);
+        background-color: #ccf;
+        /* 图案 base64 内联（零请求），与登录页同一张底图 */
       .pt-boot-splash { background-image: url("data:image/png;base64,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") repeat; }
-      .pt-boot-splash-inner { display: flex; flex-direction: column; align-items: center; }
-      /* 磁盘右下角状态灯：红/绿双层交替呼吸（红绿灯），reduced-motion 下静止为绿灯 */
-      .pt-boot-led-red { animation: pt-boot-led-red 2s ease-in-out infinite; }
-      .pt-boot-led-green { animation: pt-boot-led-green 2s ease-in-out infinite; }
-      @keyframes pt-boot-led-red { 0%, 100% { opacity: 1; } 50% { opacity: .15; } }
-      @keyframes pt-boot-led-green { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
-      /* flex gap 需 Chrome 84+，用 margin 保证旧内核下图标与字标间距一致 */
-      .pt-boot-splash-wordmark { margin-top: 10px; font: bold 13px/1 system-ui, sans-serif;
-        letter-spacing: 2px; color: #262626; }
-      /* 终端光标：方块用 steps 硬闪烁（非淡入淡出），13px 字高配 12px 方块 */
-      .pt-boot-splash-cursor { display: inline-block; width: 7px; height: 12px; margin-left: 3px;
-        background: #262626; vertical-align: -1px;
-        animation: pt-boot-blink 1s step-end infinite; }
+        font-family: var(--pt-boot-ui);
+        cursor: default;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      .pt-boot-splash,
+      .pt-boot-splash * { box-sizing: border-box; }
+
+      /* 大号 Happy Mac：32 网格整 4 倍放大，像素边缘保持锐利；硬投影不用模糊 */
+      .pt-boot-mac {
+        flex: none;
+        display: block;
+        width: 128px;
+        height: 128px;
+        image-rendering: pixelated;
+        filter: drop-shadow(4px 4px 0 rgba(0, 0, 0, .32));
+      }
+      .pt-boot-welcome {
+        margin: 14px 0 0;
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 18px;
+        letter-spacing: .5px;
+        text-align: center;
+      }
+
+      /* 1-bit 条纹进度条：白底黑框，黑色 4px 竖块；clip-path 步进填满后条纹持续步进流动 */
+      .pt-boot-progress {
+        width: 280px;
+        max-width: 100%;
+        height: 16px;
+        margin-top: 12px;
+        padding: 2px;
+        border: 1px solid var(--pt-boot-ink);
+        background: var(--pt-boot-paper);
+      }
+      .pt-boot-progress-fill {
+        display: block;
+        width: 100%;
+        height: 100%;
+        background-color: var(--pt-boot-paper);
+        background-image: repeating-linear-gradient(90deg,
+          var(--pt-boot-ink) 0 4px, var(--pt-boot-paper) 4px 8px);
+        clip-path: inset(0 100% 0 0);
+        -webkit-clip-path: inset(0 100% 0 0);
+        animation: pt-boot-progress .72s steps(12, end) both,
+          pt-boot-stripes .55s steps(2, end) infinite;
+      }
+
+      /* 启动步骤文字：每 200ms 硬切换一行，800ms 后停在 Starting up...”（省略号闪烁） */
+      .pt-boot-status {
+        position: relative;
+        width: 280px;
+        max-width: 100%;
+        height: 18px;
+        margin-top: 8px;
+        font-size: 12px;
+        line-height: 18px;
+        text-align: center;
+      }
+      .pt-boot-status > span {
+        position: absolute;
+        top: 0;
+        right: 0;
+        left: 0;
+        opacity: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        animation-duration: .8s;
+        animation-timing-function: steps(1, end);
+        animation-fill-mode: both;
+      }
+      .pt-boot-status > span::after { content: "..."; }
+      .pt-boot-status > span:nth-child(1) { animation-name: pt-boot-status-1; }
+      .pt-boot-status > span:nth-child(2) { animation-name: pt-boot-status-2; }
+      .pt-boot-status > span:nth-child(3) { animation-name: pt-boot-status-3; }
+      .pt-boot-status > span:nth-child(4) { animation-name: pt-boot-status-4; }
+      .pt-boot-status > span:last-child::after { animation: pt-boot-blink 1s step-end infinite; }
+
+      /* 经典 Mac 启动底部的扩展图标：按顺序瞬间出现，不做缓动/缩放 */
+      .pt-boot-exts {
+        display: flex;
+        align-items: flex-end;
+        gap: 18px;
+        margin-top: 26px;
+      }
+      .pt-boot-ext {
+        display: block;
+        width: 32px;
+        height: 32px;
+        opacity: 0;
+        image-rendering: pixelated;
+        animation: pt-boot-pop 1ms linear forwards;
+      }
+      .pt-boot-ext:nth-child(1) { animation-delay: .12s; }
+      .pt-boot-ext:nth-child(2) { animation-delay: .27s; }
+      .pt-boot-ext:nth-child(3) { animation-delay: .42s; }
+      .pt-boot-ext:nth-child(4) { animation-delay: .57s; }
+
+      .pt-boot-foot {
+        margin-top: 18px;
+        color: #222;
+        font-size: 12px;
+        line-height: 15px;
+        letter-spacing: .5px;
+        text-align: center;
+        white-space: nowrap;
+      }
+
+      /* 机身状态灯：红/绿硬切换（每 500ms 交替），reduced-motion 下静止为绿灯 */
+      .pt-boot-led-red { animation: pt-boot-led-red 1s step-end infinite; }
+      .pt-boot-led-green { animation: pt-boot-led-green 1s step-end infinite; }
+      @keyframes pt-boot-led-red { 0%, 49.9% { opacity: 1; } 50%, 100% { opacity: 0; } }
+      @keyframes pt-boot-led-green { 0%, 49.9% { opacity: 0; } 50%, 100% { opacity: 1; } }
+
+      @keyframes pt-boot-progress {
+        from { clip-path: inset(0 100% 0 0); -webkit-clip-path: inset(0 100% 0 0); }
+        to { clip-path: inset(0 0 0 0); -webkit-clip-path: inset(0 0 0 0); }
+      }
+      @keyframes pt-boot-stripes {
+        from { background-position: 0 0; }
+        to { background-position: 8px 0; }
+      }
+      @keyframes pt-boot-pop {
+        from { opacity: 0; }
+        to { opacity: 1; }
+      }
       @keyframes pt-boot-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
-      .pt-boot-splash--hide { opacity: 0; pointer-events: none; transition: opacity .15s ease; }
+      @keyframes pt-boot-status-1 {
+        0%, 24% { opacity: 1; }
+        25%, 100% { opacity: 0; }
+      }
+      @keyframes pt-boot-status-2 {
+        0%, 24% { opacity: 0; }
+        25%, 49% { opacity: 1; }
+        50%, 100% { opacity: 0; }
+      }
+      @keyframes pt-boot-status-3 {
+        0%, 49% { opacity: 0; }
+        50%, 74% { opacity: 1; }
+        75%, 100% { opacity: 0; }
+      }
+      @keyframes pt-boot-status-4 {
+        0%, 74% { opacity: 0; }
+        75%, 100% { opacity: 1; }
+      }
+
+      /* 收起：与 bootSplash.ts 的 .pt-boot-splash--hide 契约一致，仅淡出 */
+      .pt-boot-splash--hide {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity .15s ease;
+      }
+
+      @media (max-width: 420px) {
+        .pt-boot-mac { width: 96px; height: 96px; }
+        .pt-boot-welcome { margin-top: 12px; font-size: 13px; }
+        .pt-boot-exts { gap: 16px; margin-top: 22px; }
+        .pt-boot-foot { margin-top: 14px; }
+      }
+      @media (max-height: 420px) {
+        .pt-boot-splash { padding: 10px; }
+        .pt-boot-mac { width: 72px; height: 72px; }
+        .pt-boot-welcome { margin-top: 8px; }
+        .pt-boot-progress { margin-top: 8px; }
+        .pt-boot-status { margin-top: 5px; }
+        .pt-boot-exts { margin-top: 12px; }
+        .pt-boot-foot { display: none; }
+      }
       @media (prefers-reduced-motion: reduce) {
-        .pt-boot-led-red, .pt-boot-led-green, .pt-boot-splash-cursor { animation: none; }
+        .pt-boot-progress-fill {
+          animation: none;
+          clip-path: none;
+          -webkit-clip-path: none;
+        }
+        .pt-boot-status > span { animation: none; opacity: 0; }
+        .pt-boot-status > span:last-child { opacity: 1; }
+        .pt-boot-status > span:last-child::after { animation: none; }
+        .pt-boot-ext { animation: none; opacity: 1; }
+        .pt-boot-led-red { animation: none; opacity: 0; }
+        .pt-boot-led-green { animation: none; opacity: 1; }
         .pt-boot-splash--hide { transition: none; }
       }
     </style>
@@ -51,21 +235,71 @@
     <div id="root"></div>
     <!-- 启动闪屏层：位于 #root 之外，React 永不接管；壳挂载后由 bootSplash.ts 淡出移除 -->
     <div id="pt-boot-splash" class="pt-boot-splash" aria-hidden="true">
-      <div class="pt-boot-splash-inner">
-                <svg class="pt-boot-splash-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="48" height="48" shape-rendering="crispEdges" aria-hidden="true">
-          <!-- 同 Terminal / Claude Code / Codex 图标的紧凑 Mac；白屏即开机时的 Happy Mac 脸 -->
-          <rect x="6.5" y="1.5" width="19" height="24" fill="#DAD5CA" stroke="#000"/>
-          <rect x="9.5" y="4.5" width="13" height="10" fill="#6e6a61" stroke="#000"/>
-          <rect x="10.5" y="5.5" width="11" height="8" fill="#fff" stroke="#000"/>
-          <path fill="#000" d="M13 7h1v2h-1zM18 7h1v2h-1zM16 8h1v1h-1zM15 9h2v1h-2zM12 10h1v1h-1zM19 10h1v1h-1zM13 11h6v1h-6z"/>
-          <rect x="12" y="18" width="8" height="2" fill="#55524B"/>
-          <!-- 状态灯（机身右下角原本的小方块）：红/绿双层，CSS 交替呼吸 -->
-          <rect class="pt-boot-led-red" x="20" y="21" width="3" height="2" fill="#cc3333"/>
-          <rect class="pt-boot-led-green" x="20" y="21" width="3" height="2" fill="#1f9e33"/>
-          <rect x="9.5" y="25.5" width="13" height="3" fill="#C8C3B8" stroke="#000"/>
-        </svg>
-        <div class="pt-boot-splash-wordmark">WATCHDOG OS...<span class="pt-boot-splash-cursor" aria-hidden="true"></span></div>
+      <svg class="pt-boot-mac" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="128" height="128" shape-rendering="crispEdges" aria-hidden="true">
+        <!-- 同 Terminal / Claude Code / Codex 图标的紧凑 Mac；白屏即开机时的 Happy Mac 脸 -->
+        <rect x="6.5" y="1.5" width="19" height="24" fill="#DAD5CA" stroke="#000"/>
+        <rect x="9.5" y="4.5" width="13" height="10" fill="#6e6a61" stroke="#000"/>
+        <rect x="10.5" y="5.5" width="11" height="8" fill="#fff" stroke="#000"/>
+        <path fill="#000" d="M13 7h1v2h-1zM18 7h1v2h-1zM16 8h1v1h-1zM15 9h2v1h-2zM12 10h1v1h-1zM19 10h1v1h-1zM13 11h6v1h-6z"/>
+        <rect x="12" y="18" width="8" height="2" fill="#55524B"/>
+        <!-- 状态灯（机身右下角原本的小方块）：红/绿双层，CSS 硬切换 -->
+        <rect class="pt-boot-led-red" x="20" y="21" width="3" height="2" fill="#cc3333"/>
+        <rect class="pt-boot-led-green" x="20" y="21" width="3" height="2" fill="#1f9e33"/>
+        <rect x="9.5" y="25.5" width="13" height="3" fill="#C8C3B8" stroke="#000"/>
+      </svg>
+
+      <div class="pt-boot-welcome">Welcome to WatchDog OS</div>
+
+      <div class="pt-boot-progress">
+        <span class="pt-boot-progress-fill"></span>
       </div>
+
+      <div class="pt-boot-status">
+        <span>Checking memory</span>
+        <span>Mounting hard disk</span>
+        <span>Loading extensions</span>
+        <span>Starting up</span>
+      </div>
+
+      <div class="pt-boot-exts">
+        <svg class="pt-boot-ext" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="1" y="2" width="6" height="2" fill="#000"/>
+          <rect x="1" y="4" width="14" height="10" fill="#000"/>
+          <rect x="2" y="3" width="4" height="1" fill="#e6d8a8"/>
+          <rect x="2" y="5" width="12" height="8" fill="#e6d8a8"/>
+          <rect x="2" y="5" width="12" height="1" fill="#fff"/>
+          <rect x="5" y="8" width="6" height="4" fill="#333399"/>
+          <rect x="6" y="9" width="4" height="1" fill="#fff"/>
+          <rect x="7" y="10" width="2" height="1" fill="#fff"/>
+        </svg>
+        <svg class="pt-boot-ext" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="1" y="4" width="14" height="9" fill="#000"/>
+          <rect x="2" y="5" width="12" height="7" fill="#e6d8a8"/>
+          <rect x="2" y="5" width="12" height="1" fill="#fff"/>
+          <rect x="3" y="8" width="6" height="1" fill="#000"/>
+          <rect x="3" y="10" width="4" height="1" fill="#777"/>
+          <rect x="10" y="9" width="2" height="2" fill="#1f9e33"/>
+        </svg>
+        <svg class="pt-boot-ext" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="4" y="1" width="8" height="14" fill="#000"/>
+          <rect x="5" y="2" width="6" height="12" fill="#fff"/>
+          <rect x="9" y="2" width="2" height="1" fill="#b5b5b5"/>
+          <rect x="10" y="3" width="1" height="1" fill="#b5b5b5"/>
+          <rect x="6" y="6" width="4" height="1" fill="#000"/>
+          <rect x="6" y="8" width="4" height="1" fill="#000"/>
+          <rect x="6" y="10" width="3" height="1" fill="#000"/>
+        </svg>
+        <svg class="pt-boot-ext" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="2" y="6" width="3" height="4" fill="#000"/>
+          <rect x="5" y="5" width="2" height="6" fill="#000"/>
+          <rect x="7" y="4" width="2" height="8" fill="#000"/>
+          <rect x="9" y="2" width="1" height="12" fill="#000"/>
+          <rect x="11" y="5" width="1" height="6" fill="#333399"/>
+          <rect x="13" y="3" width="1" height="10" fill="#333399"/>
+        </svg>
+      </div>
+
+      <div class="pt-boot-foot">WATCHDOG SYSTEMS &middot; 1995</div>
     </div>
     <script type="module" src="/web/main.tsx"></script>
   </body>
